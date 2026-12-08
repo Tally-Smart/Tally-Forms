@@ -5,7 +5,7 @@ Let's Encrypt on the host). It is set up the same way as the Moxa platform, but 
 
 |                 | Moxa platform               | Tally Forms                         |
 |-----------------|-----------------------------|-------------------------------------|
-| Address         | monitor.tallysmart.co.za    | **forms.tallysolutions.co.za**      |
+| Address         | monitor.tallysmart.co.za    | **forms.tallysmart.co.za**      |
 | Code            | /opt/tbm                    | **/opt/tally-forms**                |
 | Settings        | /opt/tbm/.env.prod          | **/opt/tally-forms/.env.prod**      |
 | Listens on      | 127.0.0.1:8081              | **127.0.0.1:8090**                  |
@@ -29,13 +29,13 @@ If the SELinux setting is off: `sudo setsebool -P httpd_can_network_connect 1`.
 
 ## 2. DNS
 
-Where you manage DNS for **tallysolutions.co.za**, add:
+In GoDaddy, DNS for **tallysmart.co.za** (next to the `monitor`, `iot` and `wwdc` records), add:
 
 | Type | Name    | Value          |
 |------|---------|----------------|
 | A    | `forms` | `165.73.1.221` |
 
-Check from your PC after a few minutes: `nslookup forms.tallysolutions.co.za`
+Check from your PC after a few minutes: `nslookup forms.tallysmart.co.za`
 
 ## 3. Code and settings
 
@@ -61,7 +61,7 @@ sudo nano .env.prod
 Fill in `.env.prod`:
 
 - `DB_PASSWORD` – `openssl rand -base64 24`
-- `PUBLIC_URL=https://forms.tallysolutions.co.za`
+- `PUBLIC_URL=https://forms.tallysmart.co.za`
 - `COOKIE_SECURE=true`
 - `ADMIN_EMAIL` / `ADMIN_PASSWORD` – your first backend login (10+ characters). Remove the password after the first start.
 - `SMTP_…` – leave empty until the sender mailbox is decided (step 7).
@@ -78,12 +78,12 @@ It prints `Tally Forms v0.1.0 is up.` when ready.
 
 ## 5. nginx + HTTPS
 
-Create `/etc/nginx/conf.d/forms.tallysolutions.co.za.conf` (same folder as the Moxa site's file):
+Create `/etc/nginx/conf.d/forms.tallysmart.co.za.conf` (same folder as the Moxa site's file):
 
 ```nginx
 server {
     listen 80;
-    server_name forms.tallysolutions.co.za;
+    server_name forms.tallysmart.co.za;
 
     client_max_body_size 15m;          # signatures from up to 20 attendees
 
@@ -101,15 +101,15 @@ server {
 
 ```bash
 sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx -d forms.tallysolutions.co.za
+sudo certbot --nginx -d forms.tallysmart.co.za
 ```
 
 Certbot adds the HTTPS part and the redirect, and renews it with the Moxa certificate.
 
 ## 6. Check it
 
-- https://forms.tallysolutions.co.za – the forms
-- https://forms.tallysolutions.co.za/admin – sign in with the `.env.prod` login
+- https://forms.tallysmart.co.za – the forms
+- https://forms.tallysmart.co.za/admin – sign in with the `.env.prod` login
 - Submit a test form; check **Submissions**, open the PDF, download **⬇ Excel workbook**
 - **Forms & links** → add the project managers' emails for each form type
 - **Users** → add the team

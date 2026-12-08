@@ -1,4 +1,4 @@
-# Tally Forms - forms.tallysolutions.co.za
+# Tally Forms - forms.tallysmart.co.za
 #
 #   docker compose up -d --build     start / update (rebuilds after you pull changes)
 #   docker compose logs -f app       watch logs (Ctrl+C to stop watching)
@@ -48,7 +48,7 @@ services:
     volumes:
       - appdata:/app/data   # PDFs and the Excel workbook
     ports:
-      # Only reachable from the server itself; nginx forwards forms.tallysolutions.co.za here.
+      # Only reachable from the server itself; nginx forwards forms.tallysmart.co.za here.
       - "127.0.0.1:${APP_PORT:-8090}:8080"
 
 volumes:

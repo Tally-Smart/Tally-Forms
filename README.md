@@ -1,6 +1,6 @@
 # Tally Forms
 
-Field forms for Tally Solutions at **forms.tallysolutions.co.za**: public shareable form links,
+Field forms for Tally Solutions at **forms.tallysmart.co.za**: public shareable form links,
 job-card style PDFs, one Excel workbook of all submissions, and email to the project managers.
 
 ## What it does
