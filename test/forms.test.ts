@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeSubmission, searchText } from '../src/forms/validate.js';
-import { signoffHandover, hoursOnSite } from '../src/forms/signoff-handover.js';
+import { signoffHandover, hoursOnSite, normalizeTalq } from '../src/forms/signoff-handover.js';
+import { numberedReference } from '../src/lib/submissions.js';
 import { trainingRegister } from '../src/forms/training-register.js';
 import { FORMS } from '../src/forms/registry.js';
 import { html, raw } from '../src/lib/html.js';
@@ -14,7 +15,7 @@ import path from 'node:path';
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
 const goodSignoff = {
-  client: 'Acme Logistics', ts_number: 'TS-1042', site_address_1: '12 Main Rd', site_address_2: '',
+  client: 'Acme Logistics', talq_number: 'talq 8250', site_address_1: '12 Main Rd', site_address_2: '',
   handover_date: '2026-12-08', client_reference: 'Gate 3', invoicing_details: 'Acme HO', service: 'CCTV',
   km_travelled: '48', time_arrival: '08:15', time_departure: '13:40',
   work_description: 'Installed 4 cameras', materials_used: '4 x dome', invoice_agreed: 'Yes', client_comments: '',
@@ -35,10 +36,10 @@ test('a complete sign-off passes, is cleaned and gets hours on site', () => {
 
 test('missing and bad values are reported in plain words', () => {
   const { errors } = normalizeSubmission(signoffHandover, {
-    ...goodSignoff, ts_number: '', km_travelled: '150', client_email: 'nope', sales_person: 'Someone else',
+    ...goodSignoff, talq_number: '', km_travelled: '150', client_email: 'nope', sales_person: 'Someone else',
     handover_date: '2026-02-30', client_signature: { type: 'drawn', image: 'data:text/html;base64,AAAA' },
   });
-  assert.ok(errors.includes('TS number is required'));
+  assert.ok(errors.includes('TALQ number is required'));
   assert.ok(errors.some((e) => e.startsWith("Km's travelled must be between 0 and 99")));
   assert.ok(errors.some((e) => e.includes('not a valid email')));
   assert.ok(errors.some((e) => e.startsWith('Sales person')));
@@ -70,6 +71,26 @@ test('search text holds searchable fields and attendee names', () => {
   assert.ok(s.includes('acme') && s.includes('midrand') && s.includes('bea smith') && s.includes('tr-261208-abcd'));
 });
 
+test('TALQ number is tidied and checked', () => {
+  for (const typed of ['TALQ8250', 'talq8250', 'TALQ 8250', 'talq-8250', '8250', ' 8250 ']) {
+    const { data, errors } = normalizeSubmission(signoffHandover, { ...goodSignoff, talq_number: typed });
+    assert.deepEqual(errors, [], typed);
+    assert.equal(data.talq_number, 'TALQ8250', typed);
+  }
+  for (const bad of ['TS-1042', 'TALQ', 'QUOTE8250', 'TALQ82A0']) {
+    const { errors } = normalizeSubmission(signoffHandover, { ...goodSignoff, talq_number: bad });
+    assert.ok(errors.includes('TALQ number must look like TALQ8250'), bad);
+  }
+  assert.equal(normalizeTalq('12'), '12'); // too short to be a quote number: left for the check to refuse
+});
+
+test('numbered references: SO-TALQ8250-01', () => {
+  assert.equal(numberedReference('SO-TALQ8250', 1), 'SO-TALQ8250-01');
+  assert.equal(numberedReference('SO-TALQ8250', 12), 'SO-TALQ8250-12');
+  assert.equal(numberedReference('SO-TALQ8250', 104), 'SO-TALQ8250-104');
+  assert.equal(signoffHandover.referenceField, 'talq_number');
+});
+
 test('hours on site handles past midnight and bad input', () => {
   assert.equal(hoursOnSite('22:30', '01:15'), '2h 45m');
   assert.equal(hoursOnSite('', '01:15'), null);
@@ -95,7 +116,7 @@ test('excel: one sheet per form, row with PDF link', () => {
   const link = ws.getRow(2).getCell(2).value as { hyperlink: string };
   assert.ok(link.hyperlink.endsWith('/admin/submissions/00000000-0000-0000-0000-000000000001/pdf'));
   const headers = (ws.getRow(1).values as string[]).filter(Boolean);
-  assert.ok(headers.includes('TS number') && headers.includes('Hours on site'));
+  assert.ok(headers.includes('TALQ number') && headers.includes('Hours on site'));
 });
 
 test('recipient list parsing', () => {

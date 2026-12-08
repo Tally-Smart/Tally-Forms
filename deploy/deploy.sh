@@ -8,7 +8,8 @@ cd "$(dirname "$0")/.."
 REF="${1:?Usage: ./deploy/deploy.sh vX.Y.Z}"
 ENV_FILE=.env.prod
 [ -f "$ENV_FILE" ] || { echo "Missing $ENV_FILE (copy .env.example and fill it in)"; exit 1; }
-set -a; . "./$ENV_FILE"; set +a
+# Only read the port; the file is for Docker Compose, not a shell script (values may contain spaces).
+APP_PORT=$(grep -E '^APP_PORT=' "$ENV_FILE" | cut -d= -f2 | tr -d "\"' ")
 COMPOSE=(docker compose --env-file "$ENV_FILE")
 
 ./deploy/backup.sh "before-$REF" || echo "No backup made (first install?)"

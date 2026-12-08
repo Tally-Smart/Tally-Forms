@@ -264,7 +264,7 @@
         } catch (e) { /* ignore broken drafts */ }
       }
 
-      // Pre-filled link: ?ts_number=TS-1042&client=Acme fills those fields in (job details only).
+      // Pre-filled link: ?talq_number=TALQ8250&client=Acme fills those fields in (job details only).
       const cfg = window.TALLY_FORM || null;
       const allowed = new Set((cfg && cfg.prefill || []).map(p => p.name));
       const params = new URLSearchParams(location.search);

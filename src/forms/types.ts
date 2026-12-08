@@ -18,6 +18,11 @@ export interface FieldDef {
   min?: number;
   max?: number;
   maxLength?: number;
+  /** Tidy what people typed before checking it, e.g. "talq 8250" -> "TALQ8250". */
+  normalize?: (value: string) => string;
+  /** The tidied value must match this, or `patternMessage` is shown. */
+  pattern?: RegExp;
+  patternMessage?: string;
   span?: boolean; // full width in the PDF
 }
 
@@ -49,7 +54,12 @@ export interface SectionDef {
 export interface FormDef {
   slug: string; // URL: /f/<slug>
   title: string;
-  prefix: string; // reference prefix, e.g. "SO" -> SO-261208-AB12
+  prefix: string; // reference prefix, e.g. "SO"
+  /**
+   * Field the reference is built from, numbered per value: SO-TALQ8250-01, SO-TALQ8250-02…
+   * Without it the reference is date-based: TR-261208-AB12.
+   */
+  referenceField?: string;
   description: string;
   page: string; // file in public/forms/
   sections: SectionDef[];

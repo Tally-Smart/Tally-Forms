@@ -21,7 +21,7 @@
       <div class="doc-title">
         <span class="kicker">TALLY SOLUTIONS</span>
         <h1>Sign-off &amp; Handover</h1>
-        <div class="doc-no">TS NO. <span id="tsno">&nbsp;</span></div>
+        <div class="doc-no">TALQ NO. <span id="tsno">&nbsp;</span></div>
       </div>
     </header>
     <div class="doc-bar"></div>
@@ -34,7 +34,7 @@
         <h2 class="sec-h"><span class="badge">01</span>Client &amp; job</h2>
         <div class="cells">
           <div class="field"><label for="client">Client<span class="req">*</span></label><input class="input" id="client" name="client" placeholder="Client name" required><div class="err">Enter the client.</div></div>
-          <div class="field"><label for="ts">TS number<span class="req">*</span></label><input class="input" id="ts" name="ts_number" placeholder="TS number" required><div class="err">Enter the TS number.</div></div>
+          <div class="field"><label for="ts">TALQ number<span class="req">*</span></label><input class="input" id="ts" name="talq_number" placeholder="TALQ8250" required autocapitalize="characters" pattern="\s*([Tt][Aa][Ll][Qq])?[\s\-]*\d{3,7}\s*"><div class="err">Enter the TALQ number, e.g. TALQ8250.</div></div>
           <div class="field"><label for="a1">Site name &amp; address<span class="req">*</span></label>
             <div class="stack"><input class="input" id="a1" name="site_address_1" placeholder="Site name, street address" required><input class="input" name="site_address_2" placeholder="Suburb, city (optional)" aria-label="Address line 2"></div>
             <div class="err">Enter the site name and address.</div></div>
@@ -142,6 +142,13 @@
   const ts = $('ts'), tsno = $('tsno');
   const mirror = () => tsno.textContent = ts.value.trim() || ' ';
   ts.addEventListener('input', mirror);
+  // "talq 8250" or "8250" -> "TALQ8250" when leaving the box (the server does the same).
+  ts.addEventListener('blur', () => {
+    const s = ts.value.replace(/[\s-]+/g, '').toUpperCase();
+    if (!s) return;
+    ts.value = /^\d{3,7}$/.test(s) ? 'TALQ' + s : s;
+    ts.dispatchEvent(new Event('input', { bubbles: true }));
+  });
   function hours(){
     const tin = $('tin').value, tout = $('tout').value, out = $('hours');
     if (!tin || !tout) { out.className = 'out empty'; out.textContent = 'Auto'; return; }

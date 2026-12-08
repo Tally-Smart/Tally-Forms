@@ -6,3 +6,7 @@ data/
 tally-job-card.zip
 # Reference material with real client details
 design/
+
+# Downloaded workbooks and local notes (may hold client data or passwords)
+*.xlsx
+CLAUDE.md

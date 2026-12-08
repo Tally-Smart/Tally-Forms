@@ -10,7 +10,7 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
 - **Every submission** is saved, turned into a PDF in the Tally job-card layout, added as a row to the Excel
   workbook (one sheet per form type, with a link to the PDF), and emailed with the PDF to the people set for that form type.
 - **Backend** (`/admin`, sign-in needed, everyone has the same rights):
-  - Submissions per form type, with a search box (TS number, client, site, technician, sales person…), date filter, PDF and Excel download
+  - Submissions per form type, with a search box (TALQ number, client, site, technician, sales person…), date filter, PDF and Excel download
   - Forms & links – public links, pre-filled link builder, email recipients per form type
   - Users, Settings (how long to keep submissions, default 120 days; email status), Audit log
 - Submissions older than the retention setting are deleted automatically (records, PDFs and Excel rows).

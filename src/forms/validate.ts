@@ -34,10 +34,12 @@ function cleanField(f: Omit<FieldDef, 'section' | 'panel'>, v: unknown): { value
     if (!s && f.required) return { value: null, error: `${f.label} is required` };
     return { value: s };
   }
-  const s = typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '';
+  let s = typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '';
   if (!s) return f.required ? { value: '', error: `${f.label} is required` } : { value: '' };
   const max = f.maxLength ?? (f.type === 'textarea' ? 5000 : 300);
   if (s.length > max) return { value: s, error: `${f.label} is too long (max ${max} characters)` };
+  if (f.normalize) s = f.normalize(s);
+  if (f.pattern && !f.pattern.test(s)) return { value: s, error: f.patternMessage ?? `${f.label} is not in the right format` };
   switch (f.type) {
     case 'date':
       return validDate(s) ? { value: s } : { value: s, error: `${f.label} is not a valid date` };

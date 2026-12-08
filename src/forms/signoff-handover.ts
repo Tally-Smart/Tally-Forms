@@ -15,6 +15,12 @@ export function hoursOnSite(arrival: unknown, departure: unknown): string | null
   return `${Math.floor(diff / 60)}h ${String(diff % 60).padStart(2, '0')}m`;
 }
 
+/** "8250", "talq8250", "TALQ 8250", "TALQ-8250" -> "TALQ8250". Anything else is left for the check to refuse. */
+export function normalizeTalq(v: string): string {
+  const s = v.replace(/[\s-]+/g, '').toUpperCase();
+  return /^\d{3,7}$/.test(s) ? `TALQ${s}` : s;
+}
+
 export const signoffHandover: FormDef = {
   slug: 'signoff-handover',
   title: 'Sign-off & Handover',
@@ -22,7 +28,8 @@ export const signoffHandover: FormDef = {
   description: 'Hand over completed work, log travel and time on site, and get client sign-off for invoicing.',
   page: 'signoff-handover.html',
   titleField: 'client',
-  listColumns: ['ts_number', 'client', 'site_address_1', 'handover_date', 'technician_name', 'sales_person'],
+  referenceField: 'talq_number',
+  listColumns: ['talq_number', 'client', 'site_address_1', 'handover_date', 'technician_name', 'sales_person'],
   sections: [
     { id: 'job', title: 'Client & job' },
     { id: 'travel', title: 'Travel & time on site', layout: 'table' },
@@ -40,7 +47,10 @@ export const signoffHandover: FormDef = {
   ],
   fields: [
     { name: 'client', label: 'Client', type: 'text', section: 'job', required: true, searchable: true, prefill: true },
-    { name: 'ts_number', label: 'TS number', type: 'text', section: 'job', required: true, searchable: true, prefill: true, maxLength: 60 },
+    {
+      name: 'talq_number', label: 'TALQ number', type: 'text', section: 'job', required: true, searchable: true, prefill: true, maxLength: 20,
+      normalize: normalizeTalq, pattern: /^TALQ\d{3,7}$/, patternMessage: 'TALQ number must look like TALQ8250',
+    },
     { name: 'site_address_1', label: 'Site name & address', type: 'text', section: 'job', required: true, searchable: true, prefill: true },
     { name: 'site_address_2', label: 'Site address (line 2)', type: 'text', section: 'job', searchable: true, prefill: true },
     { name: 'handover_date', label: 'Handover action date', type: 'date', section: 'job', required: true, searchable: true, prefill: true },

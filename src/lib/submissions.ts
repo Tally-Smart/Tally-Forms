@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../config.js';
-import { one, query } from '../db.js';
+import { one, query, tx } from '../db.js';
 import { getForm } from '../forms/registry.js';
 import { displayValue, searchText } from '../forms/validate.js';
 import type { FormData, FormDef } from '../forms/types.js';
@@ -44,20 +44,43 @@ export function submissionTitle(def: FormDef, data: FormData): string {
   return displayValue('text', data[def.titleField]) || def.title;
 }
 
+/** "SO-TALQ8250" + 1 -> "SO-TALQ8250-01" (three digits from 100 on). */
+export function numberedReference(base: string, n: number): string {
+  return `${base}-${String(n).padStart(2, '0')}`;
+}
+
 export async function createSubmission(def: FormDef, data: FormData, meta: { ip: string; userAgent: string }): Promise<{ id: string; reference: string }> {
-  const now = new Date();
-  const ymd = now.toLocaleDateString('en-CA', { timeZone: 'Africa/Johannesburg' }).slice(2).replace(/-/g, '');
+  const ymd = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Johannesburg' }).slice(2).replace(/-/g, '');
+  const keyed = def.referenceField ? String(data[def.referenceField] ?? '') : '';
   for (let attempt = 0; attempt < 5; attempt++) {
-    const reference = `${def.prefix}-${ymd}-${shortCode()}`;
     try {
-      const r = await one<{ id: string }>(
-        `INSERT INTO submissions (form_slug, reference, data, search_text, ip, user_agent)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-        [def.slug, reference, JSON.stringify(data), searchText(def, data, reference), meta.ip, meta.userAgent.slice(0, 300)],
-      );
-      return { id: r!.id, reference };
+      return await tx(async (c) => {
+        let reference: string;
+        if (keyed) {
+          // Next number for this quote, handed out atomically (two sign-offs at once get 01 and 02).
+          const base = `${def.prefix}-${keyed}`;
+          const r = await one<{ last: number }>(
+            `INSERT INTO reference_counters (base, last)
+             VALUES ($1, (SELECT count(*)::int FROM submissions WHERE reference LIKE $1 || '-%') + 1 + $2)
+             ON CONFLICT (base) DO UPDATE SET last = reference_counters.last + 1 + $2, updated_at = now()
+             RETURNING last`,
+            [base, attempt],
+            c,
+          );
+          reference = numberedReference(base, r!.last);
+        } else {
+          reference = `${def.prefix}-${ymd}-${shortCode()}`;
+        }
+        const row = await one<{ id: string }>(
+          `INSERT INTO submissions (form_slug, reference, data, search_text, ip, user_agent)
+           VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+          [def.slug, reference, JSON.stringify(data), searchText(def, data, reference), meta.ip, meta.userAgent.slice(0, 300)],
+          c,
+        );
+        return { id: row!.id, reference };
+      });
     } catch (e: any) {
-      if (e.code !== '23505') throw e; // reference collision: try another code
+      if (e.code !== '23505') throw e; // reference already taken: try the next one
     }
   }
   throw new Error('Could not create a unique reference');
