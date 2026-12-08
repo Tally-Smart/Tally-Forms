@@ -139,16 +139,6 @@
 (function(){
   const $ = id => document.getElementById(id);
   $('hdate').valueAsDate = new Date();
-  const ts = $('ts'), tsno = $('tsno');
-  const mirror = () => tsno.textContent = ts.value.trim() || ' ';
-  ts.addEventListener('input', mirror);
-  // "talq 8250" or "8250" -> "TALQ8250" when leaving the box (the server does the same).
-  ts.addEventListener('blur', () => {
-    const s = ts.value.replace(/[\s-]+/g, '').toUpperCase();
-    if (!s) return;
-    ts.value = /^\d{3,7}$/.test(s) ? 'TALQ' + s : s;
-    ts.dispatchEvent(new Event('input', { bubbles: true }));
-  });
   function hours(){
     const tin = $('tin').value, tout = $('tout').value, out = $('hours');
     if (!tin || !tout) { out.className = 'out empty'; out.textContent = 'Auto'; return; }
@@ -158,7 +148,7 @@
     out.textContent = Math.floor(d / 60) + 'h ' + String(d % 60).padStart(2, '0') + 'm';
   }
   $('tin').addEventListener('input', hours); $('tout').addEventListener('input', hours);
-  $('form').addEventListener('change', () => { hours(); mirror(); });
+  $('form').addEventListener('change', hours);
   TallyForms.init({ form: '#form', key: 'signoff-handover', prefix: 'SO', refInHeader: false });
 })();
 </script>

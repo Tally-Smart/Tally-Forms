@@ -1,4 +1,7 @@
 import type { FormDef } from './types.js';
+import { normalizeTalq, talqField } from './talq.js';
+
+export { normalizeTalq };
 
 function minutes(t: unknown): number | null {
   if (typeof t !== 'string' || !/^\d{2}:\d{2}$/.test(t)) return null;
@@ -13,12 +16,6 @@ export function hoursOnSite(arrival: unknown, departure: unknown): string | null
   let diff = d - a;
   if (diff < 0) diff += 1440; // past midnight
   return `${Math.floor(diff / 60)}h ${String(diff % 60).padStart(2, '0')}m`;
-}
-
-/** "8250", "talq8250", "TALQ 8250", "TALQ-8250" -> "TALQ8250". Anything else is left for the check to refuse. */
-export function normalizeTalq(v: string): string {
-  const s = v.replace(/[\s-]+/g, '').toUpperCase();
-  return /^\d{3,7}$/.test(s) ? `TALQ${s}` : s;
 }
 
 export const signoffHandover: FormDef = {
@@ -47,10 +44,7 @@ export const signoffHandover: FormDef = {
   ],
   fields: [
     { name: 'client', label: 'Client', type: 'text', section: 'job', required: true, searchable: true, prefill: true },
-    {
-      name: 'talq_number', label: 'TALQ number', type: 'text', section: 'job', required: true, searchable: true, prefill: true, maxLength: 20,
-      normalize: normalizeTalq, pattern: /^TALQ\d{3,7}$/, patternMessage: 'TALQ number must look like TALQ8250',
-    },
+    talqField('job'),
     { name: 'site_address_1', label: 'Site name & address', type: 'text', section: 'job', required: true, searchable: true, prefill: true },
     { name: 'site_address_2', label: 'Site address (line 2)', type: 'text', section: 'job', searchable: true, prefill: true },
     { name: 'handover_date', label: 'Handover action date', type: 'date', section: 'job', required: true, searchable: true, prefill: true },

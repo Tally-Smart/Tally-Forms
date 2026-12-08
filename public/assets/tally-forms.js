@@ -278,6 +278,22 @@
       });
       if (filled) { form.dispatchEvent(new Event('change')); setTimeout(() => toast(`${filled} job detail${filled > 1 ? 's' : ''} filled in from your link`), 400); }
 
+      // TALQ quote number: "talq 8250" / "8250" -> "TALQ8250" (the server does the same), shown in the header.
+      const talq = form.querySelector('[name="talq_number"]');
+      if (talq) {
+        const head = document.getElementById('tsno');
+        const show = () => { if (head) head.textContent = talq.value.trim() || ' '; };
+        const tidy = () => {
+          const s = talq.value.replace(/[\s-]+/g, '').toUpperCase();
+          if (s) talq.value = /^\d{3,7}$/.test(s) ? 'TALQ' + s : s;
+          show();
+        };
+        talq.addEventListener('input', show);
+        talq.addEventListener('blur', () => { tidy(); talq.dispatchEvent(new Event('change', { bubbles: true })); });
+        form.addEventListener('change', show);
+        tidy();
+      }
+
       // Spam trap: a field people never see. Bots tend to fill it in.
       const hp = document.createElement('input');
       Object.assign(hp, { type: 'text', name: '_website', tabIndex: -1, autocomplete: 'off', className: 'hp' });

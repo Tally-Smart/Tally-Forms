@@ -1,4 +1,5 @@
 import type { FormDef } from './types.js';
+import { talqField } from './talq.js';
 
 export const trainingRegister: FormDef = {
   slug: 'training-register',
@@ -7,7 +8,8 @@ export const trainingRegister: FormDef = {
   description: 'Record a training session and collect signatures from the trainer, client and attendees.',
   page: 'training-register.html',
   titleField: 'company_name',
-  listColumns: ['company_name', 'site', 'training_given_by', 'training_date', 'attendees'],
+  referenceField: 'talq_number',
+  listColumns: ['talq_number', 'company_name', 'site', 'training_given_by', 'training_date', 'attendees'],
   sections: [
     { id: 'client', title: 'Client details' },
     { id: 'training', title: 'Training info' },
@@ -23,6 +25,7 @@ export const trainingRegister: FormDef = {
     },
   ],
   fields: [
+    talqField('client'),
     { name: 'company_name', label: 'Company name', type: 'text', section: 'client', searchable: true, prefill: true },
     { name: 'contact_person', label: 'Contact person', type: 'text', section: 'client', searchable: true, prefill: true },
     { name: 'site', label: 'Site', type: 'text', section: 'client', searchable: true, prefill: true, span: true },

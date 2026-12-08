@@ -41,7 +41,9 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(fastifyStatic, {
     root: path.join(config.publicDir, 'assets'),
     prefix: '/assets/',
-    maxAge: '1h',
+    // Browsers re-check each time (unchanged files answer "304 Not Modified"), so after
+    // a deploy everyone gets the new form script straight away, not up to an hour later.
+    maxAge: 0,
   });
   await app.register(publicRoutes);
   await app.register(authRoutes);

@@ -54,7 +54,7 @@ test('non-object input is handled', () => {
 
 test('training attendees: blank rows dropped, order kept, max enforced', () => {
   const { data, errors } = normalizeSubmission(trainingRegister, {
-    company_name: 'Acme', attendee_3_name: 'Bea', attendee_1_name: 'Al', attendee_1_signature: { type: 'drawn', image: PNG },
+    talq_number: '8250', company_name: 'Acme', attendee_3_name: 'Bea', attendee_1_name: 'Al', attendee_1_signature: { type: 'drawn', image: PNG },
     attendee_2_name: '', attendee_2_position: '', attendee_7_company: 'X',
   });
   assert.deepEqual(errors, []);
@@ -89,6 +89,14 @@ test('numbered references: SO-TALQ8250-01', () => {
   assert.equal(numberedReference('SO-TALQ8250', 12), 'SO-TALQ8250-12');
   assert.equal(numberedReference('SO-TALQ8250', 104), 'SO-TALQ8250-104');
   assert.equal(signoffHandover.referenceField, 'talq_number');
+  assert.equal(trainingRegister.referenceField, 'talq_number');
+});
+
+test('training register needs a TALQ number too', () => {
+  assert.ok(normalizeSubmission(trainingRegister, { company_name: 'Acme' }).errors.includes('TALQ number is required'));
+  const { data, errors } = normalizeSubmission(trainingRegister, { talq_number: 'talq 9001' });
+  assert.deepEqual(errors, []);
+  assert.equal(data.talq_number, 'TALQ9001');
 });
 
 test('hours on site handles past midnight and bad input', () => {

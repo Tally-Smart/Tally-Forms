@@ -21,11 +21,11 @@
       <div class="doc-title">
         <span class="kicker">TALLY SOLUTIONS</span>
         <h1>Training Register</h1>
-        <div class="doc-no">NO. <span>&nbsp;</span></div>
+        <div class="doc-no">TALQ NO. <span id="tsno">&nbsp;</span></div>
       </div>
     </header>
     <div class="doc-bar"></div>
-    <p class="doc-intro">Capture the client, the training given and a signature from everyone who attended. A register number is assigned when you submit.</p>
+    <p class="doc-intro">Capture the client, the training given and a signature from everyone who attended. Fields marked <span class="req">*</span> are required.</p>
 
     <form id="form" class="doc-body" novalidate>
 
@@ -33,9 +33,10 @@
       <section class="sec">
         <h2 class="sec-h"><span class="badge">01</span>Client details</h2>
         <div class="cells">
+          <div class="field"><label for="ts">TALQ number<span class="req">*</span></label><input class="input" id="ts" name="talq_number" placeholder="TALQ8250" required autocapitalize="characters" pattern="\s*([Tt][Aa][Ll][Qq])?[\s\-]*\d{3,7}\s*"><div class="err">Enter the TALQ number, e.g. TALQ8250.</div></div>
           <div class="field"><label for="company">Company name</label><input class="input" id="company" name="company_name" placeholder="e.g. Acme Logistics"></div>
           <div class="field"><label for="contact">Contact person</label><input class="input" id="contact" name="contact_person" placeholder="Full name"></div>
-          <div class="field span"><label for="site">Site</label><input class="input" id="site" name="site" placeholder="Site name or address"></div>
+          <div class="field"><label for="site">Site</label><input class="input" id="site" name="site" placeholder="Site name or address"></div>
         </div>
       </section>
 
@@ -147,7 +148,7 @@
   const m2 = mirror('company', 'clientName', 'From "Company name"');
 
   TallyForms.init({
-    form: '#form', key: 'training-register', prefix: 'TR',
+    form: '#form', key: 'training-register', prefix: 'TR', refInHeader: false,
     beforeRestore(data){
       const ids = [...new Set(Object.keys(data).map(k => (k.match(/^attendee_(\d+)_/)||[])[1]).filter(Boolean))].map(Number);
       if (!ids.length) return;
