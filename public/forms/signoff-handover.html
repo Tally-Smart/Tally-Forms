@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign-off &amp; Handover – Tally Solutions</title>
+<link rel="icon" href="/assets/tally-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=Caveat:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/tally-forms.css">
+</head>
+<body>
+<div class="progress"><div class="progress-inner"><span>Sign-off &amp; handover</span><div class="progress-bar"><i></i></div><small><span data-p></span><span data-c></span></small></div></div>
+
+<div class="page">
+  <nav class="topnav"><a href="/">← All forms</a><span>Sign-off &amp; handover</span></nav>
+
+  <article class="sheet">
+    <header class="doc-head">
+      <div class="brand"><img src="/assets/tally-logo-light.png" alt="Tally Solutions – count on experience"></div>
+      <div class="doc-title">
+        <span class="kicker">TALLY SOLUTIONS</span>
+        <h1>Sign-off &amp; Handover</h1>
+        <div class="doc-no">TS NO. <span id="tsno">&nbsp;</span></div>
+      </div>
+    </header>
+    <div class="doc-bar"></div>
+    <p class="doc-intro">Record the work done on site, travel and time, and collect client and technician sign-off for invoicing. Fields marked <span class="req">*</span> are required.</p>
+
+    <form id="form" class="doc-body" novalidate>
+
+      <!-- 01 -->
+      <section class="sec">
+        <h2 class="sec-h"><span class="badge">01</span>Client &amp; job</h2>
+        <div class="cells">
+          <div class="field"><label for="client">Client<span class="req">*</span></label><input class="input" id="client" name="client" placeholder="Client name" required><div class="err">Enter the client.</div></div>
+          <div class="field"><label for="ts">TS number<span class="req">*</span></label><input class="input" id="ts" name="ts_number" placeholder="TS number" required><div class="err">Enter the TS number.</div></div>
+          <div class="field"><label for="a1">Site name &amp; address<span class="req">*</span></label>
+            <div class="stack"><input class="input" id="a1" name="site_address_1" placeholder="Site name, street address" required><input class="input" name="site_address_2" placeholder="Suburb, city (optional)" aria-label="Address line 2"></div>
+            <div class="err">Enter the site name and address.</div></div>
+          <div class="field"><label for="hdate">Handover action date<span class="req">*</span></label><input class="input" id="hdate" type="date" name="handover_date" required><div class="err">Choose a date.</div></div>
+          <div class="field"><label for="cref">Client reference<span class="req">*</span></label><input class="input" id="cref" name="client_reference" placeholder="Tenant, site area, gate number, etc." required><div class="err">Enter a client reference.</div></div>
+          <div class="field"><label for="inv">Invoicing details<span class="req">*</span></label><input class="input" id="inv" name="invoicing_details" placeholder="Who to invoice" required><div class="err">Say who to invoice.</div></div>
+          <div class="field span"><label for="svc">Service to be signed off</label><input class="input" id="svc" name="service" placeholder="e.g. CCTV installation, maintenance call-out"></div>
+        </div>
+      </section>
+
+      <!-- 02 -->
+      <section class="sec">
+        <h2 class="sec-h"><span class="badge">02</span>Travel &amp; time on site</h2>
+        <div class="tbl">
+          <div class="th">Km's travelled<span class="req">*</span></div><div class="th">Time in<span class="req">*</span></div><div class="th">Time out<span class="req">*</span></div><div class="th">Hours on site</div>
+          <div class="td field"><span class="lbl">Km's travelled<span class="req">*</span></span><div class="with-unit"><input class="input" id="km" type="number" inputmode="numeric" min="0" max="99" step="1" name="km_travelled" placeholder="0" required aria-label="Km's travelled to and from site"><span class="unit">KM</span></div><div class="err">0–99 km.</div></div>
+          <div class="td field"><span class="lbl">Time in<span class="req">*</span></span><input class="input" id="tin" type="time" name="time_arrival" required aria-label="Time on arrival"><div class="err">Enter arrival time.</div></div>
+          <div class="td field"><span class="lbl">Time out<span class="req">*</span></span><input class="input" id="tout" type="time" name="time_departure" required aria-label="Time on departure"><div class="err">Enter departure time.</div></div>
+          <div class="td"><span class="lbl">Hours on site</span><div class="out empty" id="hours">Auto</div></div>
+        </div>
+        <p class="foot-note">Km's travelled is the total to and from site. Hours are worked out from time in and time out.</p>
+      </section>
+
+      <!-- 03 -->
+      <section class="sec">
+        <h2 class="sec-h"><span class="badge">03</span>Work carried out</h2>
+        <div class="cells c1">
+          <div class="field"><label for="work">Description of work done<span class="req">*</span></label><textarea class="input tall" id="work" name="work_description" placeholder="Describe the work done on site" required></textarea><div class="err">Describe the work done.</div></div>
+          <div class="field"><label for="mat">Material used on site<span class="req">*</span></label><textarea class="input" id="mat" name="materials_used" placeholder="e.g. 2 × 4MP dome camera, 30 m Cat6" required></textarea><div class="err">List the material used (or "None").</div></div>
+        </div>
+      </section>
+
+      <!-- 04 -->
+      <section class="sec">
+        <h2 class="sec-h"><span class="badge">04</span>Client feedback</h2>
+        <div class="cells c1">
+          <div class="agree">
+            <span class="q">I agree that I will receive an invoice for this work</span>
+            <div class="checks two" role="radiogroup" aria-label="Invoice agreement">
+              <div class="check"><input type="radio" id="agy" name="invoice_agreed" value="Yes"><label for="agy">Yes</label></div>
+              <div class="check"><input type="radio" id="agn" name="invoice_agreed" value="No"><label for="agn">No</label></div>
+            </div>
+          </div>
+          <div class="field"><label for="cc">Client comments</label><textarea class="input" id="cc" name="client_comments" placeholder="Any feedback on the work or the team (optional)"></textarea></div>
+        </div>
+      </section>
+
+      <!-- 05 -->
+      <section class="sec">
+        <h2 class="sec-h"><span class="badge">05</span>Sign-off</h2>
+        <div class="panels">
+          <div class="panel">
+            <div class="panel-h">Technician · Tally Solutions</div>
+            <div class="cells c1">
+              <div class="field"><label for="tech">Name<span class="req">*</span></label><input class="input" id="tech" name="technician_name" placeholder="Technician full name" required><div class="err">Enter the technician's name.</div></div>
+              <div class="field"><label for="sales">Sales person<span class="req">*</span></label>
+                <select class="input" id="sales" name="sales_person" required>
+                  <option value="">Choose sales person</option>
+                  <option>Henk</option><option>Jandre</option><option>Cobus</option><option>Drishan</option>
+                  <option>Herman</option><option>Erik</option><option>Jason Kriel</option><option>Eugene Khul</option>
+                </select><div class="err">Choose a sales person.</div></div>
+              <div data-sig="technician_signature" data-label="Signature" data-required></div>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-h">Client representative</div>
+            <div class="cells c1">
+              <div class="field"><label for="crep">Name<span class="req">*</span></label><input class="input" id="crep" name="client_rep_name" placeholder="Full name" required><div class="err">Enter the client representative's name.</div></div>
+              <div class="field"><label for="cem">Email<span class="req">*</span></label><input class="input" id="cem" type="email" name="client_email" placeholder="name@company.co.za" required><div class="err">Enter a valid email address.</div></div>
+              <div class="field"><label for="cph">Phone number<span class="req">*</span></label><input class="input" id="cph" type="tel" name="client_phone" placeholder="082 123 4567" pattern="[0-9+\(\)\s\-]{9,}" required><div class="err">Enter a valid phone number.</div></div>
+              <div data-sig="client_signature" data-label="Signature" data-required></div>
+            </div>
+          </div>
+        </div>
+        <p class="foot-note">The client confirms the work above was carried out and accepted in good order.</p>
+      </section>
+
+      <div class="actions">
+        <span class="note">Drafts are kept on this device only.</span>
+        <button type="button" class="btn btn-ghost" data-save>Save draft</button>
+        <button type="submit" class="btn btn-primary">Submit sign-off
+          <svg width="14" height="14" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </form>
+
+    <section class="done">
+      <div class="tick"><svg width="32" height="32" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#15803D" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <h2>Job signed off</h2>
+      <p>The handover has been recorded and is ready for invoicing.</p>
+      <div class="ref"></div><br>
+      <a class="btn btn-ghost" href="/f/signoff-handover">Start a new sign-off</a>
+    </section>
+
+    <footer class="doc-foot"><span>Tally Solutions (Pty) Ltd · Irene, Pretoria</span><span>www.tallysolutions.co.za</span></footer>
+  </article>
+</div>
+
+<!--FORM_CONFIG-->
+<script src="/assets/tally-forms.js"></script>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  $('hdate').valueAsDate = new Date();
+  const ts = $('ts'), tsno = $('tsno');
+  const mirror = () => tsno.textContent = ts.value.trim() || ' ';
+  ts.addEventListener('input', mirror);
+  function hours(){
+    const tin = $('tin').value, tout = $('tout').value, out = $('hours');
+    if (!tin || !tout) { out.className = 'out empty'; out.textContent = 'Auto'; return; }
+    const m = s => { const [h, mi] = s.split(':').map(Number); return h * 60 + mi; };
+    let d = m(tout) - m(tin); if (d < 0) d += 1440;
+    out.className = 'out';
+    out.textContent = Math.floor(d / 60) + 'h ' + String(d % 60).padStart(2, '0') + 'm';
+  }
+  $('tin').addEventListener('input', hours); $('tout').addEventListener('input', hours);
+  $('form').addEventListener('change', () => { hours(); mirror(); });
+  TallyForms.init({ form: '#form', key: 'signoff-handover', prefix: 'SO', refInHeader: false });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+# Local testing only: adds a mail catcher so emails can be checked without a real mailbox.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+#   Forms:  http://localhost:8090     Caught emails: http://localhost:8025
+services:
+  app:
+    environment:
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_SECURE: "false"
+      SMTP_USER: ""
+      SMTP_PASS: ""
+      MAIL_FROM: "Tally Forms (test) <forms@tallysolutions.co.za>"
+    ports: !override
+      - "127.0.0.1:8090:8080"
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"

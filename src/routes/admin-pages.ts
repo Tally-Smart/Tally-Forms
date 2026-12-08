@@ -1,0 +1,323 @@
+import fs from 'node:fs';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { SessionUser } from '../auth.js';
+import { config } from '../config.js';
+import { query } from '../db.js';
+import { FORMS, columnLabel, getForm } from '../forms/registry.js';
+import { displayValue } from '../forms/validate.js';
+import { audit } from '../lib/audit.js';
+import { EXCEL_NAME, excelPath } from '../lib/excel.js';
+import { html, raw } from '../lib/html.js';
+import { mailConfigured } from '../lib/mailer.js';
+import { RETENTION_MAX, RETENTION_MIN, getRecipients, getRetentionDays } from '../lib/settings.js';
+import { ensurePdf, getSubmission, pdfFileName, refreshExcel, submissionTitle } from '../lib/submissions.js';
+import { documentHtml } from '../views/document.js';
+import { adminPage, badge, fmtDateTime, loginPage } from '../views/layout.js';
+
+const PAGE_SIZE = 50;
+
+/** Signed-in user, or send them to the sign-in page. */
+function pageUser(req: FastifyRequest, reply: FastifyReply): SessionUser | null {
+  if (req.user) return req.user;
+  void reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}`);
+  return null;
+}
+
+function send(reply: FastifyReply, page: string) {
+  return reply.type('text/html').header('cache-control', 'no-store').send(page);
+}
+
+function safeNext(n: unknown): string {
+  return typeof n === 'string' && n.startsWith('/admin') && !n.startsWith('//') ? n : '/admin/submissions';
+}
+
+export default async function adminPages(app: FastifyInstance) {
+  app.get('/admin', async (req, reply) => reply.redirect('/admin/submissions'));
+
+  app.get<{ Querystring: { next?: string } }>('/admin/login', async (req, reply) => {
+    if (req.user) return reply.redirect(safeNext(req.query.next));
+    return send(reply, loginPage(safeNext(req.query.next)));
+  });
+
+  // ------------------------------------------------------------------ submissions
+  app.get<{ Querystring: { form?: string; q?: string; from?: string; to?: string; page?: string } }>('/admin/submissions', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    const def = getForm(req.query.form ?? '') ?? FORMS[0];
+    const q = (req.query.q ?? '').trim().slice(0, 100);
+    const from = /^\d{4}-\d{2}-\d{2}$/.test(req.query.from ?? '') ? req.query.from! : '';
+    const to = /^\d{4}-\d{2}-\d{2}$/.test(req.query.to ?? '') ? req.query.to! : '';
+    const page = Math.max(1, Number.parseInt(req.query.page ?? '1', 10) || 1);
+
+    const where = ['form_slug = $1'];
+    const params: unknown[] = [def.slug];
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean).map((w) => `%${w.replace(/[\\%_]/g, (c) => '\\' + c)}%`);
+    if (words.length) {
+      params.push(words);
+      where.push(`search_text ILIKE ALL ($${params.length}::text[])`);
+    }
+    if (from) {
+      params.push(from);
+      where.push(`created_at >= ($${params.length}::date)::timestamp AT TIME ZONE 'Africa/Johannesburg'`);
+    }
+    if (to) {
+      params.push(to);
+      where.push(`created_at < ($${params.length}::date + 1)::timestamp AT TIME ZONE 'Africa/Johannesburg'`);
+    }
+    const w = where.join(' AND ');
+    const total = (await query<{ n: number }>(`SELECT count(*)::int AS n FROM submissions WHERE ${w}`, params)).rows[0].n;
+    const rows = (
+      await query(`SELECT id, reference, created_at, data, email_status FROM submissions WHERE ${w} ORDER BY created_at DESC LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`, params)
+    ).rows;
+    const counts = new Map((await query<{ form_slug: string; n: number }>('SELECT form_slug, count(*)::int AS n FROM submissions GROUP BY form_slug')).rows.map((r) => [r.form_slug, r.n]));
+    const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const qs = (p: number) => `?${new URLSearchParams({ form: def.slug, q, from, to, page: String(p) })}`;
+
+    const cell = (r: any, c: string) => {
+      if (def.repeat?.name === c) return String(((r.data[c] as unknown[]) ?? []).length);
+      const f = def.fields.find((x) => x.name === c);
+      return displayValue(f?.type ?? 'text', r.data[c]) || '—';
+    };
+
+    const body = html`
+      <div class="tabs">${FORMS.map(
+        (f) => html`<a href="/admin/submissions?form=${f.slug}" class="${f.slug === def.slug ? 'on' : ''}">${f.title}<i>${counts.get(f.slug) ?? 0}</i></a>`,
+      )}</div>
+      <form class="filters" method="get" action="/admin/submissions">
+        <input type="hidden" name="form" value="${def.slug}">
+        <label class="fld grow"><span>Search</span><input name="q" value="${q}" placeholder="${def.fields.filter((f) => f.searchable).slice(0, 4).map((f) => f.label).join(', ')}, reference…" autofocus></label>
+        <label class="fld"><span>From</span><input type="date" name="from" value="${from}"></label>
+        <label class="fld"><span>To</span><input type="date" name="to" value="${to}"></label>
+        <button class="btn btn-dark" type="submit">Search</button>
+        ${q || from || to ? html`<a class="btn btn-ghost" href="/admin/submissions?form=${def.slug}">Clear</a>` : ''}
+        <a class="btn btn-ghost right" href="/admin/excel" title="One workbook, a sheet per form">⬇ Excel workbook</a>
+      </form>
+      <p class="muted">${total} ${total === 1 ? 'submission' : 'submissions'}${q || from || to ? ' match' : ''}</p>
+      <div class="table-wrap"><table class="grid">
+        <thead><tr><th>Reference</th><th>Submitted</th>${def.listColumns.map((c) => html`<th>${columnLabel(def, c)}</th>`)}<th>Email</th><th></th></tr></thead>
+        <tbody>${
+          rows.length
+            ? rows.map(
+                (r) => html`<tr data-href="/admin/submissions/${r.id}">
+                  <td><a href="/admin/submissions/${r.id}" class="ref">${r.reference}</a></td>
+                  <td class="nowrap">${fmtDateTime(r.created_at)}</td>
+                  ${def.listColumns.map((c) => html`<td>${cell(r, c)}</td>`)}
+                  <td>${badge(r.email_status)}</td>
+                  <td class="nowrap"><a href="/admin/submissions/${r.id}/pdf" target="_blank" rel="noopener">PDF</a></td></tr>`,
+              )
+            : html`<tr><td colspan="${def.listColumns.length + 4}" class="empty">No submissions${q || from || to ? ' match your search' : ' yet'}.</td></tr>`
+        }</tbody></table></div>
+      ${pages > 1 ? html`<div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="${qs(page - 1)}">← Newer</a>` : ''}<span>Page ${page} of ${pages}</span>${page < pages ? html`<a class="btn btn-ghost" href="${qs(page + 1)}">Older →</a>` : ''}</div>` : ''}`;
+    return send(reply, adminPage({ title: 'Submissions', active: 'submissions', user, body }));
+  });
+
+  app.get<{ Params: { id: string } }>('/admin/submissions/:id', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    const sub = await getSubmission(req.params.id);
+    const def = sub && getForm(sub.form_slug);
+    if (!sub || !def) return reply.status(404).send('Not found');
+    const body = html`
+      <div class="toolbar">
+        <a class="btn btn-ghost" href="/admin/submissions?form=${def.slug}">← ${def.title}</a>
+        <span class="grow"></span>
+        <a class="btn btn-dark" href="/admin/submissions/${sub.id}/pdf" target="_blank" rel="noopener">Open PDF</a>
+        <a class="btn btn-ghost" href="/admin/submissions/${sub.id}/pdf?download=1">Download</a>
+        <button class="btn btn-ghost" data-api="/api/admin/submissions/${sub.id}/email" data-done="reload" data-ok="Email step finished">Send email again</button>
+        <button class="btn btn-danger" data-api="/api/admin/submissions/${sub.id}" data-method="DELETE" data-confirm="Delete ${sub.reference} permanently? Its PDF and Excel row are removed too." data-done="/admin/submissions?form=${def.slug}">Delete</button>
+      </div>
+      <div class="info">
+        <div><span>Reference</span><b>${sub.reference}</b></div>
+        <div><span>Submitted</span><b>${fmtDateTime(sub.created_at)}</b></div>
+        <div><span>Email</span>${badge(sub.email_status)}${sub.email_status === 'sent' ? html`<small>to ${(sub.emailed_to ?? []).join(', ')} · ${fmtDateTime(sub.emailed_at)}</small>` : ''}${sub.email_error ? html`<small class="err-text">${sub.email_error}</small>` : ''}</div>
+      </div>
+      <iframe class="docframe" src="/admin/submissions/${sub.id}/document" title="${def.title} ${sub.reference}"></iframe>`;
+    return send(reply, adminPage({ title: `${sub.reference} · ${submissionTitle(def, sub.data)}`, kicker: def.title, active: 'submissions', user, body }));
+  });
+
+  app.get<{ Params: { id: string } }>('/admin/submissions/:id/document', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    const sub = await getSubmission(req.params.id);
+    const def = sub && getForm(sub.form_slug);
+    if (!sub || !def) return reply.status(404).send('Not found');
+    return reply
+      .type('text/html')
+      .header('content-security-policy', "default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'self'")
+      .send(documentHtml(def, sub));
+  });
+
+  app.get<{ Params: { id: string }; Querystring: { download?: string } }>('/admin/submissions/:id/pdf', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    const sub = await getSubmission(req.params.id);
+    const def = sub && getForm(sub.form_slug);
+    if (!sub || !def) return reply.status(404).send('Not found');
+    const pdf = await ensurePdf(sub);
+    const name = pdfFileName(def, sub);
+    return reply
+      .type('application/pdf')
+      .header('content-disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${name.replace(/[^\x20-\x7e]/g, '-').replace(/"/g, '')}"`)
+      .send(pdf);
+  });
+
+  app.get('/admin/excel', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    if (!fs.existsSync(excelPath())) await refreshExcel();
+    await audit(req, { action: 'excel.download', summary: `${user.name} downloaded the Excel workbook` });
+    return reply
+      .type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      .header('content-disposition', `attachment; filename="${EXCEL_NAME}"`)
+      .header('cache-control', 'no-store')
+      .send(fs.createReadStream(excelPath()));
+  });
+
+  // ------------------------------------------------------------------ forms & links
+  app.get('/admin/forms', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    const counts = new Map((await query<{ form_slug: string; n: number }>('SELECT form_slug, count(*)::int AS n FROM submissions GROUP BY form_slug')).rows.map((r) => [r.form_slug, r.n]));
+    const cards = await Promise.all(
+      FORMS.map(async (def) => {
+        const link = `${config.publicUrl}/f/${def.slug}`;
+        const recipients = await getRecipients(def.slug);
+        return html`<section class="card">
+          <div class="card-h"><span class="badge">${def.prefix}</span><h2>${def.title}</h2><span class="muted">${counts.get(def.slug) ?? 0} submissions</span>
+            <a class="btn btn-ghost sm right" href="/admin/submissions?form=${def.slug}">View submissions</a></div>
+          <p class="muted">${def.description}</p>
+          <div class="cols">
+            <div>
+              <h3>Public link</h3>
+              <p class="hint">Anyone with this link can fill in and submit the form. No sign-in needed.</p>
+              <div class="copyrow"><input readonly value="${link}"><button class="btn btn-dark sm" data-copy="${link}">Copy</button><a class="btn btn-ghost sm" href="${link}" target="_blank" rel="noopener">Open</a></div>
+              <div class="prefill" data-base="${link}" data-title="${def.title}">
+                <h3>Pre-filled link</h3>
+                <p class="hint">Fill in the job details. The client gets a link with these already filled in. Technicians can also do this from the form itself with <b>Share link</b>.</p>
+                <div class="pf-grid">${def.fields
+                  .filter((f) => f.prefill)
+                  .map((f) =>
+                    f.type === 'select'
+                      ? html`<label class="fld"><span>${f.label}</span><select name="${f.name}"><option value=""></option>${(f.options ?? []).map((o) => html`<option>${o}</option>`)}</select></label>`
+                      : html`<label class="fld"><span>${f.label}</span><input name="${f.name}" type="${f.type === 'date' ? 'date' : 'text'}"></label>`,
+                  )}</div>
+                <div class="copyrow"><input readonly class="pf-out" value="${link}"><button class="btn btn-dark sm pf-copy">Copy</button>
+                  <a class="btn btn-ghost sm pf-wa" target="_blank" rel="noopener">WhatsApp</a><a class="btn btn-ghost sm pf-mail">Email</a></div>
+              </div>
+            </div>
+            <div>
+              <h3>Email submissions to</h3>
+              <p class="hint">Every ${def.title} that is submitted is emailed as a PDF to these people (usually the project managers). One address per line.</p>
+              <form data-api="/api/admin/forms/${def.slug}/recipients" data-ok="Recipients saved" data-done="reload">
+                <textarea name="emails" rows="5" placeholder="pm@tallysolutions.co.za">${recipients.join('\n')}</textarea>
+                <p class="form-msg"></p>
+                <button class="btn btn-primary sm" type="submit">Save recipients</button>
+              </form>
+              ${!recipients.length ? html`<p class="warn-text">No one is set yet: submissions are saved but not emailed.</p>` : ''}
+            </div>
+          </div>
+        </section>`;
+      }),
+    );
+    return send(reply, adminPage({ title: 'Forms & links', active: 'forms', user, body: html`${cards}<p class="muted">New form types are added by the developer. Each one appears here automatically.</p>` }));
+  });
+
+  // ------------------------------------------------------------------ users
+  app.get('/admin/users', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    const users = (await query('SELECT id, name, email, active, last_login_at, created_at FROM users ORDER BY active DESC, name')).rows;
+    const body = html`
+      <p class="muted">Everyone listed here can sign in to the backend and has the same rights.</p>
+      <div class="table-wrap"><table class="grid">
+        <thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
+        <tbody>${users.map(
+          (u) => html`<tr class="${u.active ? '' : 'dim'}"><td><b>${u.name}</b>${u.id === user.id ? html` <span class="pill">You</span>` : ''}</td><td>${u.email}</td>
+            <td>${u.active ? html`<span class="pill ok">Active</span>` : html`<span class="pill">Disabled</span>`}</td><td class="nowrap">${fmtDateTime(u.last_login_at)}</td>
+            <td class="nowrap actions">${
+              u.id === user.id
+                ? html`<a href="/admin/account">Change password</a>`
+                : html`<button class="link" data-api="/api/admin/users/${u.id}/password" data-prompt="New password for ${u.name} (at least 10 characters):" data-prompt-key="password" data-ok="Password reset">Reset password</button>
+                   <button class="link" data-api="/api/admin/users/${u.id}" data-body='${raw(JSON.stringify({ active: !u.active }))}' data-done="reload" ${u.active ? raw(`data-confirm="Disable this user? They are signed out straight away."`) : ''}>${u.active ? 'Disable' : 'Enable'}</button>`
+            }</td></tr>`,
+        )}</tbody></table></div>
+      <section class="card narrow">
+        <h2>Add a user</h2>
+        <form data-api="/api/admin/users" data-done="reload" data-ok="User added" class="stack-form">
+          <label class="fld"><span>Name</span><input name="name" required maxlength="100"></label>
+          <label class="fld"><span>Email</span><input name="email" type="email" required></label>
+          <label class="fld"><span>Temporary password</span><input name="password" type="text" required minlength="10" autocomplete="new-password"></label>
+          <p class="hint">Give them this password; they can change it under their name at the top right.</p>
+          <p class="form-msg"></p>
+          <button class="btn btn-primary" type="submit">Add user</button>
+        </form>
+      </section>`;
+    return send(reply, adminPage({ title: 'Users', active: 'users', user, body }));
+  });
+
+  // ------------------------------------------------------------------ settings
+  app.get('/admin/settings', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    const days = await getRetentionDays();
+    const unsent = (await query<{ n: number }>(`SELECT count(*)::int AS n FROM submissions WHERE email_status IN ('not_configured','failed','no_recipients','pending')`)).rows[0].n;
+    const body = html`
+      <section class="card narrow">
+        <h2>Keep submissions for</h2>
+        <p class="hint">Submissions, their PDFs and their Excel rows are deleted automatically once they are older than this. Checked every hour.</p>
+        <form data-api="/api/admin/settings/retention" data-ok="Saved" data-done="reload" class="inline-form">
+          <label class="fld"><span>Days</span><input name="days" type="number" min="${RETENTION_MIN}" max="${RETENTION_MAX}" value="${days}" required></label>
+          <button class="btn btn-primary" type="submit">Save</button>
+          <p class="form-msg"></p>
+        </form>
+      </section>
+      <section class="card narrow">
+        <h2>Outgoing email</h2>
+        ${
+          mailConfigured()
+            ? html`<p><span class="pill ok">Set up</span> Sending from <b>${config.smtp.from}</b> via ${config.smtp.host}:${config.smtp.port}</p>
+              <form data-api="/api/admin/settings/test-email" data-ok="Test email sent" class="inline-form">
+                <label class="fld grow"><span>Send a test email to</span><input name="to" type="email" required value="${user.email}"></label>
+                <button class="btn btn-dark" type="submit">Send test</button><p class="form-msg"></p>
+              </form>`
+            : html`<p><span class="pill warn">Not set up yet</span> Submissions are saved, and appear in Excel, but are not emailed.
+              Once the sender mailbox is decided, fill in the <code>SMTP_…</code> lines in the server's <code>.env</code> file and restart.</p>`
+        }
+        <h3>Unsent submissions: ${unsent}</h3>
+        <p class="hint">Submissions that were not emailed (email not set up, no recipients, or sending failed).</p>
+        <button class="btn btn-ghost" data-api="/api/admin/settings/send-unsent" data-confirm="Email all ${unsent} unsent submission(s) to their form's recipients now?" data-done="reload" ${unsent ? '' : raw('disabled')}>Send all unsent now</button>
+      </section>`;
+    return send(reply, adminPage({ title: 'Settings', active: 'settings', user, body }));
+  });
+
+  // ------------------------------------------------------------------ audit
+  app.get<{ Querystring: { page?: string } }>('/admin/audit', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    const page = Math.max(1, Number.parseInt(req.query.page ?? '1', 10) || 1);
+    const rows = (await query(`SELECT at, user_name, summary, ip FROM audit_log ORDER BY at DESC LIMIT 101 OFFSET ${(page - 1) * 100}`)).rows;
+    const more = rows.length > 100;
+    const body = html`<div class="table-wrap"><table class="grid">
+      <thead><tr><th>When</th><th>Who</th><th>What</th><th>IP address</th></tr></thead>
+      <tbody>${rows.slice(0, 100).map((r) => html`<tr><td class="nowrap">${fmtDateTime(r.at)}</td><td>${r.user_name}</td><td>${r.summary}</td><td class="muted">${r.ip ?? ''}</td></tr>`)}</tbody></table></div>
+      <div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="?page=${page - 1}">← Newer</a>` : ''}${more ? html`<a class="btn btn-ghost" href="?page=${page + 1}">Older →</a>` : ''}</div>`;
+    return send(reply, adminPage({ title: 'Audit log', active: 'audit', user, body }));
+  });
+
+  // ------------------------------------------------------------------ account
+  app.get('/admin/account', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    const body = html`<section class="card narrow">
+      <p><b>${user.name}</b><br><span class="muted">${user.email}</span></p>
+      <h2>Change your password</h2>
+      <form data-api="/api/auth/password" data-ok="Password changed" data-reset class="stack-form">
+        <label class="fld"><span>Current password</span><input name="current" type="password" required autocomplete="current-password"></label>
+        <label class="fld"><span>New password</span><input name="next" type="password" required minlength="10" autocomplete="new-password"></label>
+        <p class="hint">At least 10 characters. Your other devices are signed out.</p>
+        <p class="form-msg"></p>
+        <button class="btn btn-primary" type="submit">Change password</button>
+      </form></section>`;
+    return send(reply, adminPage({ title: 'Your account', active: '', user, body }));
+  });
+}

@@ -1,0 +1,55 @@
+# Tally Forms
+
+Field forms for Tally Solutions at **forms.tallysolutions.co.za**: public shareable form links,
+job-card style PDFs, one Excel workbook of all submissions, and email to the project managers.
+
+## What it does
+
+- **Public form links** – `/f/signoff-handover`, `/f/training-register`. No sign-in needed; send by WhatsApp or email.
+  Technicians can press **Share link** on a form to send the client a link with the job details already filled in.
+- **Every submission** is saved, turned into a PDF in the Tally job-card layout, added as a row to the Excel
+  workbook (one sheet per form type, with a link to the PDF), and emailed with the PDF to the people set for that form type.
+- **Backend** (`/admin`, sign-in needed, everyone has the same rights):
+  - Submissions per form type, with a search box (TS number, client, site, technician, sales person…), date filter, PDF and Excel download
+  - Forms & links – public links, pre-filled link builder, email recipients per form type
+  - Users, Settings (how long to keep submissions, default 120 days; email status), Audit log
+- Submissions older than the retention setting are deleted automatically (records, PDFs and Excel rows).
+
+## Stack
+
+Same as Tally Building Monitoring: Node.js 22 + TypeScript (Fastify), PostgreSQL 16, Docker Compose.
+PDFs are rendered with Chromium; Excel with ExcelJS; email over SMTP with Nodemailer.
+
+| Path | What |
+|---|---|
+| `src/forms/` | Form definitions (fields, sections, search, pre-fill) – **add new forms here** |
+| `public/forms/` | The form pages people fill in |
+| `public/assets/` | Styling, form script, logos |
+| `src/views/document.ts` | The job-card PDF / record layout |
+| `src/routes/` | Public pages, sign-in, backend pages and actions |
+| `src/lib/` | Submissions, PDF, Excel, email, settings |
+| `migrations/` | Database tables |
+| `docs/deploy-afrihost.md` | **How to put it on the server** |
+
+## Run it locally
+
+Needs Docker Desktop.
+
+```
+copy .env.example .env      # then edit: DB_PASSWORD, ADMIN_EMAIL, ADMIN_PASSWORD, COOKIE_SECURE=false, PUBLIC_URL=http://localhost:8090
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+```
+
+- Forms: http://localhost:8090 · Backend: http://localhost:8090/admin
+- Emails are caught (not really sent) at http://localhost:8025
+
+Tests: `npm install` then `npm test`.
+
+## Adding a new form
+
+1. Copy `src/forms/training-register.ts` to a new file and describe the fields and sections.
+2. Copy a page in `public/forms/` and give every input the same `name` as its field.
+3. Add the form to `FORMS` in `src/forms/registry.ts`.
+4. `npm test` checks that the page has an input for every field.
+
+It then gets its own public link, Excel sheet, PDF layout, search and email recipients automatically.

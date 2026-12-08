@@ -1,0 +1,56 @@
+# Tally Forms - forms.tallysolutions.co.za
+#
+#   docker compose up -d --build     start / update (rebuilds after you pull changes)
+#   docker compose logs -f app       watch logs (Ctrl+C to stop watching)
+#   docker compose down              stop (data is kept in the volumes)
+#
+# Settings come from the .env file next to this one (copy .env.example to .env).
+# Runs alongside Tally Building Monitoring: separate containers, database and volumes.
+
+name: tally-forms
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: forms
+      POSTGRES_USER: forms
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U forms -d forms"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://forms:${DB_PASSWORD}@db:5432/forms
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8090}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-Administrator}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - appdata:/app/data   # PDFs and the Excel workbook
+    ports:
+      # Only reachable from the server itself; nginx forwards forms.tallysolutions.co.za here.
+      - "127.0.0.1:${APP_PORT:-8090}:8080"
+
+volumes:
+  pgdata:
+  appdata:

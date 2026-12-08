@@ -1,0 +1,175 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { config } from '../config.js';
+import { displayValue } from '../forms/validate.js';
+import type { FieldDef, FormData, FormDef, Signature } from '../forms/types.js';
+import { html, raw, type Raw } from '../lib/html.js';
+
+// The submitted form as a job-card style document. Used for the PDF and the backend view.
+
+let logo: string | null = null;
+function logoDataUri(): string {
+  if (logo === null) {
+    try {
+      logo = 'data:image/png;base64,' + fs.readFileSync(path.join(config.publicDir, 'assets/tally-logo-light.png')).toString('base64');
+    } catch {
+      logo = '';
+    }
+  }
+  return logo;
+}
+
+const CSS = `
+@page{size:A4;margin:0}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Inter","Liberation Sans",Arial,sans-serif;font-size:10.5pt;color:#18181B;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.doc{max-width:900px;margin:0 auto;padding:0 0 10px;background:#fff}
+.head{display:grid;grid-template-columns:1.1fr 1fr;background:#1E1E21;color:#fff}
+.head .brand{padding:12px 24px;border-right:1px solid #34343A;display:flex;align-items:center}
+.head .brand img{height:56px}
+.head .title{padding:12px 24px;text-align:right;display:flex;flex-direction:column;justify-content:center}
+.kicker{color:#FF1A1A;font-weight:700;font-size:8.5pt;letter-spacing:.42em}
+.head h1{margin:6px 0 8px;font-size:21pt;font-weight:800;text-transform:uppercase;letter-spacing:.01em;line-height:1}
+.no{font-size:8pt;letter-spacing:.2em;color:#A1A1AA;font-weight:600}
+.no b{color:#fff;letter-spacing:.06em;font-size:10pt;border-bottom:1px solid #6B6B74;padding:0 4px 1px;margin-left:6px}
+.bar{height:6px;background:#D60000}
+.meta{display:flex;justify-content:space-between;font-size:8.5pt;color:#6B6B74;padding:8px 24px 0}
+.body{padding:0 24px}
+.sec{margin-top:12px;break-inside:auto}
+.sec-h{display:flex;align-items:center;gap:10px;margin:0 0 6px;padding-bottom:3px;border-bottom:1px solid #D9D9DE;font-size:10.5pt;font-weight:800;letter-spacing:.24em;text-transform:uppercase;break-after:avoid}
+.badge{background:#D60000;color:#fff;font-size:8pt;letter-spacing:0;padding:2px 5px}
+.cells{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#D9D9DE;border:1px solid #D9D9DE}
+.cells.c1{grid-template-columns:1fr}
+.cell{background:#fff;padding:5px 8px 6px;break-inside:avoid}
+.cell.span{grid-column:1/-1}
+.lbl{display:block;font-size:6.8pt;font-weight:700;letter-spacing:.17em;text-transform:uppercase;color:#6B6B74;margin-bottom:2px}
+.val{font-weight:600;white-space:pre-wrap;word-break:break-word}
+.val.empty{color:#B4B4BC;font-weight:400}
+.val.long{font-weight:400;line-height:1.35}
+.tbl{width:100%;border-collapse:collapse;border:1px solid #D9D9DE}
+.tbl th{background:#1E1E21;color:#fff;font-size:7pt;font-weight:700;letter-spacing:.17em;text-transform:uppercase;text-align:left;padding:6px 8px}
+.tbl td{border-top:1px solid #D9D9DE;border-left:1px solid #D9D9DE;padding:6px 8px;font-weight:600;vertical-align:middle}
+.tbl td:first-child{border-left:0}
+.tbl tr{break-inside:avoid}
+.tbl td.num{width:34px;text-align:center;color:#6B6B74}
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.panel{border:1px solid #D9D9DE;break-inside:avoid}
+.panel-h{background:#F6F6F7;border-left:4px solid #D60000;border-bottom:1px solid #D9D9DE;padding:6px 9px;font-size:7.5pt;font-weight:800;letter-spacing:.2em;text-transform:uppercase}
+.panel .cells{border:0}
+.sig{height:52px;display:flex;align-items:flex-end;border-bottom:1px solid #BDBDC4;margin:2px 0 2px}
+.sig img{max-height:50px;max-width:100%}
+.sig .typed{font-family:"Brush Script MT","Segoe Script",cursive;font-style:italic;font-size:20pt;padding:0 4px 2px}
+.sig.small{height:34px;border:0;margin:0}
+.sig.small img{max-height:32px}
+.sig.small .typed{font-size:13pt}
+.sig-note{font-size:7pt;color:#6B6B74}
+.note{font-size:8pt;color:#6B6B74;margin:6px 0 0}
+.foot{display:flex;justify-content:space-between;margin:18px 24px 0;padding-top:8px;border-top:1px solid #D9D9DE;font-size:7.5pt;color:#6B6B74}
+`;
+
+function sigBlock(sig: Signature | null | undefined, small = false): Raw {
+  if (!sig) return html`<div class="sig ${small ? 'small' : ''}"><span class="val empty">Not signed</span></div>`;
+  if (sig.type === 'drawn') return html`<div class="sig ${small ? 'small' : ''}"><img src="${sig.image}" alt="Signature"></div>`;
+  return html`<div class="sig ${small ? 'small' : ''}"><span class="typed">${sig.text}</span></div>${small ? '' : html`<span class="sig-note">Typed signature</span>`}`;
+}
+
+function valueBlock(f: Pick<FieldDef, 'type'>, v: unknown): Raw {
+  if (f.type === 'signature') return sigBlock(v as Signature | null);
+  const s = displayValue(f.type, v);
+  if (!s) return html`<div class="val empty">—</div>`;
+  return html`<div class="val ${f.type === 'textarea' ? 'long' : ''}">${s}</div>`;
+}
+
+const isWide = (f: Pick<FieldDef, 'span' | 'type'>) => !!f.span || f.type === 'textarea' || f.type === 'signature';
+
+function cell(f: FieldDef, data: FormData, opts: { inPanel?: boolean; span?: boolean } = {}): Raw {
+  const label = opts.inPanel ? f.panelLabel ?? f.label : f.label;
+  return html`<div class="cell ${opts.span ? 'span' : ''}"><span class="lbl">${label}</span>${valueBlock(f, data[f.name])}</div>`;
+}
+
+/** Two-column cells; a field left alone on a row takes the full width (no empty grey half). */
+function cellGrid(items: { field: Pick<FieldDef, 'span' | 'type'>; render: (span: boolean) => Raw }[]): Raw {
+  const spans: boolean[] = [];
+  let col = 0;
+  items.forEach((it, i) => {
+    if (isWide(it.field)) {
+      if (col === 1) spans[i - 1] = true;
+      spans[i] = true;
+      col = 0;
+    } else {
+      spans[i] = false;
+      col = col === 0 ? 1 : 0;
+    }
+  });
+  if (col === 1) spans[items.length - 1] = true;
+  return html`<div class="cells">${items.map((it, i) => it.render(spans[i]))}</div>`;
+}
+
+export interface DocSubmission {
+  reference: string;
+  created_at: Date;
+  data: FormData;
+}
+
+export function documentHtml(def: FormDef, sub: DocSubmission): string {
+  const d = sub.data;
+  const submitted = sub.created_at.toLocaleString('en-ZA', {
+    day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Johannesburg',
+  });
+
+  const sections = def.sections.map((s, i) => {
+    const fields = def.fields.filter((f) => f.section === s.id);
+    const computed = (def.computed ?? []).filter((c) => c.section === s.id);
+    let body: Raw;
+
+    if (s.layout === 'table') {
+      const cols = [
+        ...fields.map((f) => ({ label: f.label, value: displayValue(f.type, d[f.name]) + (f.name.startsWith('km') && d[f.name] !== '' ? ' km' : '') })),
+        ...computed.map((c) => ({ label: c.label, value: displayValue('computed', d[c.name]) })),
+      ];
+      body = html`<table class="tbl"><tr>${cols.map((c) => html`<th>${c.label}</th>`)}</tr>
+        <tr>${cols.map((c) => html`<td>${c.value || raw('<span class="val empty">—</span>')}</td>`)}</tr></table>`;
+    } else if (s.panels) {
+      body = html`<div class="panels">${s.panels.map(
+        (p) => html`<div class="panel"><div class="panel-h">${p.title}</div><div class="cells c1">${fields
+          .filter((f) => f.panel === p.id)
+          .map((f) => cell(f, d, { inPanel: true }))}</div></div>`,
+      )}</div>`;
+    } else if (def.repeat && def.repeat.section === s.id) {
+      const rep = def.repeat;
+      const items = (d[rep.name] as Record<string, unknown>[]) ?? [];
+      body = items.length
+        ? html`<table class="tbl"><tr><th>#</th>${rep.fields.map((f) => html`<th>${f.label}</th>`)}</tr>${items.map(
+            (it, n) => html`<tr><td class="num">${String(n + 1).padStart(2, '0')}</td>${rep.fields.map((f) =>
+              f.type === 'signature'
+                ? html`<td style="width:30%">${sigBlock(it[f.name] as Signature | null, true)}</td>`
+                : html`<td>${displayValue(f.type, it[f.name]) || raw('<span class="val empty">—</span>')}</td>`,
+            )}</tr>`,
+          )}</table>`
+        : html`<div class="cells c1"><div class="cell"><span class="val empty">No ${rep.label.toLowerCase()} listed</span></div></div>`;
+    } else {
+      body = cellGrid([
+        ...fields.map((f) => ({ field: f, render: (span: boolean) => cell(f, d, { span }) })),
+        ...computed.map((c) => ({
+          field: { type: 'text' as const },
+          render: (span: boolean) => html`<div class="cell ${span ? 'span' : ''}"><span class="lbl">${c.label}</span>${valueBlock({ type: 'text' }, d[c.name])}</div>`,
+        })),
+      ]);
+    }
+
+    return html`<section class="sec"><h2 class="sec-h"><span class="badge">${String(i + 1).padStart(2, '0')}</span>${s.title}</h2>${body}${
+      s.note ? html`<p class="note">${s.note}</p>` : ''
+    }</section>`;
+  });
+
+  return html`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${sub.reference} – ${def.title}</title><style>${raw(CSS)}</style></head>
+<body><div class="doc">
+  <header class="head">
+    <div class="brand">${logoDataUri() ? html`<img src="${logoDataUri()}" alt="Tally Solutions">` : html`<b>TALLY SOLUTIONS</b>`}</div>
+    <div class="title"><span class="kicker">TALLY SOLUTIONS</span><h1>${def.title}</h1><div class="no">NO.<b>${sub.reference}</b></div></div>
+  </header>
+  <div class="bar"></div>
+  <div class="meta"><span>Submitted ${submitted}</span><span>${config.publicUrl.replace(/^https?:\/\//, '')}</span></div>
+  <div class="body">${sections}</div>
+</div></body></html>`.value;
+}

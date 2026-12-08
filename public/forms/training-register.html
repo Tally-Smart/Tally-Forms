@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Training Register – Tally Solutions</title>
+<link rel="icon" href="/assets/tally-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=Caveat:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/tally-forms.css">
+</head>
+<body>
+<div class="progress"><div class="progress-inner"><span>Training register</span><div class="progress-bar"><i></i></div><small><span data-p></span><span data-c></span></small></div></div>
+
+<div class="page">
+  <nav class="topnav"><a href="/">← All forms</a><span>Training register</span></nav>
+
+  <article class="sheet">
+    <header class="doc-head">
+      <div class="brand"><img src="/assets/tally-logo-light.png" alt="Tally Solutions – count on experience"></div>
+      <div class="doc-title">
+        <span class="kicker">TALLY SOLUTIONS</span>
+        <h1>Training Register</h1>
+        <div class="doc-no">NO. <span>&nbsp;</span></div>
+      </div>
+    </header>
+    <div class="doc-bar"></div>
+    <p class="doc-intro">Capture the client, the training given and a signature from everyone who attended. A register number is assigned when you submit.</p>
+
+    <form id="form" class="doc-body" novalidate>
+
+      <!-- 01 -->
+      <section class="sec">
+        <h2 class="sec-h"><span class="badge">01</span>Client details</h2>
+        <div class="cells">
+          <div class="field"><label for="company">Company name</label><input class="input" id="company" name="company_name" placeholder="e.g. Acme Logistics"></div>
+          <div class="field"><label for="contact">Contact person</label><input class="input" id="contact" name="contact_person" placeholder="Full name"></div>
+          <div class="field span"><label for="site">Site</label><input class="input" id="site" name="site" placeholder="Site name or address"></div>
+        </div>
+      </section>
+
+      <!-- 02 -->
+      <section class="sec">
+        <h2 class="sec-h"><span class="badge">02</span>Training info</h2>
+        <div class="cells">
+          <div class="field"><label for="trainer">Training given by</label><input class="input" id="trainer" name="training_given_by" placeholder="Tally technician"></div>
+          <div class="field"><label for="tdate">Training date</label><input class="input" id="tdate" type="date" name="training_date"></div>
+          <div class="field span"><label for="ttype">Training type</label><textarea class="input tall" id="ttype" name="training_type" placeholder="Describe the training given, e.g. CCTV NVR playback and export, access control user enrolment…"></textarea></div>
+        </div>
+      </section>
+
+      <!-- 03 -->
+      <section class="sec">
+        <h2 class="sec-h"><span class="badge">03</span>Attendees <small id="count"></small></h2>
+        <div class="people" id="people"></div>
+        <button type="button" class="add-btn" id="add">
+          <svg width="12" height="12" viewBox="0 0 16 16"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+          Add attendee
+        </button>
+      </section>
+
+      <!-- 04 -->
+      <section class="sec">
+        <h2 class="sec-h"><span class="badge">04</span>Sign-off</h2>
+        <div class="panels">
+          <div class="panel">
+            <div class="panel-h">Trainer · Tally Solutions</div>
+            <div class="cells c1">
+              <div><span class="lbl">Name</span><div class="input" id="trainerName" style="color:var(--ph);font-weight:400">From "Training given by"</div></div>
+              <div data-sig="trainer_signature" data-label="Signature"></div>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-h">Client representative</div>
+            <div class="cells c1">
+              <div><span class="lbl">Company</span><div class="input" id="clientName" style="color:var(--ph);font-weight:400">From "Company name"</div></div>
+              <div data-sig="client_rep_signature" data-label="Signature"></div>
+            </div>
+          </div>
+        </div>
+        <p class="foot-note">The client confirms the training above was given to the attendees listed.</p>
+      </section>
+
+      <div class="actions">
+        <span class="note">Drafts are kept on this device only.</span>
+        <button type="button" class="btn btn-ghost" data-save>Save draft</button>
+        <button type="submit" class="btn btn-primary">Submit register
+          <svg width="14" height="14" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </form>
+
+    <section class="done">
+      <div class="tick"><svg width="32" height="32" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#15803D" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <h2>Register submitted</h2>
+      <p>The session and all signatures have been recorded.</p>
+      <div class="ref"></div><br>
+      <a class="btn btn-ghost" href="/f/training-register">Start a new register</a>
+    </section>
+
+    <footer class="doc-foot"><span>Tally Solutions (Pty) Ltd · Irene, Pretoria</span><span>www.tallysolutions.co.za</span></footer>
+  </article>
+</div>
+
+<!--FORM_CONFIG-->
+<script src="/assets/tally-forms.js"></script>
+<script>
+(function(){
+  const MAX = 20, people = document.getElementById('people'), addBtn = document.getElementById('add'), count = document.getElementById('count');
+  let seq = 0;
+  function renumber(){
+    [...people.children].forEach((p,i)=>{ p.querySelector('h3 i').textContent = String(i+1).padStart(2,'0'); });
+    const n = people.children.length;
+    count.textContent = n + (n === 1 ? ' attendee' : ' attendees');
+    addBtn.disabled = n >= MAX;
+    people.querySelectorAll('.icon-btn').forEach(b => b.hidden = n === 1);
+  }
+  function addPerson(){
+    const id = ++seq, el = document.createElement('div');
+    el.className = 'person';
+    el.innerHTML = `
+      <div class="person-h"><h3><i></i>Attendee</h3>
+        <button type="button" class="icon-btn" aria-label="Remove attendee"><svg width="16" height="16" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
+      <div class="cells c3">
+        <div class="field"><label for="p${id}n">Full name</label><input class="input" id="p${id}n" name="attendee_${id}_name" placeholder="Full name"></div>
+        <div class="field"><label for="p${id}p">Position</label><input class="input" id="p${id}p" name="attendee_${id}_position" placeholder="e.g. Control room operator"></div>
+        <div class="field"><label for="p${id}c">Company</label><input class="input" id="p${id}c" name="attendee_${id}_company" placeholder="Company"></div>
+        <div class="span" data-sig="attendee_${id}_signature" data-label="Signature"></div>
+      </div>`;
+    el.querySelector('.icon-btn').onclick = () => { el.remove(); renumber(); document.dispatchEvent(new Event('tally:change')); };
+    people.appendChild(el);
+    TallyForms.buildSig(el.querySelector('[data-sig]'));
+    renumber();
+    return el;
+  }
+  addBtn.onclick = () => { const el = addPerson(); el.querySelector('input').focus(); document.dispatchEvent(new Event('tally:change')); };
+  addPerson(); addPerson();
+  document.getElementById('tdate').valueAsDate = new Date();
+
+  // Mirror names into the sign-off panels
+  const mirror = (src, dst, empty) => {
+    const s = document.getElementById(src), d = document.getElementById(dst);
+    const run = () => { const v = s.value.trim(); d.textContent = v || empty; d.style.color = v ? '' : 'var(--ph)'; d.style.fontWeight = v ? '' : '400'; };
+    s.addEventListener('input', run); document.getElementById('form').addEventListener('change', run); return run;
+  };
+  const m1 = mirror('trainer', 'trainerName', 'From "Training given by"');
+  const m2 = mirror('company', 'clientName', 'From "Company name"');
+
+  TallyForms.init({
+    form: '#form', key: 'training-register', prefix: 'TR',
+    beforeRestore(data){
+      const ids = [...new Set(Object.keys(data).map(k => (k.match(/^attendee_(\d+)_/)||[])[1]).filter(Boolean))].map(Number);
+      if (!ids.length) return;
+      people.innerHTML = ''; seq = Math.min(...ids) - 1;
+      const max = Math.max(...ids); while (seq < max) addPerson();
+      [...people.children].forEach(p => { const n = +p.querySelector('input').name.split('_')[1]; if (!ids.includes(n)) p.remove(); });
+      renumber();
+    }
+  });
+  m1(); m2();
+})();
+</script>
+</body>
+</html>

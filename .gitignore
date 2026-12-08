@@ -1,0 +1,8 @@
+node_modules/
+dist/
+data/
+.env
+*.log
+tally-job-card.zip
+# Reference material with real client details
+design/
