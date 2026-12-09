@@ -24,7 +24,7 @@ function pageUser(req: FastifyRequest, reply: FastifyReply): SessionUser | null 
 }
 
 function send(reply: FastifyReply, page: string) {
-  return reply.type('text/html').header('cache-control', 'no-store').send(page);
+  return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(page);
 }
 
 function safeNext(n: unknown): string {
@@ -157,7 +157,7 @@ export default async function adminPages(app: FastifyInstance) {
     const def = sub && getForm(sub.form_slug);
     if (!sub || !def) return reply.status(404).send('Not found');
     return reply
-      .type('text/html')
+      .type('text/html; charset=utf-8')
       .header('content-security-policy', "default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'self'")
       .send(documentHtml(def, sub));
   });

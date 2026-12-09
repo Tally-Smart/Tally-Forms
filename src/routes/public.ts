@@ -57,7 +57,7 @@ function landingPage(): string {
 export default async function publicRoutes(app: FastifyInstance) {
   app.get('/api/health', async () => ({ ok: true }));
 
-  app.get('/', async (_req, reply) => reply.type('text/html').send(landingPage()));
+  app.get('/', async (_req, reply) => reply.type('text/html; charset=utf-8').send(landingPage()));
 
   app.get<{ Params: { slug: string } }>('/f/:slug', async (req, reply) => {
     const def = getForm(req.params.slug);
@@ -70,7 +70,7 @@ export default async function publicRoutes(app: FastifyInstance) {
       prefill: def.fields.filter((f) => f.prefill).map((f) => ({ name: f.name, label: f.label })),
     };
     const out = page.replace('<!--FORM_CONFIG-->', raw(`<script>window.TALLY_FORM=${jsonForScript(cfg)};</script>`).value);
-    return reply.type('text/html').header('cache-control', 'no-store').send(out);
+    return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(out);
   });
 
   app.post<{ Params: { slug: string } }>('/api/forms/:slug/submissions', async (req, reply) => {
