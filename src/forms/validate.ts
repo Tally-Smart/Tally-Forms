@@ -120,12 +120,24 @@ export function mergeEdits(def: FormDef, current: FormData, edits: unknown): { d
     if (f.type === 'signature') merged[f.name] = current[f.name];
     else merged[f.name] = f.name in raw ? raw[f.name] : current[f.name];
   }
+  // Repeat rows (attendees) are edited in place as prefix_<n>_<field>, n from 1; rows can't be added or removed.
+  if (def.repeat) {
+    const rep = def.repeat;
+    ((current[rep.name] as Record<string, unknown>[]) ?? []).forEach((item, i) => {
+      for (const f of rep.fields) {
+        const key = `${rep.prefix}_${i + 1}_${f.name}`;
+        merged[key] = f.type !== 'signature' && key in raw ? raw[key] : item[f.name];
+      }
+    });
+  }
   return normalizeSubmission(def, merged);
 }
 
 /** Labels of the fields whose value changed, for the audit log. */
 export function changedFields(def: FormDef, before: FormData, after: FormData): string[] {
-  return def.fields.filter((f) => JSON.stringify(before[f.name] ?? '') !== JSON.stringify(after[f.name] ?? '')).map((f) => f.label);
+  const changed = def.fields.filter((f) => JSON.stringify(before[f.name] ?? '') !== JSON.stringify(after[f.name] ?? '')).map((f) => f.label);
+  if (def.repeat && JSON.stringify(before[def.repeat.name] ?? []) !== JSON.stringify(after[def.repeat.name] ?? [])) changed.push(def.repeat.label);
+  return changed;
 }
 
 /** Lower-case text the backend search box looks through. */

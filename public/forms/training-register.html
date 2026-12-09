@@ -35,7 +35,7 @@
       <section class="sec">
         <h2 class="sec-h"><span class="badge">01</span>Client details</h2>
         <div class="cells">
-          <div class="field"><label for="ts">TALQ number<span class="req">*</span></label><input class="input" id="ts" name="talq_number" placeholder="TALQ8250" required autocapitalize="characters" pattern="\s*([Tt][Aa][Ll][Qq])?[\s\-]*\d{3,7}\s*"><div class="err">Enter the TALQ number, e.g. TALQ8250.</div></div>
+          <div class="field"><label for="ts">TALQ number<span class="req">*</span></label><div class="with-btn"><input class="input" id="ts" name="talq_number" placeholder="8250, TALQ8250 or TBC" required autocapitalize="characters" pattern="\s*(([Tt][Aa][Ll][Qq])?[\s\-]*\d{3,7}|[Tt][Bb][Cc])\s*"><button type="button" class="btn btn-ghost tbc-btn" data-tbc>Not known: TBC</button></div><div class="err">Enter the TALQ number (8250 or TALQ8250), or TBC if you don't have it yet.</div></div>
           <div class="field"><label for="company">Company name</label><input class="input" id="company" name="company_name" data-sub placeholder="e.g. Acme Logistics"></div>
           <div class="field"><label for="contact">Contact person</label><input class="input" id="contact" name="contact_person" placeholder="Full name"></div>
           <div class="field"><label for="site">Site</label><input class="input" id="site" name="site" placeholder="Site name or address"></div>
@@ -69,14 +69,15 @@
           <div class="panel">
             <div class="panel-h">Trainer · Tally Solutions</div>
             <div class="cells c1">
-              <div><span class="lbl">Name</span><div class="input" id="trainerName" style="color:var(--ph);font-weight:400">From "Training given by"</div></div>
+              <div class="field"><label for="trainerName">Name</label><input class="input" id="trainerName" name="trainer_name" placeholder="Filled in from &quot;Training given by&quot;"></div>
               <div data-sig="trainer_signature" data-label="Signature"></div>
             </div>
           </div>
           <div class="panel">
             <div class="panel-h">Client representative</div>
             <div class="cells c1">
-              <div><span class="lbl">Company</span><div class="input" id="clientName" style="color:var(--ph);font-weight:400">From "Company name"</div></div>
+              <div class="field"><label for="clientRep">Name</label><input class="input" id="clientRep" name="client_rep_name" placeholder="Filled in from &quot;Contact person&quot;"></div>
+              <div class="field"><label for="clientName">Company</label><input class="input" id="clientName" name="client_rep_company" placeholder="Filled in from &quot;Company name&quot;"></div>
               <div data-sig="client_rep_signature" data-label="Signature"></div>
             </div>
           </div>
@@ -96,7 +97,8 @@
     <section class="done">
       <div class="tick"><svg width="32" height="32" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#15803D" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
       <h2>Register submitted</h2>
-      <p>The session and all signatures have been recorded.</p>
+      <p>The register has been saved and sent to the project manager, who will check it, add the TALQ number and email it out.</p>
+      <p class="muted-ref">Provisional reference</p>
       <div class="ref"></div><br>
       <a class="btn btn-ghost" href="/f/training-register">Start a new register</a>
     </section>
@@ -136,20 +138,26 @@
     return el;
   }
   addBtn.onclick = () => { const el = addPerson(); el.querySelector('input').focus(); document.dispatchEvent(new Event('tally:change')); };
-  addPerson(); addPerson();
+  addPerson(); // one row to start; "Add attendee" adds more
   document.getElementById('tdate').valueAsDate = new Date();
 
-  // Mirror names into the sign-off panels
-  const mirror = (src, dst, empty) => {
+  // Sign-off names follow the fields above as they are typed, until someone changes them by hand.
+  const follow = (src, dst) => {
     const s = document.getElementById(src), d = document.getElementById(dst);
-    const run = () => { const v = s.value.trim(); d.textContent = v || empty; d.style.color = v ? '' : 'var(--ph)'; d.style.fontWeight = v ? '' : '400'; };
-    s.addEventListener('input', run); document.getElementById('form').addEventListener('change', run); return run;
+    let last = s.value.trim();
+    const run = () => {
+      const v = s.value.trim();
+      if (!d.value.trim() || d.value.trim() === last) { d.value = v; d.dispatchEvent(new Event('input', { bubbles: true })); }
+      last = v;
+    };
+    s.addEventListener('input', run); s.addEventListener('change', run); return run;
   };
-  const m1 = mirror('trainer', 'trainerName', 'From "Training given by"');
-  const m2 = mirror('company', 'clientName', 'From "Company name"');
+  const m1 = follow('trainer', 'trainerName');
+  const m2 = follow('contact', 'clientRep');
+  const m3 = follow('company', 'clientName');
 
   TallyForms.init({
-    form: '#form', key: 'training-register', prefix: 'TR', refInHeader: false,
+    form: '#form', key: 'training-register', prefix: 'TR', refInHeader: false, talq: 'digits',
     beforeRestore(data){
       const ids = [...new Set(Object.keys(data).map(k => (k.match(/^attendee_(\d+)_/)||[])[1]).filter(Boolean))].map(Number);
       if (!ids.length) return;
@@ -159,7 +167,11 @@
       renumber();
     }
   });
-  m1(); m2();
+  m1(); m2(); m3();
+  document.querySelector('[data-tbc]').addEventListener('click', () => {
+    const t = document.getElementById('ts'); t.value = 'TBC';
+    t.dispatchEvent(new Event('input', { bubbles: true })); t.dispatchEvent(new Event('change', { bubbles: true }));
+  });
 })();
 </script>
 </body>

@@ -9,11 +9,11 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
   Technicians can press **Share link** on a form to send the client a link with the job details already filled in.
 - **Every submission** is saved, turned into a PDF in the Tally job-card layout, added as a row to the Excel
   workbook (one sheet per form type, with a link to the PDF), and emailed with the PDF to the people set for that form type.
-- **Sign-off & Handover is reviewed first.** A technician's submit only saves it, with a provisional reference
-  (`SO-DRAFT-261209-AB12`) and the TALQ number as a number or `TBC`. No PDF, Excel row or email yet.
+- **Sign-off & Handover and Training Register are reviewed first.** A technician's submit only saves it, with a provisional reference
+  (`SO-DRAFT-261209-AB12`, `TR-DRAFT-…`) and the TALQ number as a number or `TBC`. No PDF, Excel row or email yet.
   A project manager opens it in the backend (**Review, edit & submit**), corrects it, fills in the TALQ number and
   presses **Final submit**: it gets its reference (`SO-TALQ8250-01`), PDF and Excel row. They check the PDF and press
-  **Email now** to send it to the form's recipients. Signatures can't be edited.
+  **Email now** to send it to the form's recipients. Signatures can't be edited; attendees can be corrected but not added or removed.
 - **Backend** (`/admin`, sign-in needed, everyone has the same rights):
   - Submissions per form type, with a search box (TALQ number, client, site, technician, sales person…), date filter, PDF and Excel download
   - Forms & links – public links, pre-filled link builder, email recipients per form type

@@ -171,3 +171,7 @@ textarea{width:100%;resize:vertical;line-height:1.5}
 .sig-view i{font-size:20px}
 .computed{padding:9px 0;font-weight:700}
 .review-actions{display:flex;gap:10px;justify-content:flex-end;position:sticky;bottom:0;background:var(--bg);padding:12px 0}
+.review-rows input{width:100%;font:500 14px var(--font-body);padding:7px 9px;border:1px solid var(--line);border-radius:6px}
+.sig-view.small{min-height:40px;padding:4px 8px}
+.sig-view.small img{max-height:44px}
+.review-sec .table-wrap{margin-bottom:12px}

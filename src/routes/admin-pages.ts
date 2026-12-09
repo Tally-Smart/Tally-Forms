@@ -60,8 +60,23 @@ function reviewFields(def: FormDef, data: FormData) {
       }
     }
   };
+  const sigView = (v: unknown) =>
+    v ? ((v as Signature).type === 'drawn' ? html`<img src="${(v as Signature & { type: 'drawn' }).image}" alt="Signature">` : html`<i>${(v as Signature & { type: 'typed' }).text}</i>`) : html`<span class="muted">Not signed</span>`;
+  const repeatRows = (s: { id: string }) => {
+    const rep = def.repeat;
+    if (!rep || rep.section !== s.id) return '';
+    const items = (data[rep.name] as Record<string, unknown>[]) ?? [];
+    if (!items.length) return html`<p class="muted">No ${rep.label.toLowerCase()} listed.</p>`;
+    return html`<div class="table-wrap"><table class="grid review-rows"><thead><tr><th>#</th>${rep.fields.map((f) => html`<th>${f.label}</th>`)}</tr></thead><tbody>${items.map(
+      (it, i) => html`<tr><td>${String(i + 1).padStart(2, '0')}</td>${rep.fields.map((f) =>
+        f.type === 'signature'
+          ? html`<td><div class="sig-view small">${sigView(it[f.name])}</div></td>`
+          : html`<td><input name="${rep.prefix}_${i + 1}_${f.name}" value="${it[f.name] == null ? '' : String(it[f.name])}"></td>`,
+      )}</tr>`,
+    )}</tbody></table></div>`;
+  };
   return def.sections.map(
-    (s) => html`<section class="card review-sec"><h2>${s.title}</h2><div class="review-grid">${def.fields.filter((f) => f.section === s.id).map(input)}${(def.computed ?? [])
+    (s) => html`<section class="card review-sec"><h2>${s.title}</h2>${repeatRows(s)}<div class="review-grid">${def.fields.filter((f) => f.section === s.id).map(input)}${(def.computed ?? [])
       .filter((c) => c.section === s.id)
       .map((c) => html`<div class="fld"><span>${c.label}</span><div class="computed">${displayValue('computed', data[c.name]) || '—'} <small class="muted">(worked out on save)</small></div></div>`)}</div></section>`,
   );
