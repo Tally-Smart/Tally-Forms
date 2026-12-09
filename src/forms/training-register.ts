@@ -1,5 +1,5 @@
 import type { FormDef } from './types.js';
-import { talqField } from './talq.js';
+import { talqOrTbcField } from './talq.js';
 
 export const trainingRegister: FormDef = {
   slug: 'training-register',
@@ -9,6 +9,10 @@ export const trainingRegister: FormDef = {
   page: 'training-register.html',
   titleField: 'company_name',
   referenceField: 'talq_number',
+  // Stored as "8250"; the reference keeps the TALQ in it: TR-TALQ8250-01.
+  referenceKey: (v) => `TALQ${v}`,
+  // Same as Sign-off: saved for a project manager to review, set the TALQ number and send.
+  review: true,
   listColumns: ['talq_number', 'company_name', 'site', 'training_given_by', 'training_date', 'attendees'],
   sections: [
     { id: 'client', title: 'Client details' },
@@ -25,14 +29,18 @@ export const trainingRegister: FormDef = {
     },
   ],
   fields: [
-    talqField('client'),
+    talqOrTbcField('client'),
     { name: 'company_name', label: 'Company name', type: 'text', section: 'client', searchable: true, prefill: true },
     { name: 'contact_person', label: 'Contact person', type: 'text', section: 'client', searchable: true, prefill: true },
     { name: 'site', label: 'Site', type: 'text', section: 'client', searchable: true, prefill: true, span: true },
     { name: 'training_given_by', label: 'Training given by', type: 'text', section: 'training', searchable: true, prefill: true },
     { name: 'training_date', label: 'Training date', type: 'date', section: 'training', searchable: true, prefill: true },
     { name: 'training_type', label: 'Training type', type: 'textarea', section: 'training', searchable: true, prefill: true },
+    // Filled in from "Training given by", "Contact person" and "Company name" on the form; can be changed.
+    { name: 'trainer_name', label: 'Trainer name', panelLabel: 'Name', type: 'text', section: 'signoff', panel: 'trainer', searchable: true },
     { name: 'trainer_signature', label: 'Trainer signature', panelLabel: 'Signature', type: 'signature', section: 'signoff', panel: 'trainer' },
+    { name: 'client_rep_name', label: 'Client representative', panelLabel: 'Name', type: 'text', section: 'signoff', panel: 'client', searchable: true },
+    { name: 'client_rep_company', label: 'Client representative company', panelLabel: 'Company', type: 'text', section: 'signoff', panel: 'client' },
     { name: 'client_rep_signature', label: 'Client representative signature', panelLabel: 'Signature', type: 'signature', section: 'signoff', panel: 'client' },
   ],
   repeat: {

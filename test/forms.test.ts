@@ -92,13 +92,34 @@ test('sign-off TALQ number: kept as just the number, or TBC', () => {
   assert.equal(hasTalqNumber('TBC'), false);
   assert.equal(signoffHandover.referenceKey!('8250'), 'TALQ8250'); // reference stays SO-TALQ8250-01
   assert.equal(signoffHandover.review, true);
-  assert.equal(trainingRegister.review, undefined);
+  assert.equal(trainingRegister.review, true);
+  assert.equal(trainingRegister.referenceKey!('8250'), 'TALQ8250'); // TR-TALQ8250-01
 });
 
-test('training register TALQ number is unchanged (TALQ8250, no TBC)', () => {
-  assert.equal(normalizeTalq('8250'), 'TALQ8250');
-  assert.equal(normalizeTalq('12'), '12'); // too short to be a quote number: left for the check to refuse
-  assert.ok(normalizeSubmission(trainingRegister, { talq_number: 'TBC' }).errors.includes('TALQ number must look like TALQ8250'));
+test('training register TALQ number: number or TBC, like the sign-off', () => {
+  assert.equal(normalizeSubmission(trainingRegister, { talq_number: 'TBC' }).data.talq_number, 'TBC');
+  assert.equal(normalizeSubmission(trainingRegister, { talq_number: 'TALQ 8250' }).data.talq_number, '8250');
+  assert.equal(normalizeTalq('12'), '12'); // shared helper: too short, left for the check to refuse
+});
+
+test('training register: sign-off names are kept', () => {
+  const { data, errors } = normalizeSubmission(trainingRegister, { talq_number: '8250', trainer_name: 'Jan', client_rep_name: 'Sam', client_rep_company: 'Acme' });
+  assert.deepEqual(errors, []);
+  assert.deepEqual([data.trainer_name, data.client_rep_name, data.client_rep_company], ['Jan', 'Sam', 'Acme']);
+});
+
+test('project manager edits attendees in place, signatures kept', () => {
+  const { data: current } = normalizeSubmission(trainingRegister, {
+    talq_number: 'TBC', attendee_1_name: 'Al', attendee_1_signature: { type: 'drawn', image: PNG }, attendee_2_name: 'Bea',
+  });
+  const { data, errors } = mergeEdits(trainingRegister, current, {
+    talq_number: '9001', attendee_2_name: 'Bea Smith', attendee_1_signature: { type: 'typed', text: 'Forged' },
+  });
+  assert.deepEqual(errors, []);
+  const list = data.attendees as Record<string, unknown>[];
+  assert.deepEqual(list.map((a) => a.name), ['Al', 'Bea Smith']);
+  assert.deepEqual(list[0].signature, { type: 'drawn', image: PNG });
+  assert.deepEqual(changedFields(trainingRegister, current, data), ['TALQ number', 'Attendees']);
 });
 
 test('sign-off: site name only, no service field, km not capped', () => {
@@ -151,7 +172,7 @@ test('training register needs a TALQ number too', () => {
   assert.ok(normalizeSubmission(trainingRegister, { company_name: 'Acme' }).errors.includes('TALQ number is required'));
   const { data, errors } = normalizeSubmission(trainingRegister, { talq_number: 'talq 9001' });
   assert.deepEqual(errors, []);
-  assert.equal(data.talq_number, 'TALQ9001');
+  assert.equal(data.talq_number, '9001');
 });
 
 test('hours on site handles past midnight and bad input', () => {
