@@ -6,6 +6,9 @@
   const SLUG = 'site-report';
   const MINE_KEY = 'tally-site-reports';
   const TECH_KEY = 'tally-technician-name';
+  // tech: the public link (Submit sends a first draft); pm: a project manager in the backend (Final submit).
+  const CFG = window.TALLY_FORM || {};
+  const PM = CFG.mode === 'pm';
   const PHOTO_MAX = 1600; // longest side of a photo, px
   const DRAWING_MAX = 3600; // longest side of a drawing page, px
   const PIN_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.6A2.6 2.6 0 1 1 12 6.4a2.6 2.6 0 0 1 0 5.2z"/></svg>';
@@ -27,6 +30,7 @@
     let res;
     try { res = await fetch(url, opts); } catch (e) { const err = new Error('No connection to the server'); err.offline = true; throw err; }
     const out = await res.json().catch(() => ({}));
+    if (res.status === 401 && PM) { location.href = `/admin/login?next=${encodeURIComponent(location.pathname)}&idle=1`; }
     if (!res.ok) { const err = new Error(out.error || `The server said ${res.status}`); err.details = out.details; err.status = res.status; throw err; }
     return out;
   }
@@ -94,9 +98,10 @@
   }
 
   /* ---------- State ---------- */
-  const S = { token: null, reference: '', status: 'draft', drawings: [], photos: [], limits: { drawings: 12, photos: 80 } };
+  const S = { token: null, reference: '', status: 'draft', editable: true, drawings: [], photos: [], limits: { drawings: 12, photos: 80 } };
   let nextKey = 1;
-  const fileUrl = id => `/api/site-reports/${S.token}/files/${id}`;
+  const base = () => PM ? `/api/admin/site-reports/${CFG.id}` : `/api/site-reports/${S.token}`;
+  const fileUrl = id => `${base()}/files/${id}`;
   const photoNumber = p => S.photos.indexOf(p) + 1;
   const drawingIndex = id => S.drawings.findIndex(d => d.id === id);
 
@@ -106,7 +111,7 @@
   function showState() {
     const waiting = S.photos.filter(p => !p.id).length + uploadsBusy;
     let text = '', cls = '';
-    if (S.status !== 'draft') text = 'Submitted';
+    if (!S.editable) text = S.status === 'final' ? 'Final' : 'Submitted for review';
     else if (offline) { text = waiting ? `No connection · ${waiting} waiting to upload` : 'No connection · changes kept on screen'; cls = 'bad'; }
     else if (waiting) text = `Uploading ${waiting}…`;
     else if (saving || dirty) text = 'Saving…';
@@ -125,15 +130,15 @@
     };
   }
   async function save() {
-    if (!S.token || S.status !== 'draft') return;
+    if (!S.token || !S.editable) return;
     if (saving) { clearTimeout(saveTimer); saveTimer = setTimeout(save, 700); return; }
     if (!dirty) return;
     saving = true; dirty = false; showState();
     try {
-      await api('PUT', `/api/site-reports/${S.token}`, payload());
+      await api('PUT', base(), payload());
       offline = false; lastSaved = Date.now();
       const d = payload().details;
-      mine.put({ token: S.token, ref: S.reference, site: d.site_name, client: d.client, status: 'draft' });
+      if (!PM) mine.put({ token: S.token, ref: S.reference, site: d.site_name, client: d.client, status: 'draft' });
     } catch (e) {
       dirty = true;
       if (e.offline) offline = true;
@@ -144,7 +149,7 @@
   }
   window.addEventListener('online', () => { offline = false; save(); pumpUploads(); });
   window.addEventListener('beforeunload', e => {
-    if (S.status === 'draft' && (dirty || saving || S.photos.some(p => !p.id) || uploadsBusy)) { save(); e.preventDefault(); e.returnValue = ''; }
+    if (S.editable && (dirty || saving || S.photos.some(p => !p.id) || uploadsBusy)) { save(); e.preventDefault(); e.returnValue = ''; }
   });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
 
@@ -158,7 +163,7 @@
         if (p.id || !p.blob) continue;
         p.state = 'uploading'; updatePhotoCard(p); showState();
         try {
-          const out = await api('POST', `/api/site-reports/${S.token}/files?kind=photo&name=${encodeURIComponent(p.name || '')}`, p.blob, 'image/jpeg');
+          const out = await api('POST', `${base()}/files?kind=photo&name=${encodeURIComponent(p.name || '')}`, p.blob, 'image/jpeg');
           p.id = out.id; p.blob = null; p.state = 'done'; offline = false;
           if (p.description || p.pin) markDirty();
         } catch (e) {
@@ -204,12 +209,12 @@
       for (const f of [...files]) {
         const room = S.limits.drawings - S.drawings.length;
         if (room <= 0) { toast(`No more than ${S.limits.drawings} drawings per report`); break; }
-        const base = f.name.replace(/\.[^.]+$/, '');
+        const stem = f.name.replace(/\.[^.]+$/, '');
         const upload = async ({ blob, width, height }, name) => {
           const temp = { key: nextKey++, id: null, name, width, height, busy: true };
           S.drawings.push(temp); renderDrawings();
           try {
-            const out = await api('POST', `/api/site-reports/${S.token}/files?kind=drawing&name=${encodeURIComponent(name)}`, blob, 'image/jpeg');
+            const out = await api('POST', `${base()}/files?kind=drawing&name=${encodeURIComponent(name)}`, blob, 'image/jpeg');
             Object.assign(temp, { id: out.id, busy: false });
           } catch (e) {
             S.drawings.splice(S.drawings.indexOf(temp), 1);
@@ -220,10 +225,10 @@
         try {
           if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
             toast(`Reading ${f.name}…`);
-            const skipped = await pdfPages(f, room, (pic, i, total) => upload(pic, total > 1 ? `${base} – page ${i}` : base));
+            const skipped = await pdfPages(f, room, (pic, i, total) => upload(pic, total > 1 ? `${stem} – page ${i}` : stem));
             if (skipped > 0) toast(`${skipped} page${skipped === 1 ? '' : 's'} left out: no more than ${S.limits.drawings} drawings per report`);
           } else {
-            await upload(await shrink(f, DRAWING_MAX, 0.88), base);
+            await upload(await shrink(f, DRAWING_MAX, 0.88), stem);
           }
         } catch (e) { toast(`${f.name}: ${e.message || 'could not be read'}`); }
       }
@@ -479,15 +484,20 @@
     if (S.photos.some(p => !p.id)) problems.push('Some photos are still uploading. Wait until they are all uploaded.');
     if (problems.length) return showProblems(problems, first);
     const unpinned = S.drawings.some(d => d.id) ? S.photos.filter(p => !p.pin).length : 0;
-    if (!confirm(`Make the final submit?${unpinned ? `\n\n${unpinned} photo${unpinned === 1 ? ' is' : 's are'} not marked on a drawing.` : ''}\n\nThe report is locked, the PDF is made and it is sent to the project managers.`)) return;
-    const btn = $('#final-submit'); btn.disabled = true; const label = btn.innerHTML; btn.textContent = 'Making the PDF…';
+    const notMarked = unpinned ? `\n\n${unpinned} photo${unpinned === 1 ? ' is' : 's are'} not marked on a drawing.` : '';
+    const question = PM
+      ? `Make the final submit?${notMarked}\n\nThe reference is fixed, the PDF is made and the report can no longer be edited. You then check the PDF and press Email now.`
+      : `Submit this report to the project manager?${notMarked}\n\nAfter this you can't change it any more. The project manager checks it and makes the final submit.`;
+    if (!confirm(question)) return;
+    const btn = $('#final-submit'); btn.disabled = true; const label = btn.innerHTML; btn.textContent = PM ? 'Making the PDF…' : 'Submitting…';
     clearTimeout(saveTimer);
     try {
-      const out = await api('POST', `/api/site-reports/${S.token}/submit`, payload());
+      const out = await api('POST', `${base()}/${PM ? 'finalise' : 'submit'}`, payload());
       dirty = false;
-      S.status = 'final'; S.reference = out.reference;
+      if (PM) { S.editable = false; location.href = CFG.back || '/admin/submissions?form=site-report'; return; }
+      S.status = 'review'; S.editable = false; S.reference = out.reference;
       const d = payload().details;
-      mine.put({ token: S.token, ref: out.reference, site: d.site_name, client: d.client, status: 'final' });
+      mine.put({ token: S.token, ref: out.reference, site: d.site_name, client: d.client, status: 'review' });
       showDone();
     } catch (e) {
       showProblems(e.details && e.details.length ? e.details : [e.offline ? 'No connection to the server. Your report is safe: try again when you have signal.' : e.message]);
@@ -495,7 +505,7 @@
   }
   function showProblems(list, first) {
     const box = $('#submit-errors'); box.innerHTML = '';
-    box.append(el('b', '', 'The report is not ready to submit yet.'));
+    box.append(el('b', '', PM ? 'The report is not ready for the final submit yet.' : 'The report is not ready to submit yet.'));
     const ul = el('ul'); list.forEach(t => ul.append(el('li', '', t))); box.append(ul);
     box.hidden = false;
     (first || box).scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -508,6 +518,13 @@
     setRef(); showState();
     const done = $('#done'); done.classList.add('show');
     $('.ref', done).textContent = S.reference;
+    const final = S.status === 'final';
+    $('#done-title').textContent = final ? 'Site report completed' : 'Site report submitted';
+    $('#done-text').textContent = final
+      ? 'The project manager has made the final submit. The PDF report is ready.'
+      : 'Thank you. The project manager will check the report, make any corrections and make the final submit, which creates the PDF report.';
+    $('#done-ref-label').textContent = final ? 'Reference' : 'Provisional reference';
+    $('#pdf-open').hidden = $('#pdf-download').hidden = !final;
     $('#pdf-open').href = `/api/site-reports/${S.token}/pdf`;
     $('#pdf-download').href = `/api/site-reports/${S.token}/pdf?download=1`;
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -521,8 +538,9 @@
       const li = el('li');
       const a = el('a', 'm-main'); a.href = `/f/${SLUG}/${r.token}`;
       a.append(el('b', '', r.site || 'Site report'), el('small', '', [r.client, r.ref, new Date(r.at).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' })].filter(Boolean).join(' · ')));
-      const tag = el('span', 'tag' + (r.status === 'final' ? ' final' : ''), r.status === 'final' ? 'Submitted' : 'In progress');
-      const go = el('a', 'btn btn-ghost', r.status === 'final' ? 'Open' : 'Continue'); go.href = a.href;
+      const sent = r.status === 'final' || r.status === 'review';
+      const tag = el('span', 'tag' + (sent ? ' final' : ''), sent ? 'Submitted' : 'In progress');
+      const go = el('a', 'btn btn-ghost', sent ? 'Open' : 'Continue'); go.href = a.href;
       const x = el('button', 'icon-btn', '✕'); x.type = 'button'; x.title = 'Remove from this list (the report itself is kept)';
       x.addEventListener('click', () => { mine.drop(r.token); showStart(); });
       li.append(a, tag, go, x); ul.append(li);
@@ -557,26 +575,32 @@
     }
   }
 
-  async function reload() { await openReport(S.token); }
+  async function reload() { await openReport(PM ? CFG.id : S.token); }
 
   async function openReport(token, fresh) {
     let st;
-    try { st = await api('GET', `/api/site-reports/${token}`); }
+    S.token = token;
+    try { st = await api('GET', base()); }
     catch (e) {
-      if (e.status === 404) { mine.drop(token); history.replaceState(null, '', `/f/${SLUG}`); toast('That report link is not valid any more'); return showStart(); }
+      if (e.status === 404 && !PM) { mine.drop(token); history.replaceState(null, '', `/f/${SLUG}`); toast('That report link is not valid any more'); return showStart(); }
       $('#start').hidden = true;
       const box = $('#submit-errors'); box.textContent = e.offline ? 'No connection to the server. Check your signal and reload the page.' : e.message; box.hidden = false;
       $('#editor').hidden = false; $$('#editor .sec, #editor .actions').forEach(x => x.hidden = true);
       return;
     }
-    S.token = token; S.reference = st.reference; S.status = st.status; S.limits = st.limits || S.limits;
+    S.reference = st.reference; S.status = st.status; S.editable = st.editable; S.limits = st.limits || S.limits;
     S.drawings = st.drawings.map(d => ({ ...d, key: nextKey++ }));
     S.photos = st.photos.map(p => ({ ...p, key: nextKey++, state: 'done' }));
     lastSaved = Date.now();
-    const link = $('[data-report-link]');
-    link.dataset.share = `/f/${SLUG}/${token}`; link.dataset.shareTitle = `Site report · ${st.details.site_name || ''}`; link.hidden = false;
-    link.title = 'Copy or share the private link to this report, to carry on on another device. Anyone with the link can open and change it.';
-    if (st.status !== 'draft') return showDone();
+    if (PM) {
+      if (!st.editable) { location.href = CFG.back; return; }
+    } else {
+      const link = $('[data-report-link]');
+      link.dataset.share = `/f/${SLUG}/${token}`; link.dataset.shareTitle = `Site report · ${st.details.site_name || ''}`;
+      link.hidden = !st.editable;
+      link.title = 'Copy or share the private link to this report, to carry on on another device. Anyone with the link can open and change it.';
+      if (!st.editable) return showDone();
+    }
     $('#start').hidden = true; $('#editor').hidden = false;
     Object.entries(st.details).forEach(([k, v]) => { const i = $(`#details [name="${k}"]`); if (i) i.value = v; });
     setRef(); renderDrawings(); renderPhotos(); showState();
@@ -590,6 +614,19 @@
   $('#add-photos input').addEventListener('change', e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) addPhotos(files); });
   $('#final-submit').addEventListener('click', finalSubmit);
 
-  const m = new RegExp(`^/f/${SLUG}/([A-Za-z0-9_-]{40,64})/?$`).exec(location.pathname);
-  if (m) openReport(m[1]); else showStart();
+  if (PM) {
+    // Backend: same editor, reached by a signed-in project manager.
+    document.title = 'Review site report – Tally Forms';
+    $('.crumb').textContent = `Review · ${CFG.user || 'Backend'}`;
+    const back = el('a', 'btn btn-ghost bar-btn', '← Back to backend'); back.href = CFG.back || '/admin';
+    $('.topbar-actions').append(back);
+    $('.brand').href = '/admin';
+    $('#final-submit').firstChild.textContent = 'Final submit ';
+    $('#editor .actions .note').innerHTML = 'Changes save automatically. <b>Final submit</b> fixes the reference and makes the PDF; then press <b>Email now</b> on the submission page.';
+    $('.title h1').textContent = 'Review site report';
+    openReport(CFG.id);
+  } else {
+    const m = new RegExp(`^/f/${SLUG}/([A-Za-z0-9_-]{40,64})/?$`).exec(location.pathname);
+    if (m) openReport(m[1]); else showStart();
+  }
 })();

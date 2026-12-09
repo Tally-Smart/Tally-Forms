@@ -122,6 +122,7 @@ export function siteReportHtml(def: FormDef, sub: DocSubmission, files: ReportFi
   </header>
   <div class="bar"></div>
   ${sub.status === 'draft' ? html`<div class="draft">Draft · the technician is still working on this report · not final</div>` : ''}
+  ${sub.status === 'review' ? html`<div class="draft">First draft · waiting for project manager review · not final</div>` : ''}
   <div class="meta"><span>Started ${submitted}</span><span>${config.publicUrl.replace(/^https?:\/\//, '')}</span></div>
   <div class="body">
     ${sec(1, 'Site details', html`<div class="cells">${detail('Site name', displayValue('text', d.site_name))}${detail('Client', displayValue('text', d.client))}${detail('Technician', displayValue('text', d.technician_name))}${detail('Report date', displayValue('date', d.report_date))}</div>`)}

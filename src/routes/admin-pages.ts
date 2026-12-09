@@ -175,7 +175,7 @@ export default async function adminPages(app: FastifyInstance) {
                     r.status === 'review'
                       ? html`<a href="/admin/submissions/${r.id}/edit">Review</a>`
                       : r.status === 'draft'
-                        ? html`<a href="/admin/submissions/${r.id}">View</a>`
+                        ? html`<a href="/admin/submissions/${r.id}">In progress</a>`
                         : html`<a href="/admin/submissions/${r.id}/pdf" target="_blank" rel="noopener">PDF</a>`
                   }</td></tr>`,
               )
@@ -205,11 +205,10 @@ export default async function adminPages(app: FastifyInstance) {
         <span class="grow"></span>
         ${
           inProgress
-            ? sub.edit_token
-              ? html`<a class="btn btn-primary" href="/f/${def.slug}/${sub.edit_token}" target="_blank" rel="noopener">Open the report</a>`
-              : ''
+            ? html`${sub.edit_token ? html`<a class="btn btn-ghost" href="/f/${def.slug}/${sub.edit_token}" target="_blank" rel="noopener">Technician's link</a>` : ''}
+              <a class="btn btn-primary" href="/admin/site-reports/${sub.id}">Review, edit &amp; submit</a>`
             : draft
-            ? html`<a class="btn btn-primary" href="/admin/submissions/${sub.id}/edit">Review, edit &amp; submit</a>`
+            ? html`<a class="btn btn-primary" href="${def.kind === 'site-report' ? `/admin/site-reports/${sub.id}` : `/admin/submissions/${sub.id}/edit`}">Review, edit &amp; submit</a>`
             : html`${emailBtn}
         <a class="btn btn-dark" href="/admin/submissions/${sub.id}/pdf" target="_blank" rel="noopener">Open PDF</a>
         <a class="btn btn-ghost" href="/admin/submissions/${sub.id}/pdf?download=1">Download</a>`
@@ -218,7 +217,9 @@ export default async function adminPages(app: FastifyInstance) {
       </div>
       ${
         inProgress
-          ? html`<p class="warn-text">The technician is still working on this report. They make the final submit from their link, and only then is the PDF made and emailed. <b>Open the report</b> lets you add to it or submit it for them.</p>`
+          ? html`<p class="warn-text">The technician is still working on this report and has not pressed Submit yet. You can already review and edit it, and make the final submit if needed.</p>`
+          : draft && def.kind === 'site-report'
+          ? html`<p class="warn-text">Submitted by the technician as a first draft. Check the drawings, photos, marks and descriptions and correct anything that is wrong, then make the <b>Final submit</b>. Only then is the PDF made, and you send it with <b>Email now</b>.</p>`
           : draft
           ? html`<p class="warn-text">Waiting for review. A project manager checks this, fills in the TALQ number and makes the final submit. Only then is the PDF made and the email sent.</p>`
           : sub.email_status === 'not_sent'
@@ -242,6 +243,7 @@ export default async function adminPages(app: FastifyInstance) {
     const def = sub && getForm(sub.form_slug);
     if (!sub || !def) return reply.status(404).send('Not found');
     if (sub.status !== 'review') return reply.redirect(`/admin/submissions/${sub.id}`);
+    if (def.kind === 'site-report') return reply.redirect(`/admin/site-reports/${sub.id}`);
     const body = html`
       <div class="toolbar">
         <a class="btn btn-ghost" href="/admin/submissions/${sub.id}">← Back</a>

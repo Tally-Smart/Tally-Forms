@@ -18,10 +18,13 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
   the report gets a private link (`/f/site-report/<token>`, the **Report link** button) so drawings can be added on a computer
   and photos on a phone. Drawings: PDF (each page becomes a drawing, turned into a picture in the browser with pdf.js) or a picture.
   Photos: **Take photo** opens the camera, then the technician taps where on the drawing they are standing and describes the photo.
-  Everything saves as they go (status `draft`, reference `SR-DRAFT-…`) and stays editable until **Final submit**, which gives the
-  reference `SR-261209-AB12`, makes the PDF (drawings with every photo's numbered marker, then each numbered photo with its
-  description and a close-up of the drawing where it was taken), adds the Excel row and emails the form's recipients.
-  Drawings and photos are kept in the database (`submission_files`). The backend shows drafts as **In progress**.
+  Everything saves as they go (status `draft`, reference `SR-DRAFT-…`) and stays editable until the technician presses **Submit**:
+  it then goes to the project managers as a first draft (status `review`) and the technician's link can no longer change it.
+  A project manager opens it in the backend (**Review, edit & submit**, `/admin/site-reports/<id>`, the same editor), corrects
+  drawings, photos, marks and descriptions, and makes the **Final submit**: reference `SR-261209-AB12`, the PDF (drawings with
+  every photo's numbered marker, then each numbered photo with its description and a close-up of the drawing where it was
+  taken) and the Excel row. **Email now** sends it, as for the other forms. The technician's link then shows the PDF.
+  Drawings and photos are kept in the database (`submission_files`). The backend shows unsubmitted reports as **In progress**.
 - **Backend** (`/admin`, sign-in needed, everyone has the same rights):
   - Submissions per form type, with a search box (TALQ number, client, site, technician, sales person…), date filter, PDF and Excel download
   - Forms & links – public links, pre-filled link builder, email recipients per form type
