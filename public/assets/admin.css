@@ -175,3 +175,5 @@ textarea{width:100%;resize:vertical;line-height:1.5}
 .sig-view.small{min-height:40px;padding:4px 8px}
 .sig-view.small img{max-height:44px}
 .review-sec .table-wrap{margin-bottom:12px}
+
+[data-install][hidden]{display:none}

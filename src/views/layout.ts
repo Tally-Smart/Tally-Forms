@@ -34,6 +34,10 @@ const HEAD = (title: string) => html`<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} – Tally Forms</title>
 <link rel="icon" href="/assets/tally-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#141416">
+<link rel="apple-touch-icon" href="/assets/app/apple-touch-icon.png">
+<script src="/assets/app/app.js" defer></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/admin.css">`;
@@ -45,6 +49,7 @@ export function adminPage(opts: { title: string; active: string; user: SessionUs
   <nav class="nav">${NAV.map((n) => html`<a href="${n.href}" class="${n.id === opts.active ? 'on' : ''}">${icon(n.id)}${n.label}</a>`)}</nav>
   <div class="me">
     <a class="who" href="/admin/account" title="Your account"><span class="av">${opts.user.name.trim().charAt(0).toUpperCase()}</span>${opts.user.name}</a>
+    <button type="button" class="btn btn-quiet sm" data-install hidden title="Install Tally Forms as an app on this computer">Install app</button>
     <button type="button" class="btn btn-quiet sm" data-api="/api/auth/logout" data-done="/admin/login">Sign out</button>
   </div>
 </header>
