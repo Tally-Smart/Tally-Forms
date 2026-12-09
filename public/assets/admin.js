@@ -36,7 +36,7 @@
 
   // <form data-api="/api/..." data-method data-done data-ok>
   // A submit button can carry its own data-api / data-confirm / data-ok / data-done.
-  $$('form[data-api]').forEach(form => form.addEventListener('submit', async e => {
+  $$('form[data-api]:not([data-custom])').forEach(form => form.addEventListener('submit', async e => {
     e.preventDefault();
     const sub = e.submitter && e.submitter.dataset.api ? e.submitter : null;
     const opts = sub || form;
@@ -107,6 +107,7 @@
       .map((f, i) => f.dataset.dirty ? { i, fields: [...f.elements].filter(keepable).map(el => (el.type === 'radio' || el.type === 'checkbox') ? el.checked : el.value) } : null)
       .filter(Boolean);
     try { if (forms.length) sessionStorage.setItem(DRAFT_KEY, JSON.stringify(forms)); } catch { /* storage full or blocked */ }
+    window.dispatchEvent(new CustomEvent('tf:keep-unsaved')); // page scripts keep what plain fields can't (e.g. screenshots)
   }
 
   (function restoreUnsaved() {
@@ -195,6 +196,8 @@
     setInterval(tick, 1000);
   }
 
+  window.TF = { call, toast, finish };
+
   // Whole table row opens the submission
-  $$('tr[data-href]').forEach(tr => tr.addEventListener('click', e => { if (!e.target.closest('a,button')) location.href = tr.dataset.href; }));
+  $$('tr[data-href]').forEach(tr => tr.addEventListener('click', e => { if (!e.target.closest('a,button,select,input,label')) location.href = tr.dataset.href; }));
 })();
