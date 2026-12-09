@@ -30,6 +30,10 @@ const HEAD = (title: string) => html`<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}</title>
 <link rel="icon" href="/assets/tally-icon.png">
+<link rel="manifest" href="/forms.webmanifest">
+<meta name="theme-color" content="#141416">
+<link rel="apple-touch-icon" href="/assets/app/apple-touch-icon.png">
+<script src="/assets/app/app.js" defer></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/tally-forms.css">`;
@@ -39,7 +43,7 @@ function landingPage(): string {
 <header class="topbar">
   <a class="brand" href="/"><img src="/assets/tally-icon.png" alt=""><span><b>Tally</b> Forms</span></a>
   <span class="crumb">Field forms</span>
-  <div class="topbar-actions"><a class="btn btn-ghost" style="padding:8px 14px;font-size:13px" href="/admin">Backend sign-in</a></div>
+  <div class="topbar-actions"><button type="button" class="btn btn-ghost" style="padding:8px 14px;font-size:13px" data-install hidden>Install app</button><a class="btn btn-ghost" style="padding:8px 14px;font-size:13px" href="/admin">Backend sign-in</a></div>
 </header>
 <main class="home">
   <div class="title"><h1>Choose a form</h1></div>

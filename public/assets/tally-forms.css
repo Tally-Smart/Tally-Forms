@@ -230,3 +230,5 @@ select.input{cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmln
 .draft-bar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 14px;padding:10px 14px;border:1px solid #F5D08A;background:#FEF6E4;border-radius:var(--radius-sm);font-size:14px;font-weight:500}
 .draft-bar .btn{padding:8px 12px;font-size:13px}
 @media (max-width:600px){.sig-pad{height:240px}}
+
+[data-install][hidden]{display:none}

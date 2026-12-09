@@ -9,6 +9,7 @@ import publicRoutes from './routes/public.js';
 import authRoutes from './routes/auth.js';
 import adminPages from './routes/admin-pages.js';
 import adminApi from './routes/admin-api.js';
+import appInstallRoutes from './routes/app-install.js';
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -49,6 +50,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(authRoutes);
   await app.register(adminPages);
   await app.register(adminApi);
+  await app.register(appInstallRoutes);
 
   app.setNotFoundHandler((req, reply) => {
     if (req.method === 'GET' && !req.url.startsWith('/api/')) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/">Tally Forms</a></p>');
