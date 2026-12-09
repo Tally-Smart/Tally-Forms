@@ -12,7 +12,7 @@ import type { ImageInfo } from './image.js';
 
 export const MAX_DRAWINGS = 12;
 export const MAX_PHOTOS = 80;
-export const MAX_FILE_BYTES = 15 * 1024 * 1024;
+export const MAX_FILE_BYTES = 14 * 1024 * 1024; // under nginx client_max_body_size 15m
 const MAX_DESCRIPTION = 2000;
 const MAX_NAME = 120;
 
