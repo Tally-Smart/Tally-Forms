@@ -192,7 +192,23 @@ export function finalProblems(data: FormData, files: ReportFile[]): string[] {
   return problems;
 }
 
-/** Final submit: real reference (SR-261209-AB12), no more editing. The link still opens the finished report and its PDF. */
+/**
+ * The technician's Submit: the report goes to the project managers as a first draft
+ * (still SR-DRAFT-…). The technician's link can no longer change it.
+ */
+export async function submitForReview(sub: SubmissionRow): Promise<void> {
+  const problems = finalProblems(sub.data, await listFiles(sub.id));
+  if (problems.length) throw new ReportError('The report is not complete yet', problems);
+  const r = await query(`UPDATE submissions SET status = 'review', email_status = 'awaiting_review' WHERE id = $1 AND status = 'draft'`, [sub.id]);
+  if (r.rowCount !== 1) throw new ReportError('This report has already been submitted.');
+  sub.status = 'review';
+  sub.email_status = 'awaiting_review';
+}
+
+/**
+ * A project manager's final submit in the backend: real reference (SR-261209-AB12), PDF and Excel
+ * follow, no more editing. Email is a separate step (Email now), as for the other forms.
+ */
 export async function finaliseReport(sub: SubmissionRow, by: string): Promise<SubmissionRow> {
   const files = await listFiles(sub.id);
   const problems = finalProblems(sub.data, files);
@@ -203,12 +219,12 @@ export async function finaliseReport(sub: SubmissionRow, by: string): Promise<Su
     tx(async (c) => {
       const ref = await nextReference(siteReport, full, c, attempt);
       const r = await c.query(
-        `UPDATE submissions SET data = $2, reference = $3, search_text = $4, status = 'final', email_status = 'pending',
+        `UPDATE submissions SET data = $2, reference = $3, search_text = $4, status = 'final', email_status = 'not_sent',
             finalised_at = now(), finalised_by = $5, pdf_file = NULL
-          WHERE id = $1 AND status = 'draft'`,
+          WHERE id = $1 AND status IN ('draft', 'review')`,
         [sub.id, JSON.stringify(full), ref, searchText(siteReport, full, ref), by.slice(0, 120)],
       );
-      if (r.rowCount !== 1) throw new ReportError('This report has already been submitted.');
+      if (r.rowCount !== 1) throw new ReportError('This report has already had its final submit.');
       return ref;
     }),
   );

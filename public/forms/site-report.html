@@ -30,7 +30,7 @@
 
   <!-- Start: pick up a report from this device or start a new one -->
   <div id="start" hidden>
-    <p class="intro">Upload the site drawings, then walk the site taking photos. Mark on the drawing where each photo was taken and describe it. The report saves as you go and stays editable until you make the final submit, which creates the PDF report.</p>
+    <p class="intro">Upload the site drawings, then walk the site taking photos. Mark on the drawing where each photo was taken and describe it. The report saves as you go and stays editable until you press Submit. The project manager then checks it and makes the final PDF report.</p>
     <section class="sec" id="mine" hidden>
       <h2 class="sec-h">Your reports on this device</h2>
       <ul class="mine-list"></ul>
@@ -86,8 +86,8 @@
 
     <div class="form-errors" id="submit-errors" hidden></div>
     <div class="actions">
-      <span class="note">Saved automatically as you go. <b>Final submit</b> locks the report and makes the PDF.</span>
-      <button type="button" class="btn btn-primary" id="final-submit">Final submit
+      <span class="note">Saved automatically as you go. <b>Submit</b> sends it to the project manager, who checks it and makes the final PDF.</span>
+      <button type="button" class="btn btn-primary" id="final-submit">Submit
         <svg width="14" height="14" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
   </div>
@@ -95,9 +95,9 @@
   <!-- Submitted -->
   <section class="done" id="done">
     <div class="tick"><svg width="32" height="32" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#15803D" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-    <h2>Site report submitted</h2>
+    <h2 id="done-title">Site report submitted</h2>
     <p id="done-text">The PDF report has been made and sent to the project managers.</p>
-    <p class="muted-ref">Reference</p>
+    <p class="muted-ref" id="done-ref-label">Reference</p>
     <div class="ref"></div><br>
     <div class="done-actions">
       <a class="btn btn-primary" id="pdf-open" target="_blank" rel="noopener">Open PDF report</a>
