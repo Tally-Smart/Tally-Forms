@@ -64,7 +64,7 @@ Fill in `.env.prod`:
 - `PUBLIC_URL=https://forms.tallysmart.co.za`
 - `COOKIE_SECURE=true`
 - `ADMIN_EMAIL` / `ADMIN_PASSWORD` – your first backend login (10+ characters). Remove the password after the first start.
-- `SMTP_…` – leave empty until the sender mailbox is decided (step 7).
+- `SMTP_…` / `M365_…` – leave empty until the sender mailbox is set up (step 7).
 
 ## 4. First deploy
 
@@ -122,23 +122,61 @@ sudo crontab -e
 45 2 * * * /opt/tally-forms/deploy/backup.sh nightly >> /var/log/tally-forms-backup.log 2>&1
 ```
 
-## 7. Email (when the sender mailbox is decided)
+## 7. Email (Microsoft 365 sender mailbox)
 
-The Moxa platform is planned to use Microsoft 365. For a Microsoft 365 mailbox such as
-`forms@tallysolutions.co.za` (SMTP sending must be allowed for that mailbox in the
-Microsoft 365 admin centre: Users → the mailbox → Mail → Manage email apps → Authenticated SMTP):
+Emails go out from `forms@tallysolutions.co.za` on Microsoft 365. Microsoft switches off
+password ("Basic") SMTP AUTH by default at the end of December 2026, so the app signs in as an
+Entra app (OAuth client credentials) instead of with a mailbox password.
+
+**a. Mailbox.** Microsoft 365 admin centre → Teams & groups → Shared mailboxes → Add
+`forms@tallysolutions.co.za` (display name "Tally Forms"). A shared mailbox needs no licence.
+
+**b. Entra app.** entra.microsoft.com → App registrations → New registration, name "Tally Forms mailer",
+"Accounts in this organizational directory only", no redirect URI. Then:
+- API permissions → Add → APIs my organization uses → *Office 365 Exchange Online* →
+  Application permissions → `SMTP.SendAsApp` → Add, then **Grant admin consent**.
+- Certificates & secrets → New client secret (24 months). Copy the **Value** once; it is shown only now.
+- Note the **Directory (tenant) ID** and **Application (client) ID** from the Overview page.
+- Enterprise applications → "Tally Forms mailer" → note its **Object ID** (this one, not the App registration's).
+
+**c. Exchange permissions** (PowerShell, as an Exchange admin):
+
+```powershell
+Install-Module ExchangeOnlineManagement   # once
+Connect-ExchangeOnline
+New-ServicePrincipal -AppId <client id> -ObjectId <enterprise app object id> -DisplayName "Tally Forms mailer"
+$sp = Get-ServicePrincipal -Identity "Tally Forms mailer"
+Add-MailboxPermission -Identity forms@tallysolutions.co.za -User $sp.Identity -AccessRights FullAccess
+Set-CASMailbox -Identity forms@tallysolutions.co.za -SmtpClientAuthenticationDisabled $false
+```
+
+**d. Server `.env.prod`:**
 
 ```
 SMTP_HOST=smtp.office365.com
 SMTP_PORT=587
 SMTP_SECURE=false
 SMTP_USER=forms@tallysolutions.co.za
-SMTP_PASS=<mailbox password>
+SMTP_AUTH=oauth
+M365_TENANT_ID=<directory (tenant) id>
+M365_CLIENT_ID=<application (client) id>
+M365_CLIENT_SECRET=<client secret value>
 MAIL_FROM="Tally Forms <forms@tallysolutions.co.za>"
 ```
 
-Then `sudo ./deploy/deploy.sh v0.1.0` (or the current version) to restart with the new settings.
+Then `sudo ./deploy/deploy.sh vX.Y.Z` (the current version) to restart with the new settings.
 In the backend: **Settings → Send test**, then **Send all unsent now**.
+The client secret expires: put a reminder in the calendar to make a new one before it does.
+
+**e. DNS for tallysolutions.co.za** (SPF already includes `spf.protection.outlook.com`):
+- DKIM: Microsoft Defender portal → Email & collaboration → Policies → Email authentication settings →
+  DKIM → tallysolutions.co.za. Add the two `selector1._domainkey` / `selector2._domainkey` CNAME records
+  it shows, then turn signing on.
+- DMARC: TXT record `_dmarc` = `v=DMARC1; p=none; rua=mailto:<a mailbox you read>` to start. Tighten to
+  `p=quarantine` once reports look clean.
+
+Without OAuth (e.g. a Gmail sender with an app password): leave `SMTP_AUTH=password` and fill
+`SMTP_USER` / `SMTP_PASS` instead of the `M365_…` lines.
 
 ## Releases and rollback
 

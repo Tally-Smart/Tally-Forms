@@ -49,7 +49,15 @@ export const config = {
     secure: bool('SMTP_SECURE', false),
     user: str('SMTP_USER', ''),
     pass: str('SMTP_PASS', ''),
+    /** password (SMTP_USER + SMTP_PASS) or oauth (Microsoft 365 app sign-in, see M365_*). */
+    auth: str('SMTP_AUTH', 'password').toLowerCase(),
     from: str('MAIL_FROM', 'Tally Forms <forms@tallysolutions.co.za>'),
+  },
+  /** Microsoft Entra app used when SMTP_AUTH=oauth. Needs SMTP.SendAsApp on the sender mailbox. */
+  m365: {
+    tenantId: str('M365_TENANT_ID', ''),
+    clientId: str('M365_CLIENT_ID', ''),
+    clientSecret: str('M365_CLIENT_SECRET', ''),
   },
   /** Public submissions allowed per IP address per hour. */
   submitPerHour: int('SUBMIT_PER_HOUR', 30),

@@ -142,3 +142,32 @@ test('every form page has an input for every field', () => {
     }
   }
 });
+
+test('fetchM365Token asks Microsoft for an Exchange SMTP token with client credentials', async () => {
+  const { config } = await import('../src/config.js');
+  const { fetchM365Token } = await import('../src/lib/mailer.js');
+  const saved = { ...config.m365 };
+  Object.assign(config.m365, { tenantId: 'tenant-1', clientId: 'client-1', clientSecret: 'secret-1' });
+  try {
+    let url = '';
+    let body = '';
+    const fake = (async (u: string, init: RequestInit) => {
+      url = u;
+      body = String(init.body);
+      return new Response(JSON.stringify({ access_token: 'tok', expires_in: 3599 }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const t = await fetchM365Token(fake);
+    assert.equal(t.accessToken, 'tok');
+    assert.ok(t.expires > Date.now() + 3000 * 1000);
+    assert.equal(url, 'https://login.microsoftonline.com/tenant-1/oauth2/v2.0/token');
+    const p = new URLSearchParams(body);
+    assert.equal(p.get('grant_type'), 'client_credentials');
+    assert.equal(p.get('scope'), 'https://outlook.office365.com/.default');
+
+    const failing = (async () =>
+      new Response(JSON.stringify({ error: 'invalid_client', error_description: 'AADSTS7000215: Invalid client secret.\nTrace' }), { status: 401 })) as unknown as typeof fetch;
+    await assert.rejects(fetchM365Token(failing), /Microsoft 365 sign-in failed: AADSTS7000215: Invalid client secret\.$/);
+  } finally {
+    Object.assign(config.m365, saved);
+  }
+});

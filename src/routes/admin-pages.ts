@@ -290,7 +290,7 @@ export default async function adminPages(app: FastifyInstance) {
         <h2>Outgoing email</h2>
         ${
           mailConfigured()
-            ? html`<p><span class="pill ok">Set up</span> Sending from <b>${config.smtp.from}</b> via ${config.smtp.host}:${config.smtp.port}</p>
+            ? html`<p><span class="pill ok">Set up</span> Sending from <b>${config.smtp.from}</b> via ${config.smtp.host}:${config.smtp.port} (${config.smtp.auth === 'oauth' ? 'Microsoft 365 app sign-in' : 'password'})</p>
               <form data-api="/api/admin/settings/test-email" data-ok="Test email sent" class="inline-form">
                 <label class="fld grow"><span>Send a test email to</span><input name="to" type="email" required value="${user.email}"></label>
                 <button class="btn btn-dark" type="submit">Send test</button><p class="form-msg"></p>
