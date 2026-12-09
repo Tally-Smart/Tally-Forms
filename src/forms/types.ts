@@ -67,6 +67,11 @@ export interface FormDef {
    * until a signed-in user makes the final submit. The reference field must then hold a real value.
    */
   review?: boolean;
+  /**
+   * 'site-report': drawings and photos pinned on them, kept in submission_files. The technician
+   * keeps editing a draft through a private link and makes the final submit; see src/site-report/.
+   */
+  kind?: 'site-report';
   description: string;
   page: string; // file in public/forms/
   sections: SectionDef[];

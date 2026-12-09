@@ -8,7 +8,7 @@ import { html, raw, type Raw } from '../lib/html.js';
 // The submitted form as a job-card style document. Used for the PDF and the backend view.
 
 let logo: string | null = null;
-function logoDataUri(): string {
+export function logoDataUri(): string {
   if (logo === null) {
     try {
       logo = 'data:image/png;base64,' + fs.readFileSync(path.join(config.publicDir, 'assets/tally-logo-light.png')).toString('base64');
@@ -19,7 +19,7 @@ function logoDataUri(): string {
   return logo;
 }
 
-const CSS = `
+export const CSS = `
 @page{size:A4;margin:0}
 *{box-sizing:border-box}
 body{margin:0;font-family:"Inter","Liberation Sans",Arial,sans-serif;font-size:10.5pt;color:#18181B;-webkit-print-color-adjust:exact;print-color-adjust:exact}

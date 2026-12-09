@@ -1,0 +1,595 @@
+/* Tally Solutions — Site Report: drawings, photos pinned on them, saved as you go */
+(function () {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const SLUG = 'site-report';
+  const MINE_KEY = 'tally-site-reports';
+  const TECH_KEY = 'tally-technician-name';
+  const PHOTO_MAX = 1600; // longest side of a photo, px
+  const DRAWING_MAX = 3600; // longest side of a drawing page, px
+  const PIN_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.6A2.6 2.6 0 1 1 12 6.4a2.6 2.6 0 0 1 0 5.2z"/></svg>';
+
+  function toast(msg) {
+    let t = $('.toast');
+    if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.appendChild(t); }
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2800);
+  }
+  const letter = i => { let s = '', n = i; do { s = String.fromCharCode(65 + (n % 26)) + s; n = Math.floor(n / 26) - 1; } while (n >= 0); return s; };
+  const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+
+  async function api(method, url, body, type) {
+    const opts = { method, headers: {} };
+    if (body instanceof Blob) { opts.body = body; opts.headers['content-type'] = type || body.type; }
+    else if (body !== undefined) { opts.body = JSON.stringify(body); opts.headers['content-type'] = 'application/json'; }
+    let res;
+    try { res = await fetch(url, opts); } catch (e) { const err = new Error('No connection to the server'); err.offline = true; throw err; }
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) { const err = new Error(out.error || `The server said ${res.status}`); err.details = out.details; err.status = res.status; throw err; }
+    return out;
+  }
+
+  /* ---------- Reports kept on this device (their private links) ---------- */
+  const mine = {
+    list() { try { return JSON.parse(localStorage.getItem(MINE_KEY) || '[]'); } catch (e) { return []; } },
+    put(entry) {
+      const list = mine.list().filter(r => r.token !== entry.token);
+      list.unshift({ ...entry, at: Date.now() });
+      localStorage.setItem(MINE_KEY, JSON.stringify(list.slice(0, 25)));
+    },
+    drop(token) { localStorage.setItem(MINE_KEY, JSON.stringify(mine.list().filter(r => r.token !== token))); },
+  };
+
+  /* ---------- Pictures: shrink before upload ---------- */
+  async function decode(file) {
+    if (window.createImageBitmap) {
+      try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { /* fall back */ }
+    }
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('This picture could not be opened'));
+      img.src = URL.createObjectURL(file);
+    });
+  }
+  function canvasBlob(canvas, quality) {
+    return new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('Could not prepare the picture')), 'image/jpeg', quality));
+  }
+  async function shrink(file, max, quality) {
+    const img = await decode(file);
+    const w0 = img.width, h0 = img.height;
+    const s = Math.min(1, max / Math.max(w0, h0));
+    const w = Math.max(1, Math.round(w0 * s)), h = Math.max(1, Math.round(h0 * s));
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    if (img.close) img.close();
+    return { blob: await canvasBlob(c, quality), width: w, height: h };
+  }
+  let pdfjs = null;
+  async function pdfPages(file, room, onPage) {
+    if (!pdfjs) {
+      pdfjs = await import('/assets/vendor/pdfjs/pdf.min.mjs');
+      pdfjs.GlobalWorkerOptions.workerSrc = '/assets/vendor/pdfjs/pdf.worker.min.mjs';
+    }
+    const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    const n = Math.min(doc.numPages, room);
+    for (let i = 1; i <= n; i++) {
+      const page = await doc.getPage(i);
+      const v1 = page.getViewport({ scale: 1 });
+      const scale = DRAWING_MAX / Math.max(v1.width, v1.height);
+      const v = page.getViewport({ scale });
+      const c = document.createElement('canvas'); c.width = Math.round(v.width); c.height = Math.round(v.height);
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvasContext: ctx, viewport: v }).promise;
+      await onPage({ blob: await canvasBlob(c, 0.85), width: c.width, height: c.height }, i, doc.numPages);
+      c.width = c.height = 0; page.cleanup();
+    }
+    const skipped = doc.numPages - n;
+    await doc.destroy();
+    return skipped;
+  }
+
+  /* ---------- State ---------- */
+  const S = { token: null, reference: '', status: 'draft', drawings: [], photos: [], limits: { drawings: 12, photos: 80 } };
+  let nextKey = 1;
+  const fileUrl = id => `/api/site-reports/${S.token}/files/${id}`;
+  const photoNumber = p => S.photos.indexOf(p) + 1;
+  const drawingIndex = id => S.drawings.findIndex(d => d.id === id);
+
+  /* ---------- Saving: details, drawing names, descriptions and positions ---------- */
+  const saveState = $('#save-state');
+  let dirty = false, saving = false, saveTimer = null, lastSaved = null;
+  function showState() {
+    const waiting = S.photos.filter(p => !p.id).length + uploadsBusy;
+    let text = '', cls = '';
+    if (S.status !== 'draft') text = 'Submitted';
+    else if (offline) { text = waiting ? `No connection · ${waiting} waiting to upload` : 'No connection · changes kept on screen'; cls = 'bad'; }
+    else if (waiting) text = `Uploading ${waiting}…`;
+    else if (saving || dirty) text = 'Saving…';
+    else if (lastSaved) { text = 'All changes saved'; cls = 'ok'; }
+    saveState.textContent = text; saveState.className = cls;
+  }
+  let offline = false;
+  function markDirty() { dirty = true; showState(); clearTimeout(saveTimer); saveTimer = setTimeout(save, 900); }
+  function payload() {
+    const details = {};
+    $$('#details [name]').forEach(i => { details[i.name] = i.value.trim(); });
+    return {
+      details,
+      drawings: S.drawings.filter(d => d.id).map(d => ({ id: d.id, name: d.name })),
+      photos: S.photos.filter(p => p.id).map(p => ({ id: p.id, description: p.description, pin: p.pin })),
+    };
+  }
+  async function save() {
+    if (!S.token || S.status !== 'draft') return;
+    if (saving) { clearTimeout(saveTimer); saveTimer = setTimeout(save, 700); return; }
+    if (!dirty) return;
+    saving = true; dirty = false; showState();
+    try {
+      await api('PUT', `/api/site-reports/${S.token}`, payload());
+      offline = false; lastSaved = Date.now();
+      const d = payload().details;
+      mine.put({ token: S.token, ref: S.reference, site: d.site_name, client: d.client, status: 'draft' });
+    } catch (e) {
+      dirty = true;
+      if (e.offline) offline = true;
+      else if (e.status === 409) return reload();
+      else toast(e.message);
+      clearTimeout(saveTimer); saveTimer = setTimeout(save, 8000);
+    } finally { saving = false; showState(); }
+  }
+  window.addEventListener('online', () => { offline = false; save(); pumpUploads(); });
+  window.addEventListener('beforeunload', e => {
+    if (S.status === 'draft' && (dirty || saving || S.photos.some(p => !p.id) || uploadsBusy)) { save(); e.preventDefault(); e.returnValue = ''; }
+  });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
+
+  /* ---------- Upload queue: photos keep their place while they upload ---------- */
+  let uploadsBusy = 0, pumping = false, retryTimer = null;
+  async function pumpUploads() {
+    if (pumping) return;
+    pumping = true;
+    try {
+      for (const p of S.photos) {
+        if (p.id || !p.blob) continue;
+        p.state = 'uploading'; updatePhotoCard(p); showState();
+        try {
+          const out = await api('POST', `/api/site-reports/${S.token}/files?kind=photo&name=${encodeURIComponent(p.name || '')}`, p.blob, 'image/jpeg');
+          p.id = out.id; p.blob = null; p.state = 'done'; offline = false;
+          if (p.description || p.pin) markDirty();
+        } catch (e) {
+          p.state = 'failed'; p.error = e.message;
+          if (e.offline) offline = true;
+          else if (e.status === 400 || e.status === 409) { // will never work: drop it
+            toast(e.message); S.photos.splice(S.photos.indexOf(p), 1); renderPhotos(); break;
+          }
+          clearTimeout(retryTimer); retryTimer = setTimeout(pumpUploads, 8000);
+          updatePhotoCard(p);
+          break;
+        }
+        updatePhotoCard(p);
+      }
+    } finally { pumping = false; showState(); renderDrawings(); }
+  }
+
+  async function addPhotos(files, { pinAfter } = {}) {
+    files = [...files].filter(f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
+    const room = S.limits.photos - S.photos.length;
+    if (!room) return toast(`No more than ${S.limits.photos} photos per report`);
+    if (files.length > room) toast(`Only ${room} more photo${room === 1 ? '' : 's'} can be added`);
+    let last = null;
+    for (const f of files.slice(0, room)) {
+      try {
+        const { blob, width, height } = await shrink(f, PHOTO_MAX, 0.82);
+        const p = { key: nextKey++, id: null, blob, url: URL.createObjectURL(blob), width, height, description: '', pin: null, state: 'waiting', name: f.name };
+        S.photos.push(p); last = p;
+      } catch (e) { toast(`${f.name}: ${e.message}`); }
+    }
+    renderPhotos(); pumpUploads();
+    if (last) {
+      $(`[data-key="${last.key}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (pinAfter && S.drawings.some(d => d.id)) openPinner(last);
+      else setTimeout(() => $(`[data-key="${last.key}"] textarea`)?.focus({ preventScroll: true }), 300);
+    }
+  }
+
+  async function addDrawings(files) {
+    const btn = $('#add-drawing');
+    btn.classList.add('disabled');
+    try {
+      for (const f of [...files]) {
+        const room = S.limits.drawings - S.drawings.length;
+        if (room <= 0) { toast(`No more than ${S.limits.drawings} drawings per report`); break; }
+        const base = f.name.replace(/\.[^.]+$/, '');
+        const upload = async ({ blob, width, height }, name) => {
+          const temp = { key: nextKey++, id: null, name, width, height, busy: true };
+          S.drawings.push(temp); renderDrawings();
+          try {
+            const out = await api('POST', `/api/site-reports/${S.token}/files?kind=drawing&name=${encodeURIComponent(name)}`, blob, 'image/jpeg');
+            Object.assign(temp, { id: out.id, busy: false });
+          } catch (e) {
+            S.drawings.splice(S.drawings.indexOf(temp), 1);
+            toast(e.offline ? 'No connection: the drawing was not added. Try again when you have signal.' : e.message);
+          }
+          renderDrawings();
+        };
+        try {
+          if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
+            toast(`Reading ${f.name}…`);
+            const skipped = await pdfPages(f, room, (pic, i, total) => upload(pic, total > 1 ? `${base} – page ${i}` : base));
+            if (skipped > 0) toast(`${skipped} page${skipped === 1 ? '' : 's'} left out: no more than ${S.limits.drawings} drawings per report`);
+          } else {
+            await upload(await shrink(f, DRAWING_MAX, 0.88), base);
+          }
+        } catch (e) { toast(`${f.name}: ${e.message || 'could not be read'}`); }
+      }
+    } finally { btn.classList.remove('disabled'); renderPhotos(); }
+  }
+
+  /* ---------- Drawings list ---------- */
+  function renderDrawings() {
+    const list = $('.dw-list'); list.innerHTML = '';
+    S.drawings.forEach((d, i) => {
+      const card = el('div', 'dw-card' + (d.busy ? ' busy' : ''));
+      if (d.busy) { card.append(el('div', 'dw-body', `Uploading ${d.name}…`)); list.append(card); return; }
+      const pins = S.photos.filter(p => p.pin && p.pin.drawing === d.id).length;
+      const thumb = el('button', 'dw-thumb'); thumb.type = 'button'; thumb.title = 'Open the drawing';
+      const img = el('img'); img.src = fileUrl(d.id); img.alt = d.name; img.loading = 'lazy';
+      thumb.append(img, el('span', 'dw-letter', letter(i)));
+      if (pins) thumb.append(el('span', 'dw-pins', `${pins} photo${pins === 1 ? '' : 's'}`));
+      thumb.addEventListener('click', () => openViewer(d.id));
+      const body = el('div', 'dw-body');
+      const name = el('input', 'input'); name.value = d.name; name.placeholder = 'Drawing name'; name.maxLength = 120; name.setAttribute('aria-label', `Name of drawing ${letter(i)}`);
+      name.addEventListener('input', () => { d.name = name.value; markDirty(); });
+      const rm = el('button', 'icon-btn'); rm.type = 'button'; rm.title = 'Remove drawing'; rm.setAttribute('aria-label', `Remove drawing ${letter(i)}`);
+      rm.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+      rm.addEventListener('click', async () => {
+        if (!confirm(`Remove drawing ${letter(i)}${d.name ? ` (${d.name})` : ''}?${pins ? ` ${pins} photo${pins === 1 ? ' is' : 's are'} marked on it and will lose ${pins === 1 ? 'its' : 'their'} position.` : ''}`)) return;
+        try {
+          await api('DELETE', fileUrl(d.id));
+          S.drawings.splice(S.drawings.indexOf(d), 1);
+          S.photos.forEach(p => { if (p.pin && p.pin.drawing === d.id) p.pin = null; });
+          renderDrawings(); renderPhotos();
+        } catch (e) { toast(e.message); }
+      });
+      body.append(name, rm);
+      card.append(thumb, body);
+      list.append(card);
+    });
+    $('#dw-count').textContent = S.drawings.length ? `${S.drawings.length} of up to ${S.limits.drawings}` : '';
+    $('#add-drawing').hidden = S.drawings.length >= S.limits.drawings;
+  }
+
+  /* ---------- Photo cards ---------- */
+  function whereText(p) {
+    if (!p.pin) return S.drawings.some(d => d.id) ? 'Not marked on a drawing yet' : 'No drawing to mark on';
+    const i = drawingIndex(p.pin.drawing);
+    if (i < 0) return 'Not marked on a drawing yet';
+    return `On drawing ${letter(i)}${S.drawings[i].name ? ` · ${S.drawings[i].name}` : ''}`;
+  }
+  function photoCard(p) {
+    const n = photoNumber(p);
+    const card = el('div', 'ph-card'); card.dataset.key = p.key;
+    const pic = el('div', 'ph-pic');
+    const img = el('img'); img.alt = `Photo ${n}`; img.src = p.url || fileUrl(p.id); img.loading = 'lazy';
+    pic.append(img, el('span', 'ph-n', String(n)), el('div', 'ph-up'));
+    const main = el('div', 'ph-main');
+    const lab = el('label', 'lbl', `Photo ${n} · description`); lab.htmlFor = `desc-${p.key}`;
+    const ta = el('textarea', 'input'); ta.id = `desc-${p.key}`; ta.maxLength = 2000; ta.value = p.description; ta.placeholder = 'What does this photo show? e.g. Camera position above gate 3, cable route to IDF';
+    ta.addEventListener('input', () => { p.description = ta.value; if (ta.value.trim()) card.classList.remove('invalid'); markDirty(); });
+    const err = el('div', 'err', 'Add a description.');
+    const where = el('div', 'ph-where');
+    const w = el('span', 'where'); where.append(w);
+    const mark = el('button', 'btn btn-ghost btn-sm'); mark.type = 'button';
+    mark.addEventListener('click', () => openPinner(p));
+    const rm = el('button', 'icon-btn rm'); rm.type = 'button'; rm.title = 'Remove photo';
+    rm.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+    rm.addEventListener('click', async () => {
+      if (!confirm(`Remove photo ${photoNumber(p)}? The photos after it move up one number.`)) return;
+      try {
+        if (p.id) await api('DELETE', fileUrl(p.id));
+        S.photos.splice(S.photos.indexOf(p), 1);
+        renderPhotos(); renderDrawings(); showState();
+      } catch (e) { toast(e.message); }
+    });
+    where.append(mark, rm);
+    main.append(lab, ta, err, where);
+    card.append(pic, main);
+    card._update = () => {
+      const has = S.drawings.some(d => d.id);
+      w.className = 'where' + (p.pin ? '' : ' none');
+      w.innerHTML = PIN_ICON; w.append(document.createTextNode(whereText(p)));
+      mark.textContent = p.pin ? 'Move mark' : 'Mark on drawing';
+      mark.hidden = !has;
+      const up = $('.ph-up', pic);
+      up.hidden = !!p.id;
+      up.className = 'ph-up' + (p.state === 'failed' ? ' failed' : '');
+      up.textContent = p.state === 'failed' ? (offline ? 'Waiting for signal to upload…' : 'Upload failed, retrying…') : p.state === 'uploading' ? 'Uploading…' : 'Waiting to upload…';
+    };
+    card._update();
+    return card;
+  }
+  function updatePhotoCard(p) { const c = $(`.ph-card[data-key="${p.key}"]`); if (c && c._update) c._update(); }
+  function renderPhotos() {
+    const list = $('.ph-list');
+    const active = document.activeElement;
+    const keep = active && active.closest && active.closest('.ph-card') ? { key: active.closest('.ph-card').dataset.key, start: active.selectionStart, end: active.selectionEnd } : null;
+    list.innerHTML = '';
+    S.photos.forEach(p => list.append(photoCard(p)));
+    if (keep) { const ta = $(`.ph-card[data-key="${keep.key}"] textarea`); if (ta) { ta.focus({ preventScroll: true }); try { ta.setSelectionRange(keep.start, keep.end); } catch (e) {} } }
+    $('#ph-count').textContent = S.photos.length ? `${S.photos.length} photo${S.photos.length === 1 ? '' : 's'}` : '';
+    const full = S.photos.length >= S.limits.photos;
+    $('#take-photo').classList.toggle('disabled', full); $('#add-photos').classList.toggle('disabled', full);
+  }
+
+  /* ---------- Picker: mark where a photo was taken, or look at a drawing ---------- */
+  const P = { photo: null, drawing: null, pin: null, zoom: 1, mode: 'pin', views: {} };
+  const pinner = $('#pinner'), pz = $('.pz', pinner), inner = $('.pz-inner', pinner), pimg = $('.pz-img', pinner);
+  let lastDrawing = null;
+
+  function fitWidth(d) {
+    const W = pz.clientWidth, H = pz.clientHeight;
+    return Math.min(W, H * d.width / d.height);
+  }
+  function layout(keepCenter) {
+    const d = S.drawings.find(x => x.id === P.drawing);
+    if (!d) return;
+    const cx = keepCenter ? (pz.scrollLeft + pz.clientWidth / 2) / inner.offsetWidth : null;
+    const cy = keepCenter ? (pz.scrollTop + pz.clientHeight / 2) / inner.offsetHeight : null;
+    const w = fitWidth(d) * P.zoom, h = w * d.height / d.width;
+    inner.style.width = w + 'px'; inner.style.height = h + 'px';
+    inner.style.marginTop = h < pz.clientHeight ? (pz.clientHeight - h) / 2 + 'px' : '0';
+    if (keepCenter && Number.isFinite(cx)) { pz.scrollLeft = cx * w - pz.clientWidth / 2; pz.scrollTop = cy * h - pz.clientHeight / 2; }
+  }
+  function drawMarkers() {
+    $$('.pm', inner).forEach(m => m.remove());
+    S.photos.forEach(p => {
+      const isMe = P.mode === 'pin' && p === P.photo;
+      const pin = isMe ? P.pin : p.pin;
+      if (!pin || pin.drawing !== P.drawing) return;
+      const m = el('span', 'pm' + (isMe ? ' on' : ''), String(photoNumber(p)));
+      m.style.left = pin.x * 100 + '%'; m.style.top = pin.y * 100 + '%';
+      inner.append(m);
+    });
+    if (P.mode === 'pin' && P.pin && P.pin.drawing !== P.drawing) {
+      const i = drawingIndex(P.pin.drawing);
+      $('.pin-hint', pinner).textContent = `Marked on drawing ${letter(i)}. Tap here to move it to this drawing.`;
+    } else if (P.mode === 'pin') {
+      $('.pin-hint', pinner).textContent = P.pin ? 'Tap again to move the mark, then Save position.' : 'Tap the drawing where you are standing. Zoom in with two fingers or the + button.';
+    }
+  }
+  function remember() { if (P.drawing) P.views[P.drawing] = { zoom: P.zoom, x: pz.scrollLeft, y: pz.scrollTop }; }
+  function showDrawing(id) {
+    remember();
+    P.drawing = id; lastDrawing = id;
+    const d = S.drawings.find(x => x.id === id);
+    $$('.pin-tabs button', pinner).forEach(b => b.classList.toggle('on', b.dataset.id === id));
+    pimg.src = fileUrl(d.id);
+    const v = P.views[id];
+    P.zoom = v ? v.zoom : 1;
+    layout(false);
+    if (v) { pz.scrollLeft = v.x; pz.scrollTop = v.y; }
+    else if (P.mode === 'pin' && P.pin && P.pin.drawing === id && P.zoom > 1) centerOn(P.pin);
+    drawMarkers();
+  }
+  function centerOn(pin) { pz.scrollLeft = pin.x * inner.offsetWidth - pz.clientWidth / 2; pz.scrollTop = pin.y * inner.offsetHeight - pz.clientHeight / 2; }
+  function setZoom(z, keep = true) { P.zoom = Math.max(1, Math.min(10, z)); layout(keep); }
+
+  function openPicker(mode, photo, drawingId) {
+    const ready = S.drawings.filter(d => d.id);
+    if (!ready.length) return toast('Add a drawing first');
+    P.mode = mode; P.photo = photo; P.pin = photo && photo.pin ? { ...photo.pin } : null;
+    pinner.classList.toggle('view', mode === 'view');
+    const tabs = $('.pin-tabs', pinner); tabs.innerHTML = '';
+    if (ready.length > 1) ready.forEach(d => {
+      const b = el('button', '', `${letter(S.drawings.indexOf(d))} · ${d.name || 'Drawing'}`); b.type = 'button'; b.dataset.id = d.id;
+      b.addEventListener('click', () => showDrawing(d.id)); tabs.append(b);
+    });
+    const thumb = $('.pin-thumb', pinner);
+    if (photo) { thumb.src = photo.url || fileUrl(photo.id); $('#pin-title').textContent = `Where was photo ${photoNumber(photo)} taken?`; }
+    else { thumb.src = ''; thumb.removeAttribute('src'); }
+    if (mode === 'view') {
+      const d = S.drawings.find(x => x.id === drawingId);
+      $('#pin-title').textContent = `Drawing ${letter(S.drawings.indexOf(d))}${d.name ? ' · ' + d.name : ''}`;
+      $('.pin-hint', pinner).textContent = 'Red numbers show where each photo was taken.';
+    }
+    $('[data-pin-clear]', pinner).hidden = !(photo && photo.pin);
+    $$('[data-pin-close]', pinner)[1].textContent = mode === 'pin' && photo && !photo.pin ? 'Skip' : 'Cancel';
+    pinner.hidden = false;
+    document.body.style.overflow = 'hidden';
+    const start = drawingId || (P.pin && ready.some(d => d.id === P.pin.drawing) ? P.pin.drawing : null) || (ready.some(d => d.id === lastDrawing) ? lastDrawing : ready[0].id);
+    P.drawing = null;
+    requestAnimationFrame(() => showDrawing(start));
+  }
+  const openPinner = p => openPicker('pin', p);
+  const openViewer = id => openPicker('view', null, id);
+  function closePicker() {
+    remember();
+    pinner.hidden = true; document.body.style.overflow = '';
+    const p = P.photo; P.photo = null;
+    if (p && P.mode === 'pin') setTimeout(() => { const ta = $(`.ph-card[data-key="${p.key}"] textarea`); if (ta && !ta.value) ta.focus({ preventScroll: false }); }, 50);
+  }
+  inner.addEventListener('click', e => {
+    if (P.mode !== 'pin' || pinchMoved) return;
+    const r = inner.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return;
+    P.pin = { drawing: P.drawing, x: Math.round(x * 10000) / 10000, y: Math.round(y * 10000) / 10000 };
+    drawMarkers();
+  });
+  $('[data-pin-save]', pinner).addEventListener('click', () => {
+    if (!P.pin) return toast('Tap the drawing to mark the spot first');
+    P.photo.pin = P.pin; markDirty(); updatePhotoCard(P.photo); renderDrawings(); closePicker();
+  });
+  $('[data-pin-clear]', pinner).addEventListener('click', () => {
+    P.photo.pin = null; markDirty(); updatePhotoCard(P.photo); renderDrawings(); closePicker();
+  });
+  $$('[data-pin-close]', pinner).forEach(b => b.addEventListener('click', closePicker));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pinner.hidden) closePicker(); });
+  $$('[data-zoom]', pinner).forEach(b => b.addEventListener('click', () => {
+    const z = Number(b.dataset.zoom);
+    if (z === 0) setZoom(1, false); else setZoom(z > 0 ? P.zoom * 1.6 : P.zoom / 1.6);
+  }));
+  window.addEventListener('resize', () => { if (!pinner.hidden) layout(true); });
+  // Ctrl + mouse wheel (and trackpad pinch) zooms on a computer.
+  pz.addEventListener('wheel', e => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    setZoom(P.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
+  }, { passive: false });
+  // Two-finger pinch on phones and tablets, zooming around the fingers.
+  let pinch = null, pinchMoved = false;
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  pz.addEventListener('touchstart', e => {
+    if (e.touches.length === 2) {
+      const r = pz.getBoundingClientRect();
+      const mx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, my = (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top;
+      pinch = { d: dist(e.touches), zoom: P.zoom, fx: (pz.scrollLeft + mx) / inner.offsetWidth, fy: (pz.scrollTop + my) / inner.offsetHeight, mx, my };
+      pinchMoved = true;
+    } else if (e.touches.length === 1) pinchMoved = false;
+  }, { passive: true });
+  pz.addEventListener('touchmove', e => {
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    P.zoom = Math.max(1, Math.min(10, pinch.zoom * dist(e.touches) / pinch.d));
+    layout(false);
+    pz.scrollLeft = pinch.fx * inner.offsetWidth - pinch.mx; pz.scrollTop = pinch.fy * inner.offsetHeight - pinch.my;
+  }, { passive: false });
+  pz.addEventListener('touchend', e => { if (e.touches.length < 2) pinch = null; if (!e.touches.length) setTimeout(() => { pinchMoved = false; }, 350); });
+
+  /* ---------- Final submit ---------- */
+  async function finalSubmit() {
+    const box = $('#submit-errors'); box.hidden = true;
+    const problems = [];
+    let first = null;
+    $$('#details [required]').forEach(i => {
+      const ok = i.value.trim() !== ''; i.closest('.field').classList.toggle('invalid', !ok);
+      if (!ok) { problems.push(`${i.labels[0].firstChild.textContent} is required`); first = first || i.closest('.field'); }
+    });
+    if (!S.photos.length) problems.push('Add at least one photo');
+    S.photos.forEach(p => {
+      const c = $(`.ph-card[data-key="${p.key}"]`);
+      const ok = !!p.description.trim(); if (c) c.classList.toggle('invalid', !ok);
+      if (!ok) { problems.push(`Photo ${photoNumber(p)}: add a description`); first = first || c; }
+    });
+    if (S.photos.some(p => !p.id)) problems.push('Some photos are still uploading. Wait until they are all uploaded.');
+    if (problems.length) return showProblems(problems, first);
+    const unpinned = S.drawings.some(d => d.id) ? S.photos.filter(p => !p.pin).length : 0;
+    if (!confirm(`Make the final submit?${unpinned ? `\n\n${unpinned} photo${unpinned === 1 ? ' is' : 's are'} not marked on a drawing.` : ''}\n\nThe report is locked, the PDF is made and it is sent to the project managers.`)) return;
+    const btn = $('#final-submit'); btn.disabled = true; const label = btn.innerHTML; btn.textContent = 'Making the PDF…';
+    clearTimeout(saveTimer);
+    try {
+      const out = await api('POST', `/api/site-reports/${S.token}/submit`, payload());
+      dirty = false;
+      S.status = 'final'; S.reference = out.reference;
+      const d = payload().details;
+      mine.put({ token: S.token, ref: out.reference, site: d.site_name, client: d.client, status: 'final' });
+      showDone();
+    } catch (e) {
+      showProblems(e.details && e.details.length ? e.details : [e.offline ? 'No connection to the server. Your report is safe: try again when you have signal.' : e.message]);
+    } finally { btn.disabled = false; btn.innerHTML = label; }
+  }
+  function showProblems(list, first) {
+    const box = $('#submit-errors'); box.innerHTML = '';
+    box.append(el('b', '', 'The report is not ready to submit yet.'));
+    const ul = el('ul'); list.forEach(t => ul.append(el('li', '', t))); box.append(ul);
+    box.hidden = false;
+    (first || box).scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  /* ---------- Views ---------- */
+  function setRef() { $('#ref').textContent = S.reference; }
+  function showDone() {
+    $('#start').hidden = true; $('#editor').hidden = true;
+    setRef(); showState();
+    const done = $('#done'); done.classList.add('show');
+    $('.ref', done).textContent = S.reference;
+    $('#pdf-open').href = `/api/site-reports/${S.token}/pdf`;
+    $('#pdf-download').href = `/api/site-reports/${S.token}/pdf?download=1`;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function showStart() {
+    $('#start').hidden = false;
+    const list = mine.list();
+    const ul = $('.mine-list'); ul.innerHTML = '';
+    list.forEach(r => {
+      const li = el('li');
+      const a = el('a', 'm-main'); a.href = `/f/${SLUG}/${r.token}`;
+      a.append(el('b', '', r.site || 'Site report'), el('small', '', [r.client, r.ref, new Date(r.at).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' })].filter(Boolean).join(' · ')));
+      const tag = el('span', 'tag' + (r.status === 'final' ? ' final' : ''), r.status === 'final' ? 'Submitted' : 'In progress');
+      const go = el('a', 'btn btn-ghost', r.status === 'final' ? 'Open' : 'Continue'); go.href = a.href;
+      const x = el('button', 'icon-btn', '✕'); x.type = 'button'; x.title = 'Remove from this list (the report itself is kept)';
+      x.addEventListener('click', () => { mine.drop(r.token); showStart(); });
+      li.append(a, tag, go, x); ul.append(li);
+    });
+    $('#mine').hidden = !list.length;
+    const f = $('#new-report');
+    if (!f.dataset.ready) {
+      f.dataset.ready = 1;
+      $('#n-date').value = today();
+      $('#n-tech').value = localStorage.getItem(TECH_KEY) || '';
+      const hp = el('input', 'hp'); Object.assign(hp, { type: 'text', name: '_website', tabIndex: -1, autocomplete: 'off' }); hp.setAttribute('aria-hidden', 'true'); f.append(hp);
+      f.addEventListener('input', e => { const fld = e.target.closest('.field'); if (fld && e.target.value.trim()) fld.classList.remove('invalid'); });
+      f.addEventListener('submit', async e => {
+        e.preventDefault();
+        let first = null;
+        $$('[required]', f).forEach(i => { const ok = i.value.trim() !== ''; i.closest('.field').classList.toggle('invalid', !ok); if (!ok && !first) first = i; });
+        if (first) { first.focus(); return; }
+        const details = {}; $$('[required]', f).forEach(i => { details[i.name] = i.value.trim(); });
+        const btn = $('[type=submit]', f); btn.disabled = true;
+        const box = $('.form-errors', f); box.hidden = true;
+        try {
+          const out = await api('POST', '/api/site-reports', { details, hp: hp.value });
+          localStorage.setItem(TECH_KEY, details.technician_name);
+          mine.put({ token: out.token, ref: out.reference, site: details.site_name, client: details.client, status: 'draft' });
+          history.replaceState(null, '', `/f/${SLUG}/${out.token}`);
+          await openReport(out.token, true);
+        } catch (err) {
+          box.textContent = err.offline ? 'No connection to the server. Check your signal and try again.' : [err.message, ...(err.details || [])].join('. ');
+          box.hidden = false;
+        } finally { btn.disabled = false; }
+      });
+    }
+  }
+
+  async function reload() { await openReport(S.token); }
+
+  async function openReport(token, fresh) {
+    let st;
+    try { st = await api('GET', `/api/site-reports/${token}`); }
+    catch (e) {
+      if (e.status === 404) { mine.drop(token); history.replaceState(null, '', `/f/${SLUG}`); toast('That report link is not valid any more'); return showStart(); }
+      $('#start').hidden = true;
+      const box = $('#submit-errors'); box.textContent = e.offline ? 'No connection to the server. Check your signal and reload the page.' : e.message; box.hidden = false;
+      $('#editor').hidden = false; $$('#editor .sec, #editor .actions').forEach(x => x.hidden = true);
+      return;
+    }
+    S.token = token; S.reference = st.reference; S.status = st.status; S.limits = st.limits || S.limits;
+    S.drawings = st.drawings.map(d => ({ ...d, key: nextKey++ }));
+    S.photos = st.photos.map(p => ({ ...p, key: nextKey++, state: 'done' }));
+    lastSaved = Date.now();
+    const link = $('[data-report-link]');
+    link.dataset.share = `/f/${SLUG}/${token}`; link.dataset.shareTitle = `Site report · ${st.details.site_name || ''}`; link.hidden = false;
+    link.title = 'Copy or share the private link to this report, to carry on on another device. Anyone with the link can open and change it.';
+    if (st.status !== 'draft') return showDone();
+    $('#start').hidden = true; $('#editor').hidden = false;
+    Object.entries(st.details).forEach(([k, v]) => { const i = $(`#details [name="${k}"]`); if (i) i.value = v; });
+    setRef(); renderDrawings(); renderPhotos(); showState();
+    if (fresh) toast('Report started. Use “Report link” to carry on on another device.');
+  }
+
+  /* ---------- Wiring ---------- */
+  $('#details').addEventListener('input', e => { const f = e.target.closest('.field'); if (f && e.target.value.trim()) f.classList.remove('invalid'); markDirty(); });
+  $('#add-drawing input').addEventListener('change', e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) addDrawings(files); });
+  $('#take-photo input').addEventListener('change', e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) addPhotos(files, { pinAfter: true }); });
+  $('#add-photos input').addEventListener('change', e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) addPhotos(files); });
+  $('#final-submit').addEventListener('click', finalSubmit);
+
+  const m = new RegExp(`^/f/${SLUG}/([A-Za-z0-9_-]{40,64})/?$`).exec(location.pathname);
+  if (m) openReport(m[1]); else showStart();
+})();

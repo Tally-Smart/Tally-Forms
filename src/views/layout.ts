@@ -93,6 +93,7 @@ export function badge(status: string): Raw {
     no_recipients: ['warn', 'No recipients'],
     not_configured: ['warn', 'Email not set up'],
     awaiting_review: ['wait', 'Awaiting review'],
+    draft: ['wait', 'In progress'],
     not_sent: ['warn', 'Not emailed yet'],
   };
   const [cls, label] = map[status] ?? ['warn', status];

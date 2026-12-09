@@ -5,7 +5,7 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
 
 ## What it does
 
-- **Public form links** – `/f/signoff-handover`, `/f/training-register`. No sign-in needed; send by WhatsApp or email.
+- **Public form links** – `/f/signoff-handover`, `/f/training-register`, `/f/site-report`. No sign-in needed; send by WhatsApp or email.
   Technicians can press **Share link** on a form to send the client a link with the job details already filled in.
 - **Every submission** is saved, turned into a PDF in the Tally job-card layout, added as a row to the Excel
   workbook (one sheet per form type, with a link to the PDF), and emailed with the PDF to the people set for that form type.
@@ -14,6 +14,14 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
   A project manager opens it in the backend (**Review, edit & submit**), corrects it, fills in the TALQ number and
   presses **Final submit**: it gets its reference (`SO-TALQ8250-01`), PDF and Excel row. They check the PDF and press
   **Email now** to send it to the form's recipients. Signatures can't be edited; attendees can be corrected but not added or removed.
+- **Site Report** (`/f/site-report`). A technician enters the site, client, their name and date and presses **Start report**;
+  the report gets a private link (`/f/site-report/<token>`, the **Report link** button) so drawings can be added on a computer
+  and photos on a phone. Drawings: PDF (each page becomes a drawing, turned into a picture in the browser with pdf.js) or a picture.
+  Photos: **Take photo** opens the camera, then the technician taps where on the drawing they are standing and describes the photo.
+  Everything saves as they go (status `draft`, reference `SR-DRAFT-…`) and stays editable until **Final submit**, which gives the
+  reference `SR-261209-AB12`, makes the PDF (drawings with every photo's numbered marker, then each numbered photo with its
+  description and a close-up of the drawing where it was taken), adds the Excel row and emails the form's recipients.
+  Drawings and photos are kept in the database (`submission_files`). The backend shows drafts as **In progress**.
 - **Backend** (`/admin`, sign-in needed, everyone has the same rights):
   - Submissions per form type, with a search box (TALQ number, client, site, technician, sales person…), date filter, PDF and Excel download
   - Forms & links – public links, pre-filled link builder, email recipients per form type

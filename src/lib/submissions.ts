@@ -7,6 +7,8 @@ import { getForm } from '../forms/registry.js';
 import { displayValue, searchText } from '../forms/validate.js';
 import type { FormData, FormDef } from '../forms/types.js';
 import { documentHtml } from '../views/document.js';
+import { siteReportHtml } from '../views/site-report-document.js';
+import type { ReportFileWithBytes } from '../site-report/model.js';
 import { esc } from './html.js';
 import { audit } from './audit.js';
 import { shortCode } from './crypto.js';
@@ -22,10 +24,15 @@ export interface SubmissionRow {
   data: FormData;
   created_at: Date;
   pdf_file: string | null;
-  /** 'review': waiting for a project manager (no PDF or email yet); 'final': done. */
+  /**
+   * 'review': waiting for a project manager (no PDF or email yet); 'draft': a site report the
+   * technician is still working on; 'final': done.
+   */
   status: string;
   finalised_at: Date | null;
   finalised_by: string | null;
+  /** Site reports: the private link /f/site-report/<edit_token>. */
+  edit_token: string | null;
   email_status: string;
   email_error: string | null;
   emailed_at: Date | null;
@@ -57,7 +64,7 @@ export function numberedReference(base: string, n: number): string {
 const ymd = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Johannesburg' }).slice(2).replace(/-/g, '');
 
 /** Hand out the next reference for this form and data (inside a transaction). */
-async function nextReference(def: FormDef, data: FormData, c: PoolClient, attempt: number): Promise<string> {
+export async function nextReference(def: FormDef, data: FormData, c: PoolClient, attempt: number): Promise<string> {
   const keyed = def.referenceField ? String(data[def.referenceField] ?? '') : '';
   if (!keyed) return `${def.prefix}-${ymd()}-${shortCode()}`;
   // Next number for this quote, handed out atomically (two sign-offs at once get 01 and 02).
@@ -83,7 +90,7 @@ export function isDraftReference(ref: string): boolean {
 }
 
 /** Retry when a reference is already taken (unique violation). */
-async function withUniqueRetry<T>(fn: (attempt: number) => Promise<T>): Promise<T> {
+export async function withUniqueRetry<T>(fn: (attempt: number) => Promise<T>): Promise<T> {
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       return await fn(attempt);
@@ -147,9 +154,22 @@ export async function finaliseSubmission(sub: SubmissionRow, def: FormDef, data:
   return fresh;
 }
 
+/** The submission as a document (HTML), for the PDF and the backend view. */
+export async function renderDocument(def: FormDef, sub: SubmissionRow): Promise<string> {
+  if (def.kind === 'site-report') {
+    const files = await query<ReportFileWithBytes>(
+      `SELECT id, kind, position, name, mime, width, height, description, pin_drawing, pin_x, pin_y, bytes
+         FROM submission_files WHERE submission_id = $1 ORDER BY kind, position`,
+      [sub.id],
+    );
+    return siteReportHtml(def, sub, files.rows);
+  }
+  return documentHtml(def, sub);
+}
+
 /** The PDF for a submission, made on first use and kept on disk. */
 export async function ensurePdf(sub: SubmissionRow): Promise<Buffer> {
-  if (sub.status === 'review') throw new Error('No PDF yet: this submission is waiting for review');
+  if (sub.status !== 'final') throw new Error('No PDF yet: this submission is not final');
   if (sub.pdf_file) {
     try {
       return await fs.readFile(path.join(pdfDir(), sub.pdf_file));
@@ -159,7 +179,7 @@ export async function ensurePdf(sub: SubmissionRow): Promise<Buffer> {
   }
   const def = getForm(sub.form_slug);
   if (!def) throw new Error(`Unknown form ${sub.form_slug}`);
-  const pdf = await renderPdf(documentHtml(def, sub), `${sub.reference} · ${def.title}`);
+  const pdf = await renderPdf(await renderDocument(def, sub), `${sub.reference} · ${def.title}`);
   await fs.mkdir(pdfDir(), { recursive: true });
   const file = `${sub.reference}.pdf`;
   await fs.writeFile(path.join(pdfDir(), file), pdf);
@@ -185,6 +205,7 @@ export async function emailSubmission(sub: SubmissionRow): Promise<string> {
   const def = getForm(sub.form_slug);
   if (!def) return 'failed';
   if (sub.status === 'review') return 'awaiting_review';
+  if (sub.status !== 'final') return sub.email_status;
   const to = await getRecipients(def.slug);
   let status: string;
   let error: string | null = null;
