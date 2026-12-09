@@ -53,8 +53,11 @@ body{margin:0;font-family:"Inter","Liberation Sans",Arial,sans-serif;font-size:1
 .tbl td:first-child{border-left:0}
 .tbl tr{break-inside:avoid}
 .tbl td.num{width:34px;text-align:center;color:#6B6B74}
-.panels{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
-.panel{border:1px solid #D9D9DE;break-inside:avoid}
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch}
+.panel{border:1px solid #D9D9DE;break-inside:avoid;display:flex;flex-direction:column}
+/* Same height side by side, signatures level: the cell above the signature takes up the slack. */
+.panel .cells{flex:1;display:flex;flex-direction:column}
+.panel .cells .cell:nth-last-child(2){flex:1}
 .panel-h{background:#F6F6F7;border-left:4px solid #D60000;border-bottom:1px solid #D9D9DE;padding:6px 9px;font-size:7.5pt;font-weight:800;letter-spacing:.2em;text-transform:uppercase}
 .panel .cells{border:0}
 .sig{height:110px;display:flex;align-items:flex-end;border-bottom:1px solid #BDBDC4;margin:2px 0 2px}
