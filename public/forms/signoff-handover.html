@@ -10,30 +10,32 @@
 <link rel="stylesheet" href="/assets/tally-forms.css">
 </head>
 <body>
-<div class="progress"><div class="progress-inner"><span>Sign-off &amp; handover</span><div class="progress-bar"><i></i></div><small><span data-p></span><span data-c></span></small></div></div>
+<header class="topbar">
+  <a class="brand" href="/"><img src="/assets/tally-icon.png" alt=""><span><b>Tally</b> Forms</span></a>
+  <span class="crumb">Sign-off &amp; Handover</span>
+  <div class="topbar-actions"></div>
+</header>
 
-<div class="page">
-  <nav class="topnav"><a href="/">← All forms</a><span>Sign-off &amp; handover</span></nav>
+<div class="layout">
+  <aside class="sidenav">
+    <nav class="secnav" aria-label="Form sections"></nav>
+    <div class="progress"><div class="progress-bar"><i></i></div><small><span data-c></span><span data-p></span></small></div>
+  </aside>
 
-  <article class="sheet">
-    <header class="doc-head">
-      <div class="brand"><img src="/assets/tally-logo-light.png" alt="Tally Solutions – count on experience"></div>
-      <div class="doc-title">
-        <span class="kicker">TALLY SOLUTIONS</span>
-        <h1>Sign-off &amp; Handover</h1>
-        <div class="doc-no">TALQ NO. <span id="tsno">&nbsp;</span></div>
-      </div>
-    </header>
-    <div class="doc-bar"></div>
-    <p class="doc-intro">Record the work done on site, travel and time, and collect client and technician sign-off for invoicing. Fields marked <span class="req">*</span> are required.</p>
+  <main class="content">
+    <div class="title">
+      <h1>Sign-off &amp; Handover</h1>
+      <p class="sub"><span id="tsno">&nbsp;</span><span class="dot">·</span><span id="subtitle"></span></p>
+    </div>
+    <p class="intro">Record the work done on site, travel and time, and collect client and technician sign-off for invoicing. Fields marked <span class="req">*</span> are required.</p>
 
-    <form id="form" class="doc-body" novalidate>
+    <form id="form" class="form-body" novalidate>
 
       <!-- 01 -->
       <section class="sec">
         <h2 class="sec-h"><span class="badge">01</span>Client &amp; job</h2>
         <div class="cells">
-          <div class="field"><label for="client">Client<span class="req">*</span></label><input class="input" id="client" name="client" placeholder="Client name" required><div class="err">Enter the client.</div></div>
+          <div class="field"><label for="client">Client<span class="req">*</span></label><input class="input" id="client" name="client" data-sub placeholder="Client name" required><div class="err">Enter the client.</div></div>
           <div class="field"><label for="ts">TALQ number<span class="req">*</span></label><input class="input" id="ts" name="talq_number" placeholder="TALQ8250" required autocapitalize="characters" pattern="\s*([Tt][Aa][Ll][Qq])?[\s\-]*\d{3,7}\s*"><div class="err">Enter the TALQ number, e.g. TALQ8250.</div></div>
           <div class="field"><label for="a1">Site name &amp; address<span class="req">*</span></label>
             <div class="stack"><input class="input" id="a1" name="site_address_1" placeholder="Site name, street address" required><input class="input" name="site_address_2" placeholder="Suburb, city (optional)" aria-label="Address line 2"></div>
@@ -128,9 +130,8 @@
       <div class="ref"></div><br>
       <a class="btn btn-ghost" href="/f/signoff-handover">Start a new sign-off</a>
     </section>
-
-    <footer class="doc-foot"><span>Tally Solutions (Pty) Ltd · Irene, Pretoria</span><span>www.tallysolutions.co.za</span></footer>
-  </article>
+    <footer class="foot"><span>Tally Solutions (Pty) Ltd · Irene, Pretoria</span><span>www.tallysolutions.co.za</span></footer>
+  </main>
 </div>
 
 <!--FORM_CONFIG-->

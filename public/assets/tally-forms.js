@@ -170,14 +170,62 @@
     clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600);
   }
 
+  /* ---------- Section list (desktop): jump to a section, see which are done ---------- */
+  function sectionNav(form) {
+    const nav = $('.secnav');
+    if (!nav) return;
+    const secs = $$('.sec', form);
+    const links = secs.map((sec, i) => {
+      sec.id = sec.id || `section-${i + 1}`;
+      const h = $('.sec-h', sec);
+      const num = h && $('.badge', h) ? $('.badge', h).textContent.replace(/^0/, '') : String(i + 1);
+      const title = h ? [...h.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim() : `Section ${i + 1}`;
+      const a = document.createElement('a');
+      a.href = `#${sec.id}`;
+      a.innerHTML = '<span class="n"></span><span class="t"></span>';
+      $('.n', a).textContent = num; $('.t', a).textContent = title;
+      nav.appendChild(a);
+      return a;
+    });
+
+    // A section is done when everything required in it is filled in (or, with nothing
+    // required, when something has been filled in).
+    const isDone = sec => {
+      const req = $$('[required]', sec);
+      const sigReq = $$('[data-sig][data-required]', sec);
+      if (req.length || sigReq.length) {
+        return req.every(i => i.type === 'radio' ? !!form.querySelector(`[name="${i.name}"]:checked`) : i.value.trim() && i.checkValidity())
+          && sigReq.every(el => sigs.get(el) && sigs.get(el).isSigned());
+      }
+      return $$('input:not(.typed):not(.hp):not([type=radio]),textarea,select', sec).some(i => i.value.trim())
+        || $$('input[type=radio]:checked', sec).length > 0
+        || $$('[data-sig]', sec).some(el => sigs.get(el) && sigs.get(el).isSigned());
+    };
+    const update = () => secs.forEach((sec, i) => links[i].classList.toggle('done', isDone(sec)));
+    form.addEventListener('input', update);
+    form.addEventListener('change', update);
+    document.addEventListener('tally:change', update);
+    setTimeout(update, 0);
+
+    // Highlight the section on screen.
+    const seen = new Map();
+    const io = new IntersectionObserver(entries => {
+      entries.forEach(e => seen.set(e.target, e.isIntersecting ? e.intersectionRatio : 0));
+      let best = -1, bestRatio = 0;
+      secs.forEach((s, i) => { const r = seen.get(s) || 0; if (r > bestRatio) { bestRatio = r; best = i; } });
+      if (best >= 0) links.forEach((a, i) => a.classList.toggle('here', i === best));
+    }, { threshold: [0, .25, .5, .75, 1] });
+    secs.forEach(s => io.observe(s));
+  }
+
   /* ---------- Share a pre-filled link (technician -> client) ---------- */
   function shareButton(form, cfg) {
-    const nav = $('.topnav');
+    const nav = $('.topbar-actions');
     if (!nav || !cfg.prefill || !cfg.prefill.length) return;
     const btn = document.createElement('button');
     btn.type = 'button'; btn.className = 'share-btn';
     btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>Share link';
-    nav.lastElementChild.replaceWith(btn);
+    nav.appendChild(btn);
 
     const modal = document.createElement('div');
     modal.className = 'modal'; modal.hidden = true;
@@ -237,9 +285,8 @@
       form.addEventListener('change', () => progress(form));
       document.addEventListener('tally:change', () => progress(form));
       const pb = $('.progress');
-      const head = $('.doc-head') || $('.hero');
-      if (pb && head) new IntersectionObserver(([e]) => pb.classList.toggle('show', !e.isIntersecting)).observe(head);
       progress(form);
+      sectionNav(form);
 
       // Draft
       const key = 'tally-draft:' + opts.key;
@@ -278,21 +325,31 @@
       });
       if (filled) { form.dispatchEvent(new Event('change')); setTimeout(() => toast(`${filled} job detail${filled > 1 ? 's' : ''} filled in from your link`), 400); }
 
-      // TALQ quote number: "talq 8250" / "8250" -> "TALQ8250" (the server does the same), shown in the header.
+      // Line under the title: "TALQ8250 · Client name", kept up to date as people type.
       const talq = form.querySelector('[name="talq_number"]');
+      const subField = form.querySelector('[data-sub]');
+      const subTalq = document.getElementById('tsno'), subText = document.getElementById('subtitle');
+      const dot = $('.title .sub .dot');
+      const showSub = () => {
+        const a = talq ? talq.value.trim() : '', b = subField ? subField.value.trim() : '';
+        if (subTalq) subTalq.textContent = a;
+        if (subText) subText.textContent = b;
+        if (dot) dot.style.display = a && b ? '' : 'none';
+      };
+      if (subField) subField.addEventListener('input', showSub);
+      form.addEventListener('change', showSub);
+      // TALQ quote number: "talq 8250" / "8250" -> "TALQ8250" (the server does the same).
       if (talq) {
-        const head = document.getElementById('tsno');
-        const show = () => { if (head) head.textContent = talq.value.trim() || ' '; };
         const tidy = () => {
           const s = talq.value.replace(/[\s-]+/g, '').toUpperCase();
           if (s) talq.value = /^\d{3,7}$/.test(s) ? 'TALQ' + s : s;
-          show();
+          showSub();
         };
-        talq.addEventListener('input', show);
+        talq.addEventListener('input', showSub);
         talq.addEventListener('blur', () => { tidy(); talq.dispatchEvent(new Event('change', { bubbles: true })); });
-        form.addEventListener('change', show);
         tidy();
       }
+      showSub();
 
       // Spam trap: a field people never see. Bots tend to fill it in.
       const hp = document.createElement('input');
@@ -339,7 +396,9 @@
           }
           const ref = out.reference;
           localStorage.removeItem(key);
-          form.hidden = true; if (pb) pb.remove();
+          form.hidden = true; const side = $('.sidenav'); if (side) side.remove(); else if (pb) pb.remove();
+          const layout = $('.layout'); if (layout) layout.style.gridTemplateColumns = '1fr';
+          const intro = $('.intro'); if (intro) intro.hidden = true;
           const no = $('.doc-no span'); if (no && opts.refInHeader !== false) no.textContent = ref;
           const done = $('.done'); $('.ref', done).textContent = ref; done.classList.add('show');
           window.scrollTo({ top: 0, behavior: 'smooth' });

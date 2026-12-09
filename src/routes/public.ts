@@ -36,27 +36,22 @@ const HEAD = (title: string) => html`<meta charset="utf-8">
 
 function landingPage(): string {
   return html`<!DOCTYPE html><html lang="en"><head>${HEAD('Field Forms – Tally Solutions')}</head><body>
-<div class="page">
-  <nav class="topnav"><span></span><a href="/admin">Backend sign-in →</a></nav>
-  <article class="sheet">
-    <header class="doc-head">
-      <div class="brand"><img src="/assets/tally-logo-light.png" alt="Tally Solutions – count on experience"></div>
-      <div class="doc-title"><span class="kicker">TALLY SOLUTIONS</span><h1>Field Forms</h1><div class="doc-no">SITE PAPERWORK</div></div>
-    </header>
-    <div class="doc-bar"></div>
-    <p class="doc-intro">Fill these in on your phone or tablet and get them signed on the spot.</p>
-    <div class="doc-body"><section class="sec">
-      <h2 class="sec-h"><span class="badge">01</span>Choose a form</h2>
-      <div class="choose">${FORMS.map(
-        (f) => html`<a class="choice" href="/f/${f.slug}">
-          <span class="kick">Form ${f.prefix}</span><h2>${f.title}</h2><p>${f.description}</p>
-          <ul>${f.sections.map((s) => html`<li>${s.title}</li>`)}</ul>
-          <span class="btn btn-primary go">Open form →</span></a>`,
-      )}</div>
-    </section></div>
-    <footer class="doc-foot"><span>Tally Solutions (Pty) Ltd · Irene, Pretoria</span><span>www.tallysolutions.co.za</span></footer>
-  </article>
-</div></body></html>`.value;
+<header class="topbar">
+  <a class="brand" href="/"><img src="/assets/tally-icon.png" alt=""><span><b>Tally</b> Forms</span></a>
+  <span class="crumb">Field forms</span>
+  <div class="topbar-actions"><a class="btn btn-ghost" style="padding:8px 14px;font-size:13px" href="/admin">Backend sign-in</a></div>
+</header>
+<main class="home">
+  <div class="title"><h1>Choose a form</h1></div>
+  <p class="intro">Fill these in on your phone, tablet or computer and get them signed on the spot.</p>
+  <div class="choose">${FORMS.map(
+    (f) => html`<a class="choice" href="/f/${f.slug}">
+      <span class="kick">${f.prefix}</span><h2>${f.title}</h2><p>${f.description}</p>
+      <ul>${f.sections.map((s) => html`<li>${s.title}</li>`)}</ul>
+      <span class="btn btn-primary go">Open form →</span></a>`,
+  )}</div>
+  <footer class="foot"><span>Tally Solutions (Pty) Ltd · Irene, Pretoria</span><span>www.tallysolutions.co.za</span></footer>
+</main></body></html>`.value;
 }
 
 export default async function publicRoutes(app: FastifyInstance) {
