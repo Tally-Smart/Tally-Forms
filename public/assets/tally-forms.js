@@ -295,10 +295,18 @@
         localStorage.setItem(key, JSON.stringify({ at: Date.now(), data: collect(form) }));
         toast('Draft saved on this device');
       });
+      // A saved draft is filled in again when the form is opened, with a bar to clear it.
+      // Not when the form is opened from a pre-filled link (that is a different job),
+      // and drafts older than DRAFT_DAYS are dropped.
+      const DRAFT_DAYS = 7;
+      const fromLink = [...new URLSearchParams(location.search).keys()].length > 0;
       const raw = localStorage.getItem(key);
-      if (raw) {
+      let draft = null;
+      try { draft = raw ? JSON.parse(raw) : null; } catch (e) { localStorage.removeItem(key); }
+      if (draft && (!draft.at || Date.now() - draft.at > DRAFT_DAYS * 86400000)) { localStorage.removeItem(key); draft = null; }
+      if (draft && !fromLink) {
         try {
-          const { at, data } = JSON.parse(raw);
+          const { at, data } = draft;
           if (opts.beforeRestore) opts.beforeRestore(data);
           $$('[data-sig]', form).forEach(buildSig);
           Object.entries(data).forEach(([n, v]) => {
@@ -307,7 +315,13 @@
             $$(`[name="${n}"]`, form).forEach(i => { if (i.type === 'radio') i.checked = i.value === v; else i.value = v; });
           });
           form.dispatchEvent(new Event('change'));
-          toast('Draft from ' + new Date(at).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' }) + ' restored');
+          const bar = document.createElement('div');
+          bar.className = 'draft-bar';
+          const when = new Date(at).toLocaleString('en-ZA', { dateStyle: 'medium', timeStyle: 'short' });
+          bar.innerHTML = '<span></span><button type="button" class="btn btn-ghost">Clear draft and start a new form</button>';
+          $('span', bar).textContent = `Filled in from the draft you saved on this device (${when}).`;
+          $('button', bar).addEventListener('click', () => { localStorage.removeItem(key); location.reload(); });
+          form.before(bar);
         } catch (e) { /* ignore broken drafts */ }
       }
 
