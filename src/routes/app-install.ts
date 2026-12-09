@@ -2,11 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { config } from '../config.js';
+import { FORMS } from '../forms/registry.js';
 
 // Lets Chrome and Edge install Tally Forms as a desktop app (and phones add it to the home screen).
-// Two apps, so each opens where its people work:
-//   "Tally Forms"        backend for project managers, opens /admin
-//   "Tally Field Forms"  the public forms for technicians, opens the form list
+// One app for everyone: it opens on "Choose a form"; technicians pick a form, project managers
+// use Backend sign-in, all in the same window.
 // The service worker never stores pages or form data. It only shows an "offline" page
 // when there is no connection, so nobody can be served an old submission list or a stale form.
 
@@ -26,29 +26,19 @@ const COMMON = {
   categories: ['business', 'productivity'],
 };
 
-export const MANIFESTS = {
-  admin: {
-    ...COMMON,
-    id: '/admin',
-    name: 'Tally Forms',
-    short_name: 'Tally Forms',
-    description: 'Tally Forms backend: submissions, form links, users and settings.',
-    start_url: '/admin',
-    scope: '/admin',
-    shortcuts: [
-      { name: 'Submissions', url: '/admin/submissions', icons: [{ src: '/assets/app/icon-192.png', sizes: '192x192' }] },
-      { name: 'Forms & links', url: '/admin/forms', icons: [{ src: '/assets/app/icon-192.png', sizes: '192x192' }] },
-    ],
-  },
-  forms: {
-    ...COMMON,
-    id: '/',
-    name: 'Tally Field Forms',
-    short_name: 'Field Forms',
-    description: 'Tally Solutions field forms: Sign-off & Handover and Training Register.',
-    start_url: '/',
-    scope: '/',
-  },
+export const MANIFEST = {
+  ...COMMON,
+  id: '/',
+  name: 'Tally Forms',
+  short_name: 'Tally Forms',
+  description: 'Tally Solutions field forms (Sign-off & Handover, Training Register) and the backend for project managers.',
+  // Opens on "Choose a form". Opening a form or Backend sign-in stays in the same app window.
+  start_url: '/',
+  scope: '/',
+  shortcuts: [
+    ...FORMS.map((f) => ({ name: f.title, url: `/f/${f.slug}`, icons: [{ src: '/assets/app/icon-192.png', sizes: '192x192' }] })),
+    { name: 'Backend', url: '/admin', icons: [{ src: '/assets/app/icon-192.png', sizes: '192x192' }] },
+  ],
 };
 
 // Bump when sw.js or the offline page changes, so browsers swap the old cache out.
@@ -109,11 +99,9 @@ button:hover{background:#B80000}
 </body></html>`;
 
 export default async function appInstallRoutes(app: FastifyInstance) {
-  for (const [name, manifest] of Object.entries(MANIFESTS)) {
-    app.get(`/${name}.webmanifest`, async (_req, reply) =>
-      reply.type('application/manifest+json; charset=utf-8').header('cache-control', 'no-cache').send(JSON.stringify(manifest)),
-    );
-  }
+  app.get('/manifest.webmanifest', async (_req, reply) =>
+    reply.type('application/manifest+json; charset=utf-8').header('cache-control', 'no-cache').send(JSON.stringify(MANIFEST)),
+  );
 
   app.get('/sw.js', async (_req, reply) =>
     reply

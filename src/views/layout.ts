@@ -34,7 +34,7 @@ const HEAD = (title: string) => html`<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} – Tally Forms</title>
 <link rel="icon" href="/assets/tally-icon.png">
-<link rel="manifest" href="/admin.webmanifest">
+<link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141416">
 <link rel="apple-touch-icon" href="/assets/app/apple-touch-icon.png">
 <script src="/assets/app/app.js" defer></script>
