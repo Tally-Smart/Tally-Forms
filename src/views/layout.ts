@@ -1,5 +1,18 @@
 import type { SessionUser } from '../auth.js';
-import { html, type Raw } from '../lib/html.js';
+import { html, raw, type Raw } from '../lib/html.js';
+
+// Small outline icons (24px grid, drawn with currentColor), like the Tally Smart console.
+const ICON: Record<string, string> = {
+  submissions: '<path d="M4 13h4l2 3h4l2-3h4"/><path d="M4 13V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>',
+  forms: '<path d="M10 14a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-.5.5"/><path d="M14 10a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l.5-.5"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M3 20c.6-3.4 3-5.5 6-5.5s5.4 2.1 6 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14.8c1.7.7 2.7 2.6 3 5.2"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  audit: '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1.5"/><path d="M9 12h6M9 16h4"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+};
+export function icon(name: string): Raw {
+  return raw(`<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name] ?? ''}</svg>`);
+}
 
 const NAV = [
   { id: 'submissions', href: '/admin/submissions', label: 'Submissions' },
@@ -8,6 +21,13 @@ const NAV = [
   { id: 'settings', href: '/admin/settings', label: 'Settings' },
   { id: 'audit', href: '/admin/audit', label: 'Audit log' },
 ];
+
+/** Summary card with a ring gauge, like the Tally Smart overview. part/whole fill the ring; colour is the ring's stroke. */
+export function statCard(opts: { value: number; label: string; sub: string; part?: number; whole?: number; tone?: 'red' | 'green' | 'amber' | 'grey' }): Raw {
+  const pct = opts.whole ? Math.max(0, Math.min(100, Math.round(((opts.part ?? opts.value) / opts.whole) * 100))) : 100;
+  return html`<div class="stat"><div class="ring ${opts.tone ?? 'red'}" style="--p:${pct}"><span>${opts.value}</span></div>
+    <div><b>${opts.label}</b><small>${opts.sub}</small></div></div>`;
+}
 
 const HEAD = (title: string) => html`<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -20,16 +40,15 @@ const HEAD = (title: string) => html`<meta charset="utf-8">
 export function adminPage(opts: { title: string; active: string; user: SessionUser; body: Raw; kicker?: string }): string {
   return html`<!DOCTYPE html><html lang="en"><head>${HEAD(opts.title)}</head><body>
 <header class="bar-top">
-  <a class="logo" href="/admin"><img src="/assets/tally-logo-light.png" alt="Tally Solutions"><span>FORMS</span></a>
-  <nav class="nav">${NAV.map((n) => html`<a href="${n.href}" class="${n.id === opts.active ? 'on' : ''}">${n.label}</a>`)}</nav>
+  <a class="logo" href="/admin"><img src="/assets/tally-icon.png" alt=""><span><b>Tally</b> Forms</span></a>
+  <nav class="nav">${NAV.map((n) => html`<a href="${n.href}" class="${n.id === opts.active ? 'on' : ''}">${icon(n.id)}${n.label}</a>`)}</nav>
   <div class="me">
-    <a href="/admin/account" title="Your account">${opts.user.name}</a>
-    <button type="button" class="link" data-api="/api/auth/logout" data-done="/admin/login">Sign out</button>
+    <a class="who" href="/admin/account" title="Your account"><span class="av">${opts.user.name.trim().charAt(0).toUpperCase()}</span>${opts.user.name}</a>
+    <button type="button" class="btn btn-quiet sm" data-api="/api/auth/logout" data-done="/admin/login">Sign out</button>
   </div>
 </header>
-<div class="redbar"></div>
 <main class="main">
-  <div class="page-h"><div><span class="kicker">${opts.kicker ?? 'Tally Forms'}</span><h1>${opts.title}</h1></div></div>
+  <div class="page-h"><span class="kicker">${opts.kicker ?? 'Tally Forms'}</span><h1>${opts.title}</h1></div>
   ${opts.body}
 </main>
 <div class="toast" id="toast"></div>
@@ -40,8 +59,7 @@ export function adminPage(opts: { title: string; active: string; user: SessionUs
 export function loginPage(next: string): string {
   return html`<!DOCTYPE html><html lang="en"><head>${HEAD('Sign in')}</head><body class="login-body">
 <div class="login">
-  <div class="login-head"><img src="/assets/tally-logo-light.png" alt="Tally Solutions"><span class="kicker">TALLY SOLUTIONS</span><h1>Forms backend</h1></div>
-  <div class="redbar"></div>
+  <div class="login-head"><img src="/assets/tally-logo-light.png" alt="Tally Solutions"><h1><b>Tally</b> Forms</h1><span>Backend sign-in</span></div>
   <form class="login-form" data-api="/api/auth/login" data-done="${next}">
     <label class="fld"><span>Email</span><input name="email" type="email" autocomplete="username" required autofocus></label>
     <label class="fld"><span>Password</span><input name="password" type="password" autocomplete="current-password" required></label>

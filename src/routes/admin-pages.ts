@@ -12,7 +12,7 @@ import { mailConfigured } from '../lib/mailer.js';
 import { RETENTION_MAX, RETENTION_MIN, getRecipients, getRetentionDays } from '../lib/settings.js';
 import { ensurePdf, getSubmission, pdfFileName, refreshExcel, submissionTitle } from '../lib/submissions.js';
 import { documentHtml } from '../views/document.js';
-import { adminPage, badge, fmtDateTime, loginPage } from '../views/layout.js';
+import { adminPage, badge, fmtDateTime, icon, loginPage, statCard } from '../views/layout.js';
 
 const PAGE_SIZE = 50;
 
@@ -70,7 +70,16 @@ export default async function adminPages(app: FastifyInstance) {
       await query(`SELECT id, reference, created_at, data, email_status FROM submissions WHERE ${w} ORDER BY created_at DESC LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`, params)
     ).rows;
     const counts = new Map((await query<{ form_slug: string; n: number }>('SELECT form_slug, count(*)::int AS n FROM submissions GROUP BY form_slug')).rows.map((r) => [r.form_slug, r.n]));
-    const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const s = (
+      await query<{ total: number; week: number; sent: number }>(
+        `SELECT count(*)::int AS total,
+                count(*) FILTER (WHERE created_at > now() - interval '7 days')::int AS week,
+                count(*) FILTER (WHERE email_status = 'sent')::int AS sent
+           FROM submissions`,
+      )
+    ).rows[0];
+    const unsent = s.total - s.sent;
+    const pages =Math.max(1, Math.ceil(total / PAGE_SIZE));
     const qs = (p: number) => `?${new URLSearchParams({ form: def.slug, q, from, to, page: String(p) })}`;
 
     const cell = (r: any, c: string) => {
@@ -80,6 +89,12 @@ export default async function adminPages(app: FastifyInstance) {
     };
 
     const body = html`
+      <div class="stats">
+        ${statCard({ value: s.week, label: 'This week', sub: `${s.total} kept in total`, part: s.week, whole: Math.max(s.total, 1) })}
+        ${statCard({ value: s.sent, label: 'Emailed', sub: s.total ? `${Math.round((s.sent / s.total) * 100)}% of submissions` : 'nothing yet', part: s.sent, whole: Math.max(s.total, 1), tone: 'green' })}
+        ${statCard({ value: unsent, label: 'Not emailed', sub: unsent ? 'see Settings to send' : 'all clear', part: unsent, whole: Math.max(s.total, 1), tone: unsent ? 'amber' : 'grey' })}
+        ${statCard({ value: FORMS.length, label: 'Forms', sub: 'live with public links', tone: 'grey' })}
+      </div>
       <div class="tabs">${FORMS.map(
         (f) => html`<a href="/admin/submissions?form=${f.slug}" class="${f.slug === def.slug ? 'on' : ''}">${f.title}<i>${counts.get(f.slug) ?? 0}</i></a>`,
       )}</div>
@@ -90,7 +105,7 @@ export default async function adminPages(app: FastifyInstance) {
         <label class="fld"><span>To</span><input type="date" name="to" value="${to}"></label>
         <button class="btn btn-dark" type="submit">Search</button>
         ${q || from || to ? html`<a class="btn btn-ghost" href="/admin/submissions?form=${def.slug}">Clear</a>` : ''}
-        <a class="btn btn-ghost right" href="/admin/excel" title="One workbook, a sheet per form">⬇ Excel workbook</a>
+        <a class="btn btn-ghost right" href="/admin/excel" title="One workbook, a sheet per form">${icon('download')}Excel workbook</a>
       </form>
       <p class="muted">${total} ${total === 1 ? 'submission' : 'submissions'}${q || from || to ? ' match' : ''}</p>
       <div class="table-wrap"><table class="grid">
