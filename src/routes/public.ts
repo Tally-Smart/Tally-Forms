@@ -86,9 +86,10 @@ export default async function publicRoutes(app: FastifyInstance) {
     const { data, errors } = normalizeSubmission(def, body.data);
     if (errors.length) throw new HttpError(400, 'Please check the form', errors);
     const sub = await createSubmission(def, data, { ip: req.ip, userAgent: String(req.headers['user-agent'] ?? '') });
-    req.log.info({ reference: sub.reference }, 'Form submitted');
-    // PDF, email and Excel happen in the background so the person is not kept waiting.
-    void processSubmission(sub.id);
-    return reply.status(201).send({ reference: sub.reference });
+    req.log.info({ reference: sub.reference, review: sub.review }, 'Form submitted');
+    // Forms that need review stop here: a project manager makes the final submit and sends it.
+    // Otherwise PDF, email and Excel happen in the background so the person is not kept waiting.
+    if (!sub.review) void processSubmission(sub.id);
+    return reply.status(201).send({ reference: sub.reference, review: sub.review });
   });
 }

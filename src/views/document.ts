@@ -33,6 +33,7 @@ body{margin:0;font-family:"Inter","Liberation Sans",Arial,sans-serif;font-size:1
 .no{font-size:8pt;letter-spacing:.2em;color:#A1A1AA;font-weight:600}
 .no b{color:#fff;letter-spacing:.06em;font-size:10pt;border-bottom:1px solid #6B6B74;padding:0 4px 1px;margin-left:6px}
 .bar{height:6px;background:#D60000}
+.draft{margin:10px 24px 0;padding:7px 10px;background:#FEF3C7;color:#92400E;font-weight:800;font-size:8.5pt;letter-spacing:.14em;text-transform:uppercase;text-align:center}
 .meta{display:flex;justify-content:space-between;font-size:8.5pt;color:#6B6B74;padding:8px 24px 0}
 .body{padding:0 24px}
 .sec{margin-top:12px;break-inside:auto}
@@ -109,6 +110,8 @@ export interface DocSubmission {
   reference: string;
   created_at: Date;
   data: FormData;
+  /** 'review': not final yet, shown with a draft banner (never made into a PDF). */
+  status?: string;
 }
 
 export function documentHtml(def: FormDef, sub: DocSubmission): string {
@@ -169,6 +172,7 @@ export function documentHtml(def: FormDef, sub: DocSubmission): string {
     <div class="title"><span class="kicker">TALLY SOLUTIONS</span><h1>${def.title}</h1><div class="no">NO.<b>${sub.reference}</b></div></div>
   </header>
   <div class="bar"></div>
+  ${sub.status === 'review' ? html`<div class="draft">Draft · waiting for project manager review · not final</div>` : ''}
   <div class="meta"><span>Submitted ${submitted}</span><span>${config.publicUrl.replace(/^https?:\/\//, '')}</span></div>
   <div class="body">${sections}</div>
 </div></body></html>`.value;

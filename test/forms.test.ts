@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeSubmission, searchText } from '../src/forms/validate.js';
+import { changedFields, mergeEdits, normalizeSubmission, searchText } from '../src/forms/validate.js';
+import { hasTalqNumber, talqDigits } from '../src/forms/talq.js';
 import { signoffHandover, hoursOnSite, normalizeTalq } from '../src/forms/signoff-handover.js';
-import { numberedReference } from '../src/lib/submissions.js';
+import { draftReference, isDraftReference, numberedReference } from '../src/lib/submissions.js';
 import { trainingRegister } from '../src/forms/training-register.js';
 import { FORMS } from '../src/forms/registry.js';
 import { html, raw } from '../src/lib/html.js';
@@ -15,8 +16,8 @@ import path from 'node:path';
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
 const goodSignoff = {
-  client: 'Acme Logistics', talq_number: 'talq 8250', site_address_1: '12 Main Rd', site_address_2: '',
-  handover_date: '2026-12-08', client_reference: 'Gate 3', invoicing_details: 'Acme HO', service: 'CCTV',
+  client: 'Acme Logistics', talq_number: 'talq 8250', site_address_1: 'Acme DC Midrand',
+  handover_date: '2026-12-08', client_reference: 'Gate 3', invoicing_details: 'Acme HO',
   km_travelled: '48', time_arrival: '08:15', time_departure: '13:40',
   work_description: 'Installed 4 cameras', materials_used: '4 x dome', invoice_agreed: 'Yes', client_comments: '',
   technician_name: 'Tech One', sales_person: 'Cobus', technician_signature: { type: 'typed', text: 'Tech One' },
@@ -36,11 +37,11 @@ test('a complete sign-off passes, is cleaned and gets hours on site', () => {
 
 test('missing and bad values are reported in plain words', () => {
   const { errors } = normalizeSubmission(signoffHandover, {
-    ...goodSignoff, talq_number: '', km_travelled: '150', client_email: 'nope', sales_person: 'Someone else',
+    ...goodSignoff, talq_number: '', km_travelled: '-5', client_email: 'nope', sales_person: 'Someone else',
     handover_date: '2026-02-30', client_signature: { type: 'drawn', image: 'data:text/html;base64,AAAA' },
   });
   assert.ok(errors.includes('TALQ number is required'));
-  assert.ok(errors.some((e) => e.startsWith("Km's travelled must be between 0 and 99")));
+  assert.ok(errors.some((e) => e.startsWith("Km's travelled must be between 0 and")));
   assert.ok(errors.some((e) => e.includes('not a valid email')));
   assert.ok(errors.some((e) => e.startsWith('Sales person')));
   assert.ok(errors.some((e) => e.includes('not a valid date')));
@@ -71,17 +72,71 @@ test('search text holds searchable fields and attendee names', () => {
   assert.ok(s.includes('acme') && s.includes('midrand') && s.includes('bea smith') && s.includes('tr-261208-abcd'));
 });
 
-test('TALQ number is tidied and checked', () => {
+test('sign-off TALQ number: kept as just the number, or TBC', () => {
   for (const typed of ['TALQ8250', 'talq8250', 'TALQ 8250', 'talq-8250', '8250', ' 8250 ']) {
     const { data, errors } = normalizeSubmission(signoffHandover, { ...goodSignoff, talq_number: typed });
     assert.deepEqual(errors, [], typed);
-    assert.equal(data.talq_number, 'TALQ8250', typed);
+    assert.equal(data.talq_number, '8250', typed);
   }
-  for (const bad of ['TS-1042', 'TALQ', 'QUOTE8250', 'TALQ82A0']) {
+  for (const typed of ['TBC', 'tbc', ' Tbc ']) {
+    const { data, errors } = normalizeSubmission(signoffHandover, { ...goodSignoff, talq_number: typed });
+    assert.deepEqual(errors, [], typed);
+    assert.equal(data.talq_number, 'TBC', typed);
+  }
+  for (const bad of ['TS-1042', 'TALQ', 'QUOTE8250', 'TALQ82A0', 'TBA', '12']) {
     const { errors } = normalizeSubmission(signoffHandover, { ...goodSignoff, talq_number: bad });
-    assert.ok(errors.includes('TALQ number must look like TALQ8250'), bad);
+    assert.ok(errors.some((e) => e.startsWith('TALQ number must be a number')), bad);
   }
+  assert.equal(talqDigits('TALQ 8250'), '8250');
+  assert.equal(hasTalqNumber('8250'), true);
+  assert.equal(hasTalqNumber('TBC'), false);
+  assert.equal(signoffHandover.referenceKey!('8250'), 'TALQ8250'); // reference stays SO-TALQ8250-01
+  assert.equal(signoffHandover.review, true);
+  assert.equal(trainingRegister.review, undefined);
+});
+
+test('training register TALQ number is unchanged (TALQ8250, no TBC)', () => {
+  assert.equal(normalizeTalq('8250'), 'TALQ8250');
   assert.equal(normalizeTalq('12'), '12'); // too short to be a quote number: left for the check to refuse
+  assert.ok(normalizeSubmission(trainingRegister, { talq_number: 'TBC' }).errors.includes('TALQ number must look like TALQ8250'));
+});
+
+test('sign-off: site name only, no service field, km not capped', () => {
+  assert.equal(signoffHandover.fields.find((f) => f.name === 'site_address_1')!.label, 'Site name');
+  assert.equal(signoffHandover.fields.some((f) => f.name === 'site_address_2' || f.name === 'service'), false);
+  const { data, errors } = normalizeSubmission(signoffHandover, { ...goodSignoff, km_travelled: '1450.5' });
+  assert.deepEqual(errors, []);
+  assert.equal(data.km_travelled, 1450.5);
+});
+
+test('project manager edits keep the signatures and are checked', () => {
+  const { data: current } = normalizeSubmission(signoffHandover, { ...goodSignoff, talq_number: 'TBC' });
+  const { data, errors } = mergeEdits(signoffHandover, current, {
+    talq_number: 'TALQ9001', client: 'Acme Ltd', time_departure: '14:40',
+    client_signature: { type: 'typed', text: 'Forged' }, technician_signature: null,
+  });
+  assert.deepEqual(errors, []);
+  assert.equal(data.talq_number, '9001');
+  assert.equal(data.client, 'Acme Ltd');
+  assert.equal(data.site_address_1, 'Acme DC Midrand'); // not sent: kept
+  assert.equal(data.hours_on_site, '6h 25m'); // worked out again
+  assert.deepEqual(data.client_signature, current.client_signature);
+  assert.deepEqual(data.technician_signature, current.technician_signature);
+  assert.deepEqual(changedFields(signoffHandover, current, data), ['Client', 'TALQ number', 'Time out']);
+  assert.ok(mergeEdits(signoffHandover, current, { client_email: 'nope' }).errors.some((e) => e.includes('not a valid email')));
+});
+
+test('draft references look provisional', () => {
+  const ref = draftReference(signoffHandover);
+  assert.match(ref, /^SO-DRAFT-\d{6}-[A-Z2-9]{4}$/);
+  assert.equal(isDraftReference(ref), true);
+  assert.equal(isDraftReference('SO-TALQ8250-01'), false);
+});
+
+test('a draft document says it is not final', () => {
+  const { data } = normalizeSubmission(signoffHandover, goodSignoff);
+  assert.ok(documentHtml(signoffHandover, { reference: 'SO-DRAFT-261209-ABCD', created_at: new Date(), data, status: 'review' }).includes('not final'));
+  assert.ok(!documentHtml(signoffHandover, { reference: 'SO-TALQ8250-01', created_at: new Date(), data, status: 'final' }).includes('not final'));
 });
 
 test('numbered references: SO-TALQ8250-01', () => {

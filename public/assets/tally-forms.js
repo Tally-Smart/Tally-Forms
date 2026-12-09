@@ -332,7 +332,7 @@
       const dot = $('.title .sub .dot');
       const showSub = () => {
         const a = talq ? talq.value.trim() : '', b = subField ? subField.value.trim() : '';
-        if (subTalq) subTalq.textContent = a;
+        if (subTalq) subTalq.textContent = opts.talq === 'digits' && /^\d+$/.test(a) ? 'TALQ' + a : (a === 'TBC' ? 'TALQ TBC' : a);
         if (subText) subText.textContent = b;
         if (dot) dot.style.display = a && b ? '' : 'none';
       };
@@ -340,9 +340,11 @@
       form.addEventListener('change', showSub);
       // TALQ quote number: "talq 8250" / "8250" -> "TALQ8250" (the server does the same).
       if (talq) {
+        // talq: 'digits' (Sign-off): keep just the number, or TBC: "TALQ8250" -> "8250".
         const tidy = () => {
           const s = talq.value.replace(/[\s-]+/g, '').toUpperCase();
-          if (s) talq.value = /^\d{3,7}$/.test(s) ? 'TALQ' + s : s;
+          if (s && opts.talq === 'digits') { const m = /^(?:TALQ)?(\d{3,7})$/.exec(s); talq.value = m ? m[1] : s; }
+          else if (s) talq.value = /^\d{3,7}$/.test(s) ? 'TALQ' + s : s;
           showSub();
         };
         talq.addEventListener('input', showSub);

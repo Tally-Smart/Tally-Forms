@@ -60,6 +60,13 @@ export interface FormDef {
    * Without it the reference is date-based: TR-261208-AB12.
    */
   referenceField?: string;
+  /** Turns the reference field's value into the middle of the reference, e.g. "8250" -> "TALQ8250". */
+  referenceKey?: (value: string) => string;
+  /**
+   * Public submissions are saved for a project manager to review. No PDF, Excel row or email
+   * until a signed-in user makes the final submit. The reference field must then hold a real value.
+   */
+  review?: boolean;
   description: string;
   page: string; // file in public/forms/
   sections: SectionDef[];
