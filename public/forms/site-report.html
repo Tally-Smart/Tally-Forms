@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Site Report – Tally Solutions</title>
+<link rel="icon" href="/assets/tally-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#141416">
+<link rel="apple-touch-icon" href="/assets/app/apple-touch-icon.png">
+<script src="/assets/app/app.js" defer></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/tally-forms.css">
+<link rel="stylesheet" href="/assets/site-report.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/"><img src="/assets/tally-icon.png" alt=""><span><b>Tally</b> Forms</span></a>
+  <span class="crumb">Site Report</span>
+  <div class="topbar-actions"><button type="button" class="share-btn" data-report-link hidden>
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>Report link</button></div>
+</header>
+
+<main class="sr">
+  <div class="title">
+    <h1>Site Report</h1>
+    <p class="sub"><span id="ref"></span><span class="dot">·</span><span id="save-state"></span></p>
+  </div>
+
+  <!-- Start: pick up a report from this device or start a new one -->
+  <div id="start" hidden>
+    <p class="intro">Upload the site drawings, then walk the site taking photos. Mark on the drawing where each photo was taken and describe it. The report saves as you go and stays editable until you make the final submit, which creates the PDF report.</p>
+    <section class="sec" id="mine" hidden>
+      <h2 class="sec-h">Your reports on this device</h2>
+      <ul class="mine-list"></ul>
+    </section>
+    <form class="sec" id="new-report" novalidate>
+      <h2 class="sec-h"><span class="badge">01</span>Start a new report</h2>
+      <div class="cells">
+        <div class="field"><label for="n-site">Site name<span class="req">*</span></label><input class="input" id="n-site" name="site_name" placeholder="Site name" required maxlength="300"><div class="err">Enter the site name.</div></div>
+        <div class="field"><label for="n-client">Client<span class="req">*</span></label><input class="input" id="n-client" name="client" placeholder="Client name" required maxlength="300"><div class="err">Enter the client.</div></div>
+        <div class="field"><label for="n-tech">Technician<span class="req">*</span></label><input class="input" id="n-tech" name="technician_name" placeholder="Your full name" required maxlength="300" autocomplete="name"><div class="err">Enter your name.</div></div>
+        <div class="field"><label for="n-date">Report date<span class="req">*</span></label><input class="input" id="n-date" type="date" name="report_date" required><div class="err">Choose a date.</div></div>
+      </div>
+      <div class="form-errors" hidden></div>
+      <div class="actions">
+        <span class="note">You get a private link to the report, so you can add drawings on a computer and photos on your phone.</span>
+        <button type="submit" class="btn btn-primary">Start report
+          <svg width="14" height="14" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Editor -->
+  <div id="editor" hidden>
+    <section class="sec" id="s-details">
+      <h2 class="sec-h"><span class="badge">01</span>Site details</h2>
+      <div class="cells" id="details">
+        <div class="field"><label for="e-site">Site name<span class="req">*</span></label><input class="input" id="e-site" name="site_name" required maxlength="300"><div class="err">Enter the site name.</div></div>
+        <div class="field"><label for="e-client">Client<span class="req">*</span></label><input class="input" id="e-client" name="client" required maxlength="300"><div class="err">Enter the client.</div></div>
+        <div class="field"><label for="e-tech">Technician<span class="req">*</span></label><input class="input" id="e-tech" name="technician_name" required maxlength="300"><div class="err">Enter the technician's name.</div></div>
+        <div class="field"><label for="e-date">Report date<span class="req">*</span></label><input class="input" id="e-date" type="date" name="report_date" required><div class="err">Choose a date.</div></div>
+      </div>
+    </section>
+
+    <section class="sec" id="s-drawings">
+      <h2 class="sec-h"><span class="badge">02</span>Drawings<small id="dw-count"></small></h2>
+      <p class="sec-p">Add the site drawings before you start walking. PDF drawings are turned into pictures (one per page). Easiest on a computer: open the report link there, add the drawings, then carry on with photos on your phone.</p>
+      <div class="dw-list"></div>
+      <label class="add-btn file-btn" id="add-drawing"><input type="file" accept="application/pdf,image/*" multiple hidden>
+        <svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>Add drawings (PDF or picture)</label>
+    </section>
+
+    <section class="sec" id="s-photos">
+      <h2 class="sec-h"><span class="badge">03</span>Photos<small id="ph-count"></small></h2>
+      <p class="sec-p">Take a photo, tap where on the drawing you are standing, and describe what it shows. Photos are numbered in the order they are added.</p>
+      <div class="ph-list"></div>
+      <div class="ph-add">
+        <label class="btn btn-primary file-btn" id="take-photo"><input type="file" accept="image/*" capture="environment" hidden>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>Take photo</label>
+        <label class="btn btn-ghost file-btn" id="add-photos"><input type="file" accept="image/*" multiple hidden>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/></svg>Add from gallery</label>
+      </div>
+    </section>
+
+    <div class="form-errors" id="submit-errors" hidden></div>
+    <div class="actions">
+      <span class="note">Saved automatically as you go. <b>Final submit</b> locks the report and makes the PDF.</span>
+      <button type="button" class="btn btn-primary" id="final-submit">Final submit
+        <svg width="14" height="14" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+  </div>
+
+  <!-- Submitted -->
+  <section class="done" id="done">
+    <div class="tick"><svg width="32" height="32" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#15803D" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <h2>Site report submitted</h2>
+    <p id="done-text">The PDF report has been made and sent to the project managers.</p>
+    <p class="muted-ref">Reference</p>
+    <div class="ref"></div><br>
+    <div class="done-actions">
+      <a class="btn btn-primary" id="pdf-open" target="_blank" rel="noopener">Open PDF report</a>
+      <a class="btn btn-ghost" id="pdf-download">Download PDF</a>
+      <a class="btn btn-ghost" href="/f/site-report">Start a new report</a>
+    </div>
+  </section>
+
+  <footer class="foot"><span>Tally Solutions (Pty) Ltd · Irene, Pretoria</span><span>www.tallysolutions.co.za</span></footer>
+</main>
+
+<!-- Mark where a photo was taken, or look at a drawing -->
+<div class="pinner" id="pinner" hidden role="dialog" aria-modal="true" aria-labelledby="pin-title">
+  <div class="pin-top">
+    <img class="pin-thumb" alt="">
+    <div class="pin-head"><h2 id="pin-title"></h2><p class="pin-hint"></p></div>
+    <button type="button" class="icon-btn pin-x" data-pin-close aria-label="Close">✕</button>
+  </div>
+  <div class="pin-tabs" role="tablist"></div>
+  <div class="pz"><div class="pz-inner"><img class="pz-img" alt="" draggable="false"></div></div>
+  <div class="pin-bar">
+    <div class="zoom"><button type="button" class="icon-btn" data-zoom="-1" aria-label="Zoom out">−</button><button type="button" class="icon-btn" data-zoom="0" aria-label="Fit drawing">Fit</button><button type="button" class="icon-btn" data-zoom="1" aria-label="Zoom in">+</button></div>
+    <span class="grow"></span>
+    <button type="button" class="btn btn-ghost" data-pin-clear>Remove mark</button>
+    <button type="button" class="btn btn-ghost" data-pin-close>Skip</button>
+    <button type="button" class="btn btn-primary" data-pin-save>Save position</button>
+  </div>
+</div>
+
+<!--FORM_CONFIG-->
+<script src="/assets/site-report.js"></script>
+</body>
+</html>

@@ -21,6 +21,7 @@
     "exceljs": "^4.4.0",
     "fastify": "^5.4.0",
     "nodemailer": "^7.0.5",
+    "pdfjs-dist": "^4.10.38",
     "pg": "^8.16.3",
     "puppeteer-core": "^24.15.0",
     "zod": "^4.0.5"

@@ -11,8 +11,7 @@ import { EXCEL_NAME, excelPath } from '../lib/excel.js';
 import { html, raw } from '../lib/html.js';
 import { mailConfigured } from '../lib/mailer.js';
 import { RETENTION_MAX, RETENTION_MIN, getRecipients, getRetentionDays } from '../lib/settings.js';
-import { ensurePdf, getSubmission, pdfFileName, refreshExcel, submissionTitle } from '../lib/submissions.js';
-import { documentHtml } from '../views/document.js';
+import { ensurePdf, getSubmission, pdfFileName, refreshExcel, renderDocument, submissionTitle } from '../lib/submissions.js';
 import { adminPage, badge, fmtDateTime, icon, loginPage, statCard } from '../views/layout.js';
 
 const PAGE_SIZE = 50;
@@ -119,19 +118,20 @@ export default async function adminPages(app: FastifyInstance) {
     const w = where.join(' AND ');
     const total = (await query<{ n: number }>(`SELECT count(*)::int AS n FROM submissions WHERE ${w}`, params)).rows[0].n;
     const rows = (
-      await query(`SELECT id, reference, created_at, data, email_status, status FROM submissions WHERE ${w} ORDER BY (status = 'review') DESC, created_at DESC LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`, params)
+      await query(`SELECT id, reference, created_at, data, email_status, status FROM submissions WHERE ${w} ORDER BY (status <> 'final') DESC, created_at DESC LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`, params)
     ).rows;
     const counts = new Map((await query<{ form_slug: string; n: number }>('SELECT form_slug, count(*)::int AS n FROM submissions GROUP BY form_slug')).rows.map((r) => [r.form_slug, r.n]));
     const s = (
-      await query<{ total: number; week: number; sent: number; review: number }>(
+      await query<{ total: number; week: number; sent: number; review: number; draft: number }>(
         `SELECT count(*)::int AS total,
                 count(*) FILTER (WHERE created_at > now() - interval '7 days')::int AS week,
                 count(*) FILTER (WHERE email_status = 'sent')::int AS sent,
-                count(*) FILTER (WHERE status = 'review')::int AS review
+                count(*) FILTER (WHERE status = 'review')::int AS review,
+                count(*) FILTER (WHERE status = 'draft')::int AS draft
            FROM submissions`,
       )
     ).rows[0];
-    const unsent = s.total - s.sent - s.review;
+    const unsent = s.total - s.sent - s.review - s.draft;
     const pages =Math.max(1, Math.ceil(total / PAGE_SIZE));
     const qs = (p: number) => `?${new URLSearchParams({ form: def.slug, q, from, to, page: String(p) })}`;
 
@@ -174,7 +174,9 @@ export default async function adminPages(app: FastifyInstance) {
                   <td class="nowrap">${
                     r.status === 'review'
                       ? html`<a href="/admin/submissions/${r.id}/edit">Review</a>`
-                      : html`<a href="/admin/submissions/${r.id}/pdf" target="_blank" rel="noopener">PDF</a>`
+                      : r.status === 'draft'
+                        ? html`<a href="/admin/submissions/${r.id}">View</a>`
+                        : html`<a href="/admin/submissions/${r.id}/pdf" target="_blank" rel="noopener">PDF</a>`
                   }</td></tr>`,
               )
             : html`<tr><td colspan="${def.listColumns.length + 4}" class="empty">No submissions${q || from || to ? ' match your search' : ' yet'}.</td></tr>`
@@ -190,6 +192,8 @@ export default async function adminPages(app: FastifyInstance) {
     const def = sub && getForm(sub.form_slug);
     if (!sub || !def) return reply.status(404).send('Not found');
     const draft = sub.status === 'review';
+    // A site report the technician is still working on (only they make the final submit).
+    const inProgress = sub.status === 'draft';
     const deleteBtn = html`<button class="btn btn-danger" data-api="/api/admin/submissions/${sub.id}" data-method="DELETE" data-confirm="Delete ${sub.reference} permanently?${draft ? '' : ' Its PDF and Excel row are removed too.'}" data-done="/admin/submissions?form=${def.slug}">Delete</button>`;
     const emailBtn =
       sub.email_status === 'not_sent'
@@ -200,7 +204,11 @@ export default async function adminPages(app: FastifyInstance) {
         <a class="btn btn-ghost" href="/admin/submissions?form=${def.slug}">← ${def.title}</a>
         <span class="grow"></span>
         ${
-          draft
+          inProgress
+            ? sub.edit_token
+              ? html`<a class="btn btn-primary" href="/f/${def.slug}/${sub.edit_token}" target="_blank" rel="noopener">Open the report</a>`
+              : ''
+            : draft
             ? html`<a class="btn btn-primary" href="/admin/submissions/${sub.id}/edit">Review, edit &amp; submit</a>`
             : html`${emailBtn}
         <a class="btn btn-dark" href="/admin/submissions/${sub.id}/pdf" target="_blank" rel="noopener">Open PDF</a>
@@ -209,14 +217,16 @@ export default async function adminPages(app: FastifyInstance) {
         ${deleteBtn}
       </div>
       ${
-        draft
+        inProgress
+          ? html`<p class="warn-text">The technician is still working on this report. They make the final submit from their link, and only then is the PDF made and emailed. <b>Open the report</b> lets you add to it or submit it for them.</p>`
+          : draft
           ? html`<p class="warn-text">Waiting for review. A project manager checks this, fills in the TALQ number and makes the final submit. Only then is the PDF made and the email sent.</p>`
           : sub.email_status === 'not_sent'
             ? html`<p class="warn-text">Finalised but not emailed yet. Check the PDF, then press <b>Email now</b>.</p>`
             : ''
       }
       <div class="info">
-        <div><span>${draft ? 'Provisional reference' : 'Reference'}</span><b>${sub.reference}</b></div>
+        <div><span>${draft || inProgress ? 'Provisional reference' : 'Reference'}</span><b>${sub.reference}</b></div>
         <div><span>Submitted</span><b>${fmtDateTime(sub.created_at)}</b></div>
         ${sub.finalised_at ? html`<div><span>Final submit</span><b>${fmtDateTime(sub.finalised_at)}</b><small>by ${sub.finalised_by ?? ''}</small></div>` : ''}
         <div><span>Email</span>${badge(sub.email_status)}${sub.email_status === 'sent' ? html`<small>to ${(sub.emailed_to ?? []).join(', ')} · ${fmtDateTime(sub.emailed_at)}</small>` : ''}${sub.email_error ? html`<small class="err-text">${sub.email_error}</small>` : ''}</div>
@@ -261,7 +271,7 @@ export default async function adminPages(app: FastifyInstance) {
     return reply
       .type('text/html; charset=utf-8')
       .header('content-security-policy', "default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'self'")
-      .send(documentHtml(def, sub));
+      .send(await renderDocument(def, sub));
   });
 
   app.get<{ Params: { id: string }; Querystring: { download?: string } }>('/admin/submissions/:id/pdf', async (req, reply) => {
@@ -270,7 +280,7 @@ export default async function adminPages(app: FastifyInstance) {
     const sub = await getSubmission(req.params.id);
     const def = sub && getForm(sub.form_slug);
     if (!sub || !def) return reply.status(404).send('Not found');
-    if (sub.status === 'review') return reply.redirect(`/admin/submissions/${sub.id}`);
+    if (sub.status !== 'final') return reply.redirect(`/admin/submissions/${sub.id}`);
     const pdf = await ensurePdf(sub);
     const name = pdfFileName(def, sub);
     return reply
