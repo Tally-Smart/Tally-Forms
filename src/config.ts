@@ -31,6 +31,8 @@ export const config = {
   publicUrl: str('PUBLIC_URL', 'http://localhost:8080').replace(/\/+$/, ''),
   cookieSecure: bool('COOKIE_SECURE', false),
   sessionTtlHours: int('SESSION_TTL_HOURS', 168),
+  /** Backend users are signed out after this many minutes without activity. 0 turns it off. */
+  sessionIdleMinutes: Math.max(0, int('SESSION_IDLE_MINUTES', 5)),
   initialAdmin: {
     email: process.env.ADMIN_EMAIL?.trim().toLowerCase() || '',
     password: process.env.ADMIN_PASSWORD || '',

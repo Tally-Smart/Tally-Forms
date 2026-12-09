@@ -18,6 +18,8 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
   - Submissions per form type, with a search box (TALQ number, client, site, technician, sales person…), date filter, PDF and Excel download
   - Forms & links – public links, pre-filled link builder, email recipients per form type
   - Users, Settings (how long to keep submissions, default 120 days; email status), Audit log
+  - Signed out automatically after 5 minutes without activity (`SESSION_IDLE_MINUTES`, 0 = never). A countdown
+    warning shows for the last minute, and unsaved edits on the page are put back after signing in again.
 - Submissions older than the retention setting are deleted automatically (records, PDFs and Excel rows).
 
 ## Stack

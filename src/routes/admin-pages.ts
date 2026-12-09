@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { SessionUser } from '../auth.js';
+import { idleMinutesText, type SessionUser } from '../auth.js';
 import { config } from '../config.js';
 import { query } from '../db.js';
 import { FORMS, columnLabel, getForm } from '../forms/registry.js';
@@ -20,7 +20,7 @@ const PAGE_SIZE = 50;
 /** Signed-in user, or send them to the sign-in page. */
 function pageUser(req: FastifyRequest, reply: FastifyReply): SessionUser | null {
   if (req.user) return req.user;
-  void reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}`);
+  void reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}${req.sessionIdleExpired ? '&idle=1' : ''}`);
   return null;
 }
 
@@ -85,9 +85,10 @@ function reviewFields(def: FormDef, data: FormData) {
 export default async function adminPages(app: FastifyInstance) {
   app.get('/admin', async (req, reply) => reply.redirect('/admin/submissions'));
 
-  app.get<{ Querystring: { next?: string } }>('/admin/login', async (req, reply) => {
+  app.get<{ Querystring: { next?: string; idle?: string } }>('/admin/login', async (req, reply) => {
     if (req.user) return reply.redirect(safeNext(req.query.next));
-    return send(reply, loginPage(safeNext(req.query.next)));
+    const notice = req.query.idle ? `You were signed out after ${idleMinutesText()} without activity. Sign in again to carry on.` : '';
+    return send(reply, loginPage(safeNext(req.query.next), notice));
   });
 
   // ------------------------------------------------------------------ submissions
