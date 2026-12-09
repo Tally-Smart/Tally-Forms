@@ -38,6 +38,8 @@ export const config = {
     password: process.env.ADMIN_PASSWORD || '',
     name: process.env.ADMIN_NAME?.trim() || 'Administrator',
   },
+  /** The one backend user who tracks suggestions (sets their status). Used only while nobody is the developer. */
+  developerEmail: str('DEVELOPER_EMAIL', 'jandre@tallysolutions.co.za').trim().toLowerCase(),
   logLevel: str('LOG_LEVEL', 'info'),
   /** PDFs and the Excel workbook. A Docker volume in production. */
   dataDir: str('DATA_DIR', root('data/')),

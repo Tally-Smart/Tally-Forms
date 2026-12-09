@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { requireUser } from '../auth.js';
+import { requireDeveloper, requireUser } from '../auth.js';
+import { ensureDeveloper, setDeveloper } from '../suggestions/model.js';
 import { config } from '../config.js';
 import { one, query } from '../db.js';
 import { getForm } from '../forms/registry.js';
@@ -110,6 +111,18 @@ export default async function adminApi(app: FastifyInstance) {
     if (exists) throw new HttpError(409, 'A user with that email already exists');
     await query('INSERT INTO users (name, email, password_hash) VALUES ($1, $2, $3)', [body.name, body.email, await hashPassword(body.password)]);
     await audit(req, { action: 'user.create', summary: `Added user ${body.name} (${body.email})` });
+    await ensureDeveloper(); // the developer's account may be added after the first start
+    return { ok: true };
+  });
+
+  // Hand the developer role to someone else. Only the developer can do this, so there is always exactly one.
+  app.post<{ Params: { id: string } }>('/api/admin/users/:id/developer', async (req) => {
+    const me = requireDeveloper(req);
+    const u = await one<{ id: string; name: string; email: string }>('SELECT id, name, email FROM users WHERE id = $1 AND active', [req.params.id]);
+    if (!u) throw new HttpError(404, 'User not found or disabled');
+    if (u.id === me.id) return { ok: true };
+    await setDeveloper(u.id);
+    await audit(req, { action: 'user.developer', summary: `${me.name} made ${u.name} (${u.email}) the developer` });
     return { ok: true };
   });
 
@@ -117,6 +130,9 @@ export default async function adminApi(app: FastifyInstance) {
     const me = requireUser(req);
     const body = parse(z.object({ active: z.boolean() }), req.body);
     if (req.params.id === me.id) throw new HttpError(400, 'You cannot disable your own account');
+    if (!body.active && (await one('SELECT 1 FROM users WHERE id = $1 AND is_developer', [req.params.id]))) {
+      throw new HttpError(400, 'This user is the developer. Make someone else the developer first.');
+    }
     const u = await one('UPDATE users SET active = $2, updated_at = now() WHERE id = $1 RETURNING name, email', [req.params.id, body.active]);
     if (!u) throw new HttpError(404, 'User not found');
     if (!body.active) await query('DELETE FROM sessions WHERE user_id = $1', [req.params.id]);

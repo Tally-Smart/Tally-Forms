@@ -344,18 +344,19 @@ export default async function adminPages(app: FastifyInstance) {
   app.get('/admin/users', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
-    const users = (await query('SELECT id, name, email, active, last_login_at, created_at FROM users ORDER BY active DESC, name')).rows;
+    const users = (await query('SELECT id, name, email, active, is_developer, last_login_at, created_at FROM users ORDER BY active DESC, name')).rows;
     const body = html`
-      <p class="muted">Everyone listed here can sign in to the backend and has the same rights.</p>
+      <p class="muted">Everyone listed here can sign in to the backend and has the same rights, except that only the <b>developer</b> can update the status of suggestions. There is one developer.</p>
       <div class="table-wrap"><table class="grid">
         <thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
         <tbody>${users.map(
-          (u) => html`<tr class="${u.active ? '' : 'dim'}"><td><b>${u.name}</b>${u.id === user.id ? html` <span class="pill">You</span>` : ''}</td><td>${u.email}</td>
+          (u) => html`<tr class="${u.active ? '' : 'dim'}"><td><b>${u.name}</b>${u.id === user.id ? html` <span class="pill">You</span>` : ''}${u.is_developer ? html` <span class="pill dev">Developer</span>` : ''}</td><td>${u.email}</td>
             <td>${u.active ? html`<span class="pill ok">Active</span>` : html`<span class="pill">Disabled</span>`}</td><td class="nowrap">${fmtDateTime(u.last_login_at)}</td>
             <td class="nowrap actions">${
               u.id === user.id
                 ? html`<a href="/admin/account">Change password</a>`
                 : html`<button class="link" data-api="/api/admin/users/${u.id}/password" data-prompt="New password for ${u.name} (at least 10 characters):" data-prompt-key="password" data-ok="Password reset">Reset password</button>
+                   ${user.isDeveloper && u.active ? html`<button class="link" data-api="/api/admin/users/${u.id}/developer" data-confirm="Make ${u.name} the developer? You will no longer be able to update the status of suggestions." data-done="reload" data-ok="Developer changed">Make developer</button>` : ''}
                    <button class="link" data-api="/api/admin/users/${u.id}" data-body='${raw(JSON.stringify({ active: !u.active }))}' data-done="reload" ${u.active ? raw(`data-confirm="Disable this user? They are signed out straight away."`) : ''}>${u.active ? 'Disable' : 'Enable'}</button>`
             }</td></tr>`,
         )}</tbody></table></div>

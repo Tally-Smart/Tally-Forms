@@ -9,6 +9,8 @@ const ICON: Record<string, string> = {
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M3 20c.6-3.4 3-5.5 6-5.5s5.4 2.1 6 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14.8c1.7.7 2.7 2.6 3 5.2"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   audit: '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1.5"/><path d="M9 12h6M9 16h4"/>',
+  suggestions: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
 };
@@ -19,6 +21,7 @@ export function icon(name: string): Raw {
 const NAV = [
   { id: 'submissions', href: '/admin/submissions', label: 'Submissions' },
   { id: 'forms', href: '/admin/forms', label: 'Forms & links' },
+  { id: 'suggestions', href: '/admin/suggestions', label: 'Suggestions' },
   { id: 'users', href: '/admin/users', label: 'Users' },
   { id: 'settings', href: '/admin/settings', label: 'Settings' },
   { id: 'audit', href: '/admin/audit', label: 'Audit log' },
@@ -43,7 +46,7 @@ const HEAD = (title: string) => html`<meta charset="utf-8">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/admin.css">`;
 
-export function adminPage(opts: { title: string; active: string; user: SessionUser; body: Raw; kicker?: string }): string {
+export function adminPage(opts: { title: string; active: string; user: SessionUser; body: Raw; kicker?: string; scripts?: string[] }): string {
   // data-idle-minutes switches on the idle sign-out in admin.js (warning first, then sign out).
   return html`<!DOCTYPE html><html lang="en"><head>${HEAD(opts.title)}</head><body data-idle-minutes="${config.sessionIdleMinutes}">
 <header class="bar-top">
@@ -61,6 +64,7 @@ export function adminPage(opts: { title: string; active: string; user: SessionUs
 </main>
 <div class="toast" id="toast"></div>
 <script src="/assets/admin.js"></script>
+${(opts.scripts ?? []).map((src) => html`<script src="${src}"></script>`)}
 </body></html>`.value;
 }
 

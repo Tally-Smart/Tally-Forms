@@ -10,6 +10,8 @@ export interface SessionUser {
   id: string;
   email: string;
   name: string;
+  /** The one user who sets the status of suggestions. */
+  isDeveloper: boolean;
 }
 
 declare module 'fastify' {
@@ -52,8 +54,8 @@ type Lookup = { user: SessionUser | null; idleExpired: boolean };
 async function userFromToken(token: string | undefined): Promise<Lookup> {
   if (!token) return { user: null, idleExpired: false };
   const hash = sha256(token);
-  const row = await one<SessionUser & { expires_at: Date; idle_seconds: number }>(
-    `SELECT u.id, u.email, u.name, s.expires_at, EXTRACT(EPOCH FROM now() - s.last_seen_at)::float8 AS idle_seconds
+  const row = await one<{ id: string; email: string; name: string; is_developer: boolean; expires_at: Date; idle_seconds: number }>(
+    `SELECT u.id, u.email, u.name, u.is_developer, s.expires_at, EXTRACT(EPOCH FROM now() - s.last_seen_at)::float8 AS idle_seconds
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active`,
     [hash],
@@ -66,7 +68,7 @@ async function userFromToken(token: string | undefined): Promise<Lookup> {
   }
   const newExpiry = Date.now() + config.sessionTtlHours * 3600_000;
   await query('UPDATE sessions SET last_seen_at = now(), expires_at = GREATEST(expires_at, $2) WHERE token_hash = $1', [hash, new Date(newExpiry)]);
-  return { user: { id: row.id, email: row.email, name: row.name }, idleExpired: false };
+  return { user: { id: row.id, email: row.email, name: row.name, isDeveloper: row.is_developer }, idleExpired: false };
 }
 
 export function registerAuth(app: FastifyInstance): void {
@@ -107,4 +109,11 @@ export function requireUser(req: FastifyRequest): SessionUser {
 export function idleMinutesText(): string {
   const n = config.sessionIdleMinutes;
   return `${n} minute${n === 1 ? '' : 's'}`;
+}
+
+/** Only the developer may change the status of a suggestion. */
+export function requireDeveloper(req: FastifyRequest): SessionUser {
+  const u = requireUser(req);
+  if (!u.isDeveloper) throw new HttpError(403, 'Only the developer can update the status of a suggestion');
+  return u;
 }

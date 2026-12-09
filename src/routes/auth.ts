@@ -22,7 +22,7 @@ export default async function authRoutes(app: FastifyInstance) {
   app.post('/api/auth/login', async (req, reply) => {
     const body = parse(z.object({ email: z.string().trim().toLowerCase().min(1), password: z.string().min(1) }), req.body);
     if (recentFailures(req.ip).length >= FAIL_LIMIT) throw new HttpError(429, 'Too many failed sign-in attempts. Wait 15 minutes and try again.');
-    const user = await one('SELECT id, name, password_hash, active FROM users WHERE email = $1', [body.email]);
+    const user = await one('SELECT id, name, password_hash, active, is_developer FROM users WHERE email = $1', [body.email]);
     const ok = await verifyPassword(body.password, user?.password_hash ?? DUMMY_HASH);
     if (!user || !ok || !user.active) {
       recentFailures(req.ip).push(Date.now());
@@ -32,7 +32,7 @@ export default async function authRoutes(app: FastifyInstance) {
     failures.delete(req.ip);
     await createSession(req, reply, user.id);
     await query('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
-    req.user = { id: user.id, email: body.email, name: user.name };
+    req.user = { id: user.id, email: body.email, name: user.name, isDeveloper: user.is_developer };
     await audit(req, { action: 'auth.login', summary: `${user.name} signed in` });
     return { ok: true };
   });
