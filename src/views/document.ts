@@ -57,9 +57,9 @@ body{margin:0;font-family:"Inter","Liberation Sans",Arial,sans-serif;font-size:1
 .panel{border:1px solid #D9D9DE;break-inside:avoid}
 .panel-h{background:#F6F6F7;border-left:4px solid #D60000;border-bottom:1px solid #D9D9DE;padding:6px 9px;font-size:7.5pt;font-weight:800;letter-spacing:.2em;text-transform:uppercase}
 .panel .cells{border:0}
-.sig{height:52px;display:flex;align-items:flex-end;border-bottom:1px solid #BDBDC4;margin:2px 0 2px}
-.sig img{max-height:50px;max-width:100%}
-.sig .typed{font-family:"Brush Script MT","Segoe Script",cursive;font-style:italic;font-size:20pt;padding:0 4px 2px}
+.sig{height:110px;display:flex;align-items:flex-end;border-bottom:1px solid #BDBDC4;margin:2px 0 2px}
+.sig img{max-height:108px;max-width:100%}
+.sig .typed{font-family:"Brush Script MT","Segoe Script",cursive;font-style:italic;font-size:28pt;padding:0 4px 2px}
 .sig.small{height:34px;border:0;margin:0}
 .sig.small img{max-height:32px}
 .sig.small .typed{font-size:13pt}

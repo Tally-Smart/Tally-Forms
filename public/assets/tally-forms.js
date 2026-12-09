@@ -57,7 +57,7 @@
       const prev = state.drawn ? cv.toDataURL() : null;
       cv.width = r.width * dpr; cv.height = r.height * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = '#09090B'; ctx.lineWidth = 2.4;
+      ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = '#09090B'; ctx.lineWidth = 3;
       if (prev) drawImage(prev);
     }
     function drawImage(url) {
