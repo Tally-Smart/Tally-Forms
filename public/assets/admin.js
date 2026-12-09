@@ -18,35 +18,39 @@
     });
     const out = await res.json().catch(() => ({}));
     if (res.status === 401 && !url.includes('/auth/login')) { location.href = '/admin/login?next=' + encodeURIComponent(location.pathname + location.search); throw new Error('Please sign in'); }
-    if (!res.ok) throw new Error(out.error || 'Something went wrong');
+    if (!res.ok) throw new Error((out.error || 'Something went wrong') + (out.details && out.details.length ? ': ' + out.details.join('; ') : ''));
     return out;
   }
 
   function finish(el, out) {
-    const done = el.dataset.done;
+    const done = el.dataset.done && out && out.id ? el.dataset.done.replace('{id}', encodeURIComponent(out.id)) : el.dataset.done;
     if (el.dataset.ok) toast(out && out.total !== undefined ? `${el.dataset.ok}: ${out.sent} of ${out.total}` : el.dataset.ok, true);
     if (done === 'reload') setTimeout(() => location.reload(), el.dataset.ok ? 700 : 0);
     else if (done) location.href = done;
   }
 
   // <form data-api="/api/..." data-method data-done data-ok>
+  // A submit button can carry its own data-api / data-confirm / data-ok / data-done.
   $$('form[data-api]').forEach(form => form.addEventListener('submit', async e => {
     e.preventDefault();
+    const sub = e.submitter && e.submitter.dataset.api ? e.submitter : null;
+    const opts = sub || form;
+    if (opts.dataset.confirm && !confirm(opts.dataset.confirm)) return;
     const msg = $('.form-msg', form); if (msg) msg.textContent = '';
     const body = {};
     new FormData(form).forEach((v, k) => { body[k] = v; });
-    const btn = $('[type=submit]', form); if (btn) btn.disabled = true;
+    const btns = $$('[type=submit]', form); btns.forEach(b => { b.disabled = true; });
     try {
-      const out = await call(form.dataset.api, form.dataset.method, body);
+      const out = await call(opts.dataset.api, form.dataset.method, body);
       if (form.hasAttribute('data-reset')) form.reset();
-      finish(form, out);
+      finish(opts, out);
     } catch (err) {
-      if (msg) msg.textContent = err.message; else toast(err.message);
-    } finally { if (btn) btn.disabled = false; }
+      if (msg) { msg.textContent = err.message; msg.scrollIntoView({ behavior: 'smooth', block: 'center' }); } else toast(err.message);
+    } finally { btns.forEach(b => { b.disabled = false; }); }
   }));
 
   // <button data-api data-method data-body data-confirm data-prompt data-prompt-key data-done data-ok>
-  $$('button[data-api]').forEach(b => b.addEventListener('click', async () => {
+  $$('button[data-api]:not([type=submit])').forEach(b => b.addEventListener('click', async () => {
     if (b.dataset.confirm && !confirm(b.dataset.confirm)) return;
     let body = b.dataset.body ? JSON.parse(b.dataset.body) : (b.dataset.method === 'DELETE' ? undefined : {});
     if (b.dataset.prompt) {

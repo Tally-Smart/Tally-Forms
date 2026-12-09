@@ -5,6 +5,7 @@ import { config } from '../config.js';
 import { query } from '../db.js';
 import { FORMS, columnLabel, getForm } from '../forms/registry.js';
 import { displayValue } from '../forms/validate.js';
+import type { FieldDef, FormData, FormDef, Signature } from '../forms/types.js';
 import { audit } from '../lib/audit.js';
 import { EXCEL_NAME, excelPath } from '../lib/excel.js';
 import { html, raw } from '../lib/html.js';
@@ -29,6 +30,41 @@ function send(reply: FastifyReply, page: string) {
 
 function safeNext(n: unknown): string {
   return typeof n === 'string' && n.startsWith('/admin') && !n.startsWith('//') ? n : '/admin/submissions';
+}
+
+/** Inputs for a project manager to edit a submission, grouped by the form's sections. Signatures are shown, not edited. */
+function reviewFields(def: FormDef, data: FormData) {
+  const input = (f: FieldDef) => {
+    const v = data[f.name];
+    const val = v === null || v === undefined ? '' : String(v);
+    const req = f.required ? raw(' required') : '';
+    switch (f.type) {
+      case 'signature':
+        return html`<div class="fld span"><span>${f.label}</span><div class="sig-view">${
+          v ? ((v as Signature).type === 'drawn' ? html`<img src="${(v as Signature & { type: 'drawn' }).image}" alt="Signature">` : html`<i>${(v as Signature & { type: 'typed' }).text}</i> <small class="muted">(typed)</small>`) : html`<span class="muted">Not signed</span>`
+        }</div></div>`;
+      case 'textarea':
+        return html`<label class="fld span"><span>${f.label}</span><textarea name="${f.name}" rows="4"${req}>${val}</textarea></label>`;
+      case 'select':
+        return html`<label class="fld"><span>${f.label}</span><select name="${f.name}"${req}><option value=""></option>${(f.options ?? []).map(
+          (o) => html`<option${o === val ? raw(' selected') : ''}>${o}</option>`,
+        )}</select></label>`;
+      case 'radio':
+        return html`<div class="fld span"><span>${f.label}</span><div class="radios">${(f.options ?? []).map(
+          (o) => html`<label><input type="radio" name="${f.name}" value="${o}"${o === val ? raw(' checked') : ''}> ${o}</label>`,
+        )}</div></div>`;
+      default: {
+        const type = f.type === 'number' ? 'number' : f.type === 'tel' ? 'tel' : f.type === 'email' ? 'email' : f.type === 'date' ? 'date' : f.type === 'time' ? 'time' : 'text';
+        const extra = f.name === 'talq_number' ? raw(' placeholder="8250, TALQ8250 or TBC" autocapitalize="characters"') : f.type === 'number' ? raw(` min="${f.min ?? ''}" step="any"`) : '';
+        return html`<label class="fld${f.span ? ' span' : ''}${f.name === 'talq_number' ? ' talq' : ''}"><span>${f.label}</span><input name="${f.name}" type="${type}" value="${val}"${req}${extra}></label>`;
+      }
+    }
+  };
+  return def.sections.map(
+    (s) => html`<section class="card review-sec"><h2>${s.title}</h2><div class="review-grid">${def.fields.filter((f) => f.section === s.id).map(input)}${(def.computed ?? [])
+      .filter((c) => c.section === s.id)
+      .map((c) => html`<div class="fld"><span>${c.label}</span><div class="computed">${displayValue('computed', data[c.name]) || '—'} <small class="muted">(worked out on save)</small></div></div>`)}</div></section>`,
+  );
 }
 
 export default async function adminPages(app: FastifyInstance) {
@@ -67,18 +103,19 @@ export default async function adminPages(app: FastifyInstance) {
     const w = where.join(' AND ');
     const total = (await query<{ n: number }>(`SELECT count(*)::int AS n FROM submissions WHERE ${w}`, params)).rows[0].n;
     const rows = (
-      await query(`SELECT id, reference, created_at, data, email_status FROM submissions WHERE ${w} ORDER BY created_at DESC LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`, params)
+      await query(`SELECT id, reference, created_at, data, email_status, status FROM submissions WHERE ${w} ORDER BY (status = 'review') DESC, created_at DESC LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`, params)
     ).rows;
     const counts = new Map((await query<{ form_slug: string; n: number }>('SELECT form_slug, count(*)::int AS n FROM submissions GROUP BY form_slug')).rows.map((r) => [r.form_slug, r.n]));
     const s = (
-      await query<{ total: number; week: number; sent: number }>(
+      await query<{ total: number; week: number; sent: number; review: number }>(
         `SELECT count(*)::int AS total,
                 count(*) FILTER (WHERE created_at > now() - interval '7 days')::int AS week,
-                count(*) FILTER (WHERE email_status = 'sent')::int AS sent
+                count(*) FILTER (WHERE email_status = 'sent')::int AS sent,
+                count(*) FILTER (WHERE status = 'review')::int AS review
            FROM submissions`,
       )
     ).rows[0];
-    const unsent = s.total - s.sent;
+    const unsent = s.total - s.sent - s.review;
     const pages =Math.max(1, Math.ceil(total / PAGE_SIZE));
     const qs = (p: number) => `?${new URLSearchParams({ form: def.slug, q, from, to, page: String(p) })}`;
 
@@ -92,8 +129,8 @@ export default async function adminPages(app: FastifyInstance) {
       <div class="stats">
         ${statCard({ value: s.week, label: 'This week', sub: `${s.total} kept in total`, part: s.week, whole: Math.max(s.total, 1) })}
         ${statCard({ value: s.sent, label: 'Emailed', sub: s.total ? `${Math.round((s.sent / s.total) * 100)}% of submissions` : 'nothing yet', part: s.sent, whole: Math.max(s.total, 1), tone: 'green' })}
-        ${statCard({ value: unsent, label: 'Not emailed', sub: unsent ? 'see Settings to send' : 'all clear', part: unsent, whole: Math.max(s.total, 1), tone: unsent ? 'amber' : 'grey' })}
-        ${statCard({ value: FORMS.length, label: 'Forms', sub: 'live with public links', tone: 'grey' })}
+        ${statCard({ value: unsent, label: 'Not emailed', sub: unsent ? 'finalised, not sent yet' : 'all clear', part: unsent, whole: Math.max(s.total, 1), tone: unsent ? 'amber' : 'grey' })}
+        ${statCard({ value: s.review, label: 'Awaiting review', sub: s.review ? 'project manager to check and send' : 'nothing waiting', part: s.review, whole: Math.max(s.total, 1), tone: s.review ? 'amber' : 'grey' })}
       </div>
       <div class="tabs">${FORMS.map(
         (f) => html`<a href="/admin/submissions?form=${f.slug}" class="${f.slug === def.slug ? 'on' : ''}">${f.title}<i>${counts.get(f.slug) ?? 0}</i></a>`,
@@ -118,7 +155,11 @@ export default async function adminPages(app: FastifyInstance) {
                   <td class="nowrap">${fmtDateTime(r.created_at)}</td>
                   ${def.listColumns.map((c) => html`<td>${cell(r, c)}</td>`)}
                   <td>${badge(r.email_status)}</td>
-                  <td class="nowrap"><a href="/admin/submissions/${r.id}/pdf" target="_blank" rel="noopener">PDF</a></td></tr>`,
+                  <td class="nowrap">${
+                    r.status === 'review'
+                      ? html`<a href="/admin/submissions/${r.id}/edit">Review</a>`
+                      : html`<a href="/admin/submissions/${r.id}/pdf" target="_blank" rel="noopener">PDF</a>`
+                  }</td></tr>`,
               )
             : html`<tr><td colspan="${def.listColumns.length + 4}" class="empty">No submissions${q || from || to ? ' match your search' : ' yet'}.</td></tr>`
         }</tbody></table></div>
@@ -132,22 +173,67 @@ export default async function adminPages(app: FastifyInstance) {
     const sub = await getSubmission(req.params.id);
     const def = sub && getForm(sub.form_slug);
     if (!sub || !def) return reply.status(404).send('Not found');
+    const draft = sub.status === 'review';
+    const deleteBtn = html`<button class="btn btn-danger" data-api="/api/admin/submissions/${sub.id}" data-method="DELETE" data-confirm="Delete ${sub.reference} permanently?${draft ? '' : ' Its PDF and Excel row are removed too.'}" data-done="/admin/submissions?form=${def.slug}">Delete</button>`;
+    const emailBtn =
+      sub.email_status === 'not_sent'
+        ? html`<button class="btn btn-primary" data-api="/api/admin/submissions/${sub.id}/email" data-confirm="Email ${sub.reference} to the ${def.title} recipients now?" data-done="reload" data-ok="Email step finished">${icon('mail')}Email now</button>`
+        : html`<button class="btn btn-ghost" data-api="/api/admin/submissions/${sub.id}/email" data-done="reload" data-ok="Email step finished">Send email again</button>`;
     const body = html`
       <div class="toolbar">
         <a class="btn btn-ghost" href="/admin/submissions?form=${def.slug}">← ${def.title}</a>
         <span class="grow"></span>
+        ${
+          draft
+            ? html`<a class="btn btn-primary" href="/admin/submissions/${sub.id}/edit">Review, edit &amp; submit</a>`
+            : html`${emailBtn}
         <a class="btn btn-dark" href="/admin/submissions/${sub.id}/pdf" target="_blank" rel="noopener">Open PDF</a>
-        <a class="btn btn-ghost" href="/admin/submissions/${sub.id}/pdf?download=1">Download</a>
-        <button class="btn btn-ghost" data-api="/api/admin/submissions/${sub.id}/email" data-done="reload" data-ok="Email step finished">Send email again</button>
-        <button class="btn btn-danger" data-api="/api/admin/submissions/${sub.id}" data-method="DELETE" data-confirm="Delete ${sub.reference} permanently? Its PDF and Excel row are removed too." data-done="/admin/submissions?form=${def.slug}">Delete</button>
+        <a class="btn btn-ghost" href="/admin/submissions/${sub.id}/pdf?download=1">Download</a>`
+        }
+        ${deleteBtn}
       </div>
+      ${
+        draft
+          ? html`<p class="warn-text">Waiting for review. A project manager checks this, fills in the TALQ number and makes the final submit. Only then is the PDF made and the email sent.</p>`
+          : sub.email_status === 'not_sent'
+            ? html`<p class="warn-text">Finalised but not emailed yet. Check the PDF, then press <b>Email now</b>.</p>`
+            : ''
+      }
       <div class="info">
-        <div><span>Reference</span><b>${sub.reference}</b></div>
+        <div><span>${draft ? 'Provisional reference' : 'Reference'}</span><b>${sub.reference}</b></div>
         <div><span>Submitted</span><b>${fmtDateTime(sub.created_at)}</b></div>
+        ${sub.finalised_at ? html`<div><span>Final submit</span><b>${fmtDateTime(sub.finalised_at)}</b><small>by ${sub.finalised_by ?? ''}</small></div>` : ''}
         <div><span>Email</span>${badge(sub.email_status)}${sub.email_status === 'sent' ? html`<small>to ${(sub.emailed_to ?? []).join(', ')} · ${fmtDateTime(sub.emailed_at)}</small>` : ''}${sub.email_error ? html`<small class="err-text">${sub.email_error}</small>` : ''}</div>
       </div>
       <iframe class="docframe" src="/admin/submissions/${sub.id}/document" title="${def.title} ${sub.reference}"></iframe>`;
     return send(reply, adminPage({ title: `${sub.reference} · ${submissionTitle(def, sub.data)}`, kicker: def.title, active: 'submissions', user, body }));
+  });
+
+  app.get<{ Params: { id: string } }>('/admin/submissions/:id/edit', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    const sub = await getSubmission(req.params.id);
+    const def = sub && getForm(sub.form_slug);
+    if (!sub || !def) return reply.status(404).send('Not found');
+    if (sub.status !== 'review') return reply.redirect(`/admin/submissions/${sub.id}`);
+    const body = html`
+      <div class="toolbar">
+        <a class="btn btn-ghost" href="/admin/submissions/${sub.id}">← Back</a>
+        <span class="grow"></span>
+      </div>
+      <p class="hint">Check what the technician submitted and correct anything that is wrong. Fill in the TALQ number (8250 or TALQ8250).
+        <b>Save changes</b> keeps it waiting for review. <b>Final submit</b> gives it its reference (${def.prefix}-TALQ####-01), makes the PDF and adds it to Excel.
+        You then check the PDF and press <b>Email now</b>.</p>
+      <form class="review-form" data-api="/api/admin/submissions/${sub.id}/review" data-ok="Changes saved" data-done="reload">
+        ${reviewFields(def, sub.data)}
+        <p class="form-msg"></p>
+        <div class="review-actions">
+          <button class="btn btn-ghost" type="submit">Save changes</button>
+          <button class="btn btn-primary" type="submit" data-api="/api/admin/submissions/${sub.id}/finalise" data-ok="Final submit done" data-done="/admin/submissions/{id}"
+            data-confirm="Make the final submit? The reference is fixed, the PDF is made and the form can no longer be edited.">Final submit</button>
+        </div>
+      </form>`;
+    return send(reply, adminPage({ title: `Review ${sub.reference} · ${submissionTitle(def, sub.data)}`, kicker: def.title, active: 'submissions', user, body }));
   });
 
   app.get<{ Params: { id: string } }>('/admin/submissions/:id/document', async (req, reply) => {
@@ -168,6 +254,7 @@ export default async function adminPages(app: FastifyInstance) {
     const sub = await getSubmission(req.params.id);
     const def = sub && getForm(sub.form_slug);
     if (!sub || !def) return reply.status(404).send('Not found');
+    if (sub.status === 'review') return reply.redirect(`/admin/submissions/${sub.id}`);
     const pdf = await ensurePdf(sub);
     const name = pdfFileName(def, sub);
     return reply
@@ -275,7 +362,7 @@ export default async function adminPages(app: FastifyInstance) {
     const user = pageUser(req, reply);
     if (!user) return;
     const days = await getRetentionDays();
-    const unsent = (await query<{ n: number }>(`SELECT count(*)::int AS n FROM submissions WHERE email_status IN ('not_configured','failed','no_recipients','pending')`)).rows[0].n;
+    const unsent = (await query<{ n: number }>(`SELECT count(*)::int AS n FROM submissions WHERE status = 'final' AND email_status IN ('not_configured','failed','no_recipients','pending','not_sent')`)).rows[0].n;
     const body = html`
       <section class="card narrow">
         <h2>Keep submissions for</h2>

@@ -2,6 +2,7 @@ node_modules/
 dist/
 data/
 .env
+.env.prod
 *.log
 tally-job-card.zip
 # Reference material with real client details

@@ -1,15 +1,17 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requireUser } from '../auth.js';
 import { config } from '../config.js';
 import { one, query } from '../db.js';
 import { getForm } from '../forms/registry.js';
+import { hasTalqNumber } from '../forms/talq.js';
+import { changedFields, mergeEdits } from '../forms/validate.js';
 import { audit } from '../lib/audit.js';
 import { PASSWORD_MIN_LENGTH, hashPassword } from '../lib/crypto.js';
 import { HttpError, parse } from '../lib/errors.js';
 import { parseEmailList, sendMail } from '../lib/mailer.js';
 import { RETENTION_MAX, RETENTION_MIN, getRecipients, setRecipients, setRetentionDays } from '../lib/settings.js';
-import { deleteSubmission, emailSubmission, getSubmission, refreshExcel, retentionSweep, type SubmissionRow } from '../lib/submissions.js';
+import { deleteSubmission, emailSubmission, finaliseSubmission, getSubmission, updateDraft, refreshExcel, retentionSweep, type SubmissionRow } from '../lib/submissions.js';
 
 const password = z.string().min(PASSWORD_MIN_LENGTH, `must be at least ${PASSWORD_MIN_LENGTH} characters`).max(200);
 
@@ -23,8 +25,10 @@ export default async function adminApi(app: FastifyInstance) {
   app.post<{ Params: { id: string } }>('/api/admin/submissions/:id/email', async (req) => {
     const sub = await getSubmission(req.params.id);
     if (!sub) throw new HttpError(404, 'Submission not found');
+    if (sub.status === 'review') throw new HttpError(400, 'Review this submission and make the final submit before emailing it.');
+    const first = sub.email_status === 'not_sent';
     const status = await emailSubmission(sub);
-    await audit(req, { action: 'submission.email', summary: `Sent ${sub.reference} by email again (${status.replace('_', ' ')})` });
+    await audit(req, { action: 'submission.email', summary: `${first ? 'Email now' : 'Sent again by email'}: ${sub.reference} (${status.replace('_', ' ')})` });
     await refreshExcel();
     if (status !== 'sent') {
       const why: Record<string, string> = {
@@ -35,6 +39,42 @@ export default async function adminApi(app: FastifyInstance) {
       throw new HttpError(400, why[status] ?? 'Not sent');
     }
     return { ok: true };
+  });
+
+  // Review: a project manager edits a technician's submission, then makes the final submit.
+  async function reviewed(req: FastifyRequest<{ Params: { id: string } }>) {
+    const sub = await getSubmission(req.params.id);
+    const def = sub && getForm(sub.form_slug);
+    if (!sub || !def) throw new HttpError(404, 'Submission not found');
+    if (sub.status !== 'review') throw new HttpError(409, `${sub.reference} has already been finalised and can no longer be edited.`);
+    const { data, errors } = mergeEdits(def, sub.data, req.body);
+    if (errors.length) throw new HttpError(400, 'Please check the form', errors);
+    return { sub, def, data };
+  }
+
+  app.post<{ Params: { id: string } }>('/api/admin/submissions/:id/review', async (req) => {
+    const { sub, def, data } = await reviewed(req);
+    await updateDraft(sub, def, data);
+    await audit(req, { action: 'submission.edit', summary: `Edited ${sub.reference} (waiting for review)`, detail: { changed: changedFields(def, sub.data, data) } });
+    return { ok: true };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/admin/submissions/:id/finalise', async (req) => {
+    const { sub, def, data } = await reviewed(req);
+    if (def.referenceField && !hasTalqNumber(data[def.referenceField])) {
+      throw new HttpError(400, 'Fill in the TALQ number before the final submit (it cannot be TBC).');
+    }
+    const before = sub.reference;
+    const changed = changedFields(def, sub.data, data);
+    let done;
+    try {
+      done = await finaliseSubmission(sub, def, data, requireUser(req).name);
+    } catch (e: any) {
+      if (e.code === 'ALREADY_FINAL') throw new HttpError(409, 'Someone else has already finalised this submission.');
+      throw e;
+    }
+    await audit(req, { action: 'submission.finalise', summary: `Final submit of ${before} as ${done.reference}`, detail: { changed } });
+    return { ok: true, id: done.id, reference: done.reference };
   });
 
   app.delete<{ Params: { id: string } }>('/api/admin/submissions/:id', async (req) => {
@@ -128,7 +168,7 @@ export default async function adminApi(app: FastifyInstance) {
   });
 
   app.post('/api/admin/settings/send-unsent', async (req) => {
-    const rows = (await query<SubmissionRow>(`SELECT * FROM submissions WHERE email_status IN ('not_configured','failed','no_recipients','pending') ORDER BY created_at`)).rows;
+    const rows = (await query<SubmissionRow>(`SELECT * FROM submissions WHERE status = 'final' AND email_status IN ('not_configured','failed','no_recipients','pending','not_sent') ORDER BY created_at`)).rows;
     let sent = 0;
     for (const s of rows) if ((await emailSubmission(s)) === 'sent') sent++;
     await audit(req, { action: 'submission.send_unsent', summary: `Sent ${sent} of ${rows.length} unsent submission(s) by email` });

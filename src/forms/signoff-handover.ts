@@ -1,7 +1,7 @@
 import type { FormDef } from './types.js';
-import { normalizeTalq, talqField } from './talq.js';
+import { normalizeTalq, talqDigits, talqOrTbcField } from './talq.js';
 
-export { normalizeTalq };
+export { normalizeTalq, talqDigits };
 
 function minutes(t: unknown): number | null {
   if (typeof t !== 'string' || !/^\d{2}:\d{2}$/.test(t)) return null;
@@ -26,6 +26,10 @@ export const signoffHandover: FormDef = {
   page: 'signoff-handover.html',
   titleField: 'client',
   referenceField: 'talq_number',
+  // Stored as "8250"; the reference keeps the TALQ in it: SO-TALQ8250-01.
+  referenceKey: (v) => `TALQ${v}`,
+  // Technician submissions wait for a project manager to review, set the TALQ number and send.
+  review: true,
   listColumns: ['talq_number', 'client', 'site_address_1', 'handover_date', 'technician_name', 'sales_person'],
   sections: [
     { id: 'job', title: 'Client & job' },
@@ -44,15 +48,14 @@ export const signoffHandover: FormDef = {
   ],
   fields: [
     { name: 'client', label: 'Client', type: 'text', section: 'job', required: true, searchable: true, prefill: true },
-    talqField('job'),
-    { name: 'site_address_1', label: 'Site name & address', type: 'text', section: 'job', required: true, searchable: true, prefill: true },
-    { name: 'site_address_2', label: 'Site address (line 2)', type: 'text', section: 'job', searchable: true, prefill: true },
+    talqOrTbcField('job'),
+    // Kept as site_address_1 so earlier submissions still show it.
+    { name: 'site_address_1', label: 'Site name', type: 'text', section: 'job', required: true, searchable: true, prefill: true },
     { name: 'handover_date', label: 'Handover action date', type: 'date', section: 'job', required: true, searchable: true, prefill: true },
     { name: 'client_reference', label: 'Client reference', type: 'text', section: 'job', required: true, searchable: true, prefill: true },
     { name: 'invoicing_details', label: 'Invoicing details', type: 'text', section: 'job', required: true, prefill: true },
-    { name: 'service', label: 'Service to be signed off', type: 'text', section: 'job', searchable: true, prefill: true, span: true },
 
-    { name: 'km_travelled', label: "Km's travelled", type: 'number', section: 'travel', required: true, min: 0, max: 99 },
+    { name: 'km_travelled', label: "Km's travelled", type: 'number', section: 'travel', required: true, min: 0 },
     { name: 'time_arrival', label: 'Time in', type: 'time', section: 'travel', required: true },
     { name: 'time_departure', label: 'Time out', type: 'time', section: 'travel', required: true },
 

@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../config.js';
+import type { PoolClient } from 'pg';
 import { one, query, tx } from '../db.js';
 import { getForm } from '../forms/registry.js';
 import { displayValue, searchText } from '../forms/validate.js';
@@ -21,6 +22,10 @@ export interface SubmissionRow {
   data: FormData;
   created_at: Date;
   pdf_file: string | null;
+  /** 'review': waiting for a project manager (no PDF or email yet); 'final': done. */
+  status: string;
+  finalised_at: Date | null;
+  finalised_by: string | null;
   email_status: string;
   email_error: string | null;
   emailed_at: Date | null;
@@ -49,36 +54,39 @@ export function numberedReference(base: string, n: number): string {
   return `${base}-${String(n).padStart(2, '0')}`;
 }
 
-export async function createSubmission(def: FormDef, data: FormData, meta: { ip: string; userAgent: string }): Promise<{ id: string; reference: string }> {
-  const ymd = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Johannesburg' }).slice(2).replace(/-/g, '');
+const ymd = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Johannesburg' }).slice(2).replace(/-/g, '');
+
+/** Hand out the next reference for this form and data (inside a transaction). */
+async function nextReference(def: FormDef, data: FormData, c: PoolClient, attempt: number): Promise<string> {
   const keyed = def.referenceField ? String(data[def.referenceField] ?? '') : '';
+  if (!keyed) return `${def.prefix}-${ymd()}-${shortCode()}`;
+  // Next number for this quote, handed out atomically (two sign-offs at once get 01 and 02).
+  const base = `${def.prefix}-${def.referenceKey ? def.referenceKey(keyed) : keyed}`;
+  const r = await one<{ last: number }>(
+    `INSERT INTO reference_counters (base, last)
+     VALUES ($1, (SELECT count(*)::int FROM submissions WHERE reference LIKE $1 || '-%') + 1 + $2)
+     ON CONFLICT (base) DO UPDATE SET last = reference_counters.last + 1 + $2, updated_at = now()
+     RETURNING last`,
+    [base, attempt],
+    c,
+  );
+  return numberedReference(base, r!.last);
+}
+
+/** Provisional reference for a submission waiting for review: SO-DRAFT-261209-AB12. */
+export function draftReference(def: FormDef): string {
+  return `${def.prefix}-DRAFT-${ymd()}-${shortCode()}`;
+}
+
+export function isDraftReference(ref: string): boolean {
+  return /^[A-Z]+-DRAFT-/.test(ref);
+}
+
+/** Retry when a reference is already taken (unique violation). */
+async function withUniqueRetry<T>(fn: (attempt: number) => Promise<T>): Promise<T> {
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
-      return await tx(async (c) => {
-        let reference: string;
-        if (keyed) {
-          // Next number for this quote, handed out atomically (two sign-offs at once get 01 and 02).
-          const base = `${def.prefix}-${keyed}`;
-          const r = await one<{ last: number }>(
-            `INSERT INTO reference_counters (base, last)
-             VALUES ($1, (SELECT count(*)::int FROM submissions WHERE reference LIKE $1 || '-%') + 1 + $2)
-             ON CONFLICT (base) DO UPDATE SET last = reference_counters.last + 1 + $2, updated_at = now()
-             RETURNING last`,
-            [base, attempt],
-            c,
-          );
-          reference = numberedReference(base, r!.last);
-        } else {
-          reference = `${def.prefix}-${ymd}-${shortCode()}`;
-        }
-        const row = await one<{ id: string }>(
-          `INSERT INTO submissions (form_slug, reference, data, search_text, ip, user_agent)
-           VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-          [def.slug, reference, JSON.stringify(data), searchText(def, data, reference), meta.ip, meta.userAgent.slice(0, 300)],
-          c,
-        );
-        return { id: row!.id, reference };
-      });
+      return await fn(attempt);
     } catch (e: any) {
       if (e.code !== '23505') throw e; // reference already taken: try the next one
     }
@@ -86,8 +94,62 @@ export async function createSubmission(def: FormDef, data: FormData, meta: { ip:
   throw new Error('Could not create a unique reference');
 }
 
+export async function createSubmission(def: FormDef, data: FormData, meta: { ip: string; userAgent: string }): Promise<{ id: string; reference: string; review: boolean }> {
+  const review = !!def.review;
+  return withUniqueRetry((attempt) =>
+    tx(async (c) => {
+      const reference = review ? draftReference(def) : await nextReference(def, data, c, attempt);
+      const row = await one<{ id: string }>(
+        `INSERT INTO submissions (form_slug, reference, data, search_text, ip, user_agent, status, email_status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+        [def.slug, reference, JSON.stringify(data), searchText(def, data, reference), meta.ip, meta.userAgent.slice(0, 300),
+          review ? 'review' : 'final', review ? 'awaiting_review' : 'pending'],
+        c,
+      );
+      return { id: row!.id, reference, review };
+    }),
+  );
+}
+
+/** A project manager saves edits to a submission that is still waiting for review. */
+export async function updateDraft(sub: SubmissionRow, def: FormDef, data: FormData): Promise<void> {
+  await query(`UPDATE submissions SET data = $2, search_text = $3 WHERE id = $1 AND status = 'review'`, [
+    sub.id, JSON.stringify(data), searchText(def, data, sub.reference),
+  ]);
+  sub.data = data;
+}
+
+/**
+ * Final submit by a project manager: save the reviewed data, give it its real reference
+ * (SO-TALQ8250-01), make the PDF and add it to Excel. Email is a separate step ("Email now").
+ */
+export async function finaliseSubmission(sub: SubmissionRow, def: FormDef, data: FormData, by: string): Promise<SubmissionRow> {
+  const reference = await withUniqueRetry((attempt) =>
+    tx(async (c) => {
+      const ref = await nextReference(def, data, c, attempt);
+      const r = await c.query(
+        `UPDATE submissions SET data = $2, reference = $3, search_text = $4, status = 'final', email_status = 'not_sent',
+            finalised_at = now(), finalised_by = $5, pdf_file = NULL
+          WHERE id = $1 AND status = 'review'`,
+        [sub.id, JSON.stringify(data), ref, searchText(def, data, ref), by],
+      );
+      if (r.rowCount !== 1) throw Object.assign(new Error('This submission was already finalised'), { code: 'ALREADY_FINAL' });
+      return ref;
+    }),
+  );
+  const fresh = (await getSubmission(sub.id))!;
+  try {
+    await ensurePdf(fresh);
+  } catch (e) {
+    log.error(e, `PDF for ${reference} failed (it will be made again when opened)`);
+  }
+  await refreshExcel();
+  return fresh;
+}
+
 /** The PDF for a submission, made on first use and kept on disk. */
 export async function ensurePdf(sub: SubmissionRow): Promise<Buffer> {
+  if (sub.status === 'review') throw new Error('No PDF yet: this submission is waiting for review');
   if (sub.pdf_file) {
     try {
       return await fs.readFile(path.join(pdfDir(), sub.pdf_file));
@@ -113,7 +175,7 @@ export function pdfFileName(def: FormDef, sub: SubmissionRow): string {
 
 export async function refreshExcel(): Promise<void> {
   await rebuildExcel(
-    async () => (await query<ExcelRow>('SELECT id, form_slug, reference, created_at, data, email_status FROM submissions ORDER BY created_at')).rows,
+    async () => (await query<ExcelRow>(`SELECT id, form_slug, reference, created_at, data, email_status FROM submissions WHERE status = 'final' ORDER BY created_at`)).rows,
     (e) => log.error(e, 'Excel rebuild failed'),
   );
 }
@@ -122,6 +184,7 @@ export async function refreshExcel(): Promise<void> {
 export async function emailSubmission(sub: SubmissionRow): Promise<string> {
   const def = getForm(sub.form_slug);
   if (!def) return 'failed';
+  if (sub.status === 'review') return 'awaiting_review';
   const to = await getRecipients(def.slug);
   let status: string;
   let error: string | null = null;

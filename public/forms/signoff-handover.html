@@ -36,14 +36,11 @@
         <h2 class="sec-h"><span class="badge">01</span>Client &amp; job</h2>
         <div class="cells">
           <div class="field"><label for="client">Client<span class="req">*</span></label><input class="input" id="client" name="client" data-sub placeholder="Client name" required><div class="err">Enter the client.</div></div>
-          <div class="field"><label for="ts">TALQ number<span class="req">*</span></label><input class="input" id="ts" name="talq_number" placeholder="TALQ8250" required autocapitalize="characters" pattern="\s*([Tt][Aa][Ll][Qq])?[\s\-]*\d{3,7}\s*"><div class="err">Enter the TALQ number, e.g. TALQ8250.</div></div>
-          <div class="field"><label for="a1">Site name &amp; address<span class="req">*</span></label>
-            <div class="stack"><input class="input" id="a1" name="site_address_1" placeholder="Site name, street address" required><input class="input" name="site_address_2" placeholder="Suburb, city (optional)" aria-label="Address line 2"></div>
-            <div class="err">Enter the site name and address.</div></div>
+          <div class="field"><label for="ts">TALQ number<span class="req">*</span></label><div class="with-btn"><input class="input" id="ts" name="talq_number" placeholder="8250, TALQ8250 or TBC" required autocapitalize="characters" pattern="\s*(([Tt][Aa][Ll][Qq])?[\s\-]*\d{3,7}|[Tt][Bb][Cc])\s*"><button type="button" class="btn btn-ghost tbc-btn" data-tbc>Not known: TBC</button></div><div class="err">Enter the TALQ number (8250 or TALQ8250), or TBC if you don't have it yet.</div></div>
+          <div class="field"><label for="a1">Site name<span class="req">*</span></label><input class="input" id="a1" name="site_address_1" placeholder="Site name" required><div class="err">Enter the site name.</div></div>
           <div class="field"><label for="hdate">Handover action date<span class="req">*</span></label><input class="input" id="hdate" type="date" name="handover_date" required><div class="err">Choose a date.</div></div>
           <div class="field"><label for="cref">Client reference<span class="req">*</span></label><input class="input" id="cref" name="client_reference" placeholder="Tenant, site area, gate number, etc." required><div class="err">Enter a client reference.</div></div>
           <div class="field"><label for="inv">Invoicing details<span class="req">*</span></label><input class="input" id="inv" name="invoicing_details" placeholder="Who to invoice" required><div class="err">Say who to invoice.</div></div>
-          <div class="field span"><label for="svc">Service to be signed off</label><input class="input" id="svc" name="service" placeholder="e.g. CCTV installation, maintenance call-out"></div>
         </div>
       </section>
 
@@ -52,7 +49,7 @@
         <h2 class="sec-h"><span class="badge">02</span>Travel &amp; time on site</h2>
         <div class="tbl">
           <div class="th">Km's travelled<span class="req">*</span></div><div class="th">Time in<span class="req">*</span></div><div class="th">Time out<span class="req">*</span></div><div class="th">Hours on site</div>
-          <div class="td field"><span class="lbl">Km's travelled<span class="req">*</span></span><div class="with-unit"><input class="input" id="km" type="number" inputmode="numeric" min="0" max="99" step="1" name="km_travelled" placeholder="0" required aria-label="Km's travelled to and from site"><span class="unit">KM</span></div><div class="err">0–99 km.</div></div>
+          <div class="td field"><span class="lbl">Km's travelled<span class="req">*</span></span><div class="with-unit"><input class="input" id="km" type="number" inputmode="numeric" min="0" step="any" name="km_travelled" placeholder="0" required aria-label="Km's travelled to and from site"><span class="unit">KM</span></div><div class="err">Enter the km's travelled.</div></div>
           <div class="td field"><span class="lbl">Time in<span class="req">*</span></span><input class="input" id="tin" type="time" name="time_arrival" required aria-label="Time on arrival"><div class="err">Enter arrival time.</div></div>
           <div class="td field"><span class="lbl">Time out<span class="req">*</span></span><input class="input" id="tout" type="time" name="time_departure" required aria-label="Time on departure"><div class="err">Enter departure time.</div></div>
           <div class="td"><span class="lbl">Hours on site</span><div class="out empty" id="hours">Auto</div></div>
@@ -126,7 +123,8 @@
     <section class="done">
       <div class="tick"><svg width="32" height="32" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#15803D" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
       <h2>Job signed off</h2>
-      <p>The handover has been recorded and is ready for invoicing.</p>
+      <p>The handover has been saved and sent to the project manager, who will check it, add the TALQ number and email it out.</p>
+      <p class="muted-ref">Provisional reference</p>
       <div class="ref"></div><br>
       <a class="btn btn-ghost" href="/f/signoff-handover">Start a new sign-off</a>
     </section>
@@ -150,7 +148,11 @@
   }
   $('tin').addEventListener('input', hours); $('tout').addEventListener('input', hours);
   $('form').addEventListener('change', hours);
-  TallyForms.init({ form: '#form', key: 'signoff-handover', prefix: 'SO', refInHeader: false });
+  TallyForms.init({ form: '#form', key: 'signoff-handover', prefix: 'SO', refInHeader: false, talq: 'digits' });
+  document.querySelector('[data-tbc]').addEventListener('click', () => {
+    const t = $('ts'); t.value = 'TBC';
+    t.dispatchEvent(new Event('input', { bubbles: true })); t.dispatchEvent(new Event('change', { bubbles: true }));
+  });
 })();
 </script>
 </body>

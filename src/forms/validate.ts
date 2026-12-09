@@ -109,6 +109,25 @@ export function normalizeSubmission(def: FormDef, input: unknown): { data: FormD
   return { data, errors };
 }
 
+/**
+ * A project manager's edits on top of what was submitted. Signatures are never taken from the
+ * edit (they stay as the technician and client signed); everything else is checked as usual.
+ */
+export function mergeEdits(def: FormDef, current: FormData, edits: unknown): { data: FormData; errors: string[] } {
+  const raw = edits && typeof edits === 'object' && !Array.isArray(edits) ? (edits as Record<string, unknown>) : {};
+  const merged: Record<string, unknown> = {};
+  for (const f of def.fields) {
+    if (f.type === 'signature') merged[f.name] = current[f.name];
+    else merged[f.name] = f.name in raw ? raw[f.name] : current[f.name];
+  }
+  return normalizeSubmission(def, merged);
+}
+
+/** Labels of the fields whose value changed, for the audit log. */
+export function changedFields(def: FormDef, before: FormData, after: FormData): string[] {
+  return def.fields.filter((f) => JSON.stringify(before[f.name] ?? '') !== JSON.stringify(after[f.name] ?? '')).map((f) => f.label);
+}
+
 /** Lower-case text the backend search box looks through. */
 export function searchText(def: FormDef, data: FormData, reference: string): string {
   const parts: string[] = [reference];
