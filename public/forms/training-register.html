@@ -138,7 +138,7 @@
     return el;
   }
   addBtn.onclick = () => { const el = addPerson(); el.querySelector('input').focus(); document.dispatchEvent(new Event('tally:change')); };
-  addPerson(); addPerson();
+  addPerson(); // one row to start; "Add attendee" adds more
   document.getElementById('tdate').valueAsDate = new Date();
 
   // Sign-off names follow the fields above as they are typed, until someone changes them by hand.
