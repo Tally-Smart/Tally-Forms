@@ -177,3 +177,11 @@ textarea{width:100%;resize:vertical;line-height:1.5}
 .review-sec .table-wrap{margin-bottom:12px}
 
 [data-install][hidden]{display:none}
+
+/* ---------- Idle sign-out warning ---------- */
+.idle-warn{position:fixed;inset:0;z-index:100;background:rgba(20,20,22,.55);display:grid;place-items:center;padding:20px}
+.idle-box{background:var(--card);border-radius:var(--radius);border-top:4px solid var(--red);box-shadow:0 20px 50px rgba(0,0,0,.3);max-width:420px;padding:22px 24px}
+.idle-box h2{margin:0 0 8px;font:800 19px var(--font-head)}
+.idle-box p{margin:0 0 16px;color:var(--muted)}
+.idle-box .idle-left{color:var(--red);font-variant-numeric:tabular-nums}
+.login-notice{background:var(--warn-bg);color:var(--warn);font-weight:600;font-size:13px;padding:9px 12px;border-radius:var(--radius-sm);margin:0 0 6px}

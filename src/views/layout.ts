@@ -1,4 +1,5 @@
 import type { SessionUser } from '../auth.js';
+import { config } from '../config.js';
 import { html, raw, type Raw } from '../lib/html.js';
 
 // Small outline icons (24px grid, drawn with currentColor), like the Tally Smart console.
@@ -43,7 +44,8 @@ const HEAD = (title: string) => html`<meta charset="utf-8">
 <link rel="stylesheet" href="/assets/admin.css">`;
 
 export function adminPage(opts: { title: string; active: string; user: SessionUser; body: Raw; kicker?: string }): string {
-  return html`<!DOCTYPE html><html lang="en"><head>${HEAD(opts.title)}</head><body>
+  // data-idle-minutes switches on the idle sign-out in admin.js (warning first, then sign out).
+  return html`<!DOCTYPE html><html lang="en"><head>${HEAD(opts.title)}</head><body data-idle-minutes="${config.sessionIdleMinutes}">
 <header class="bar-top">
   <a class="logo" href="/admin"><img src="/assets/tally-icon.png" alt=""><span><b>Tally</b> Forms</span></a>
   <nav class="nav">${NAV.map((n) => html`<a href="${n.href}" class="${n.id === opts.active ? 'on' : ''}">${icon(n.id)}${n.label}</a>`)}</nav>
@@ -62,13 +64,14 @@ export function adminPage(opts: { title: string; active: string; user: SessionUs
 </body></html>`.value;
 }
 
-export function loginPage(next: string): string {
+export function loginPage(next: string, notice = ''): string {
   return html`<!DOCTYPE html><html lang="en"><head>${HEAD('Sign in')}</head><body class="login-body">
 <div class="login">
   <div class="login-head"><img src="/assets/tally-logo-light.png" alt="Tally Solutions"><h1><b>Tally</b> Forms</h1><span>Backend sign-in</span></div>
   <form class="login-form" data-api="/api/auth/login" data-done="${next}">
     <label class="fld"><span>Email</span><input name="email" type="email" autocomplete="username" required autofocus></label>
     <label class="fld"><span>Password</span><input name="password" type="password" autocomplete="current-password" required></label>
+    ${notice ? html`<p class="login-notice" role="status">${notice}</p>` : ''}
     <p class="form-msg"></p>
     <button class="btn btn-primary" type="submit">Sign in</button>
   </form>

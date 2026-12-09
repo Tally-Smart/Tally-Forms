@@ -15,6 +15,8 @@ export interface SessionUser {
 declare module 'fastify' {
   interface FastifyRequest {
     user: SessionUser | null;
+    /** The session cookie belonged to a sign-in that ended because it was left idle. */
+    sessionIdleExpired: boolean;
   }
 }
 
@@ -33,30 +35,49 @@ export async function destroySession(req: FastifyRequest, reply: FastifyReply): 
   reply.clearCookie(SESSION_COOKIE, { path: '/' });
 }
 
-/** Resolve the session cookie to a user. Sessions slide: each use pushes expiry forward. */
-async function userFromToken(token: string | undefined): Promise<SessionUser | null> {
-  if (!token) return null;
+/** Extra time the server allows past the idle limit, so a "still here" ping in flight is never refused. */
+export const IDLE_GRACE_SECONDS = 60;
+
+/** Seconds without activity after which the server stops accepting a session. 0 = never. */
+export function idleLimitSeconds(): number {
+  return config.sessionIdleMinutes > 0 ? config.sessionIdleMinutes * 60 + IDLE_GRACE_SECONDS : 0;
+}
+
+type Lookup = { user: SessionUser | null; idleExpired: boolean };
+
+/**
+ * Resolve the session cookie to a user. Every use counts as activity (last_seen_at) and slides the
+ * overall expiry forward. A session left idle past the limit is deleted and reported as idleExpired.
+ */
+async function userFromToken(token: string | undefined): Promise<Lookup> {
+  if (!token) return { user: null, idleExpired: false };
   const hash = sha256(token);
-  const row = await one<SessionUser & { expires_at: Date }>(
-    `SELECT u.id, u.email, u.name, s.expires_at
+  const row = await one<SessionUser & { expires_at: Date; idle_seconds: number }>(
+    `SELECT u.id, u.email, u.name, s.expires_at, EXTRACT(EPOCH FROM now() - s.last_seen_at)::float8 AS idle_seconds
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active`,
     [hash],
   );
-  if (!row) return null;
-  const newExpiry = Date.now() + config.sessionTtlHours * 3600_000;
-  if (newExpiry - row.expires_at.getTime() > 3600_000) {
-    await query('UPDATE sessions SET expires_at = $2 WHERE token_hash = $1', [hash, new Date(newExpiry)]);
+  if (!row) return { user: null, idleExpired: false };
+  const limit = idleLimitSeconds();
+  if (limit > 0 && row.idle_seconds > limit) {
+    await query('DELETE FROM sessions WHERE token_hash = $1', [hash]);
+    return { user: null, idleExpired: true };
   }
-  return { id: row.id, email: row.email, name: row.name };
+  const newExpiry = Date.now() + config.sessionTtlHours * 3600_000;
+  await query('UPDATE sessions SET last_seen_at = now(), expires_at = GREATEST(expires_at, $2) WHERE token_hash = $1', [hash, new Date(newExpiry)]);
+  return { user: { id: row.id, email: row.email, name: row.name }, idleExpired: false };
 }
 
 export function registerAuth(app: FastifyInstance): void {
   app.decorateRequest('user', null);
+  app.decorateRequest('sessionIdleExpired', false);
   app.addHook('onRequest', async (req) => {
     // Public form pages and assets never need the session lookup.
     if (req.url.startsWith('/admin') || req.url.startsWith('/api/')) {
-      req.user = await userFromToken(req.cookies[SESSION_COOKIE]);
+      const found = await userFromToken(req.cookies[SESSION_COOKIE]);
+      req.user = found.user;
+      req.sessionIdleExpired = found.idleExpired;
     }
     // CSRF protection: state-changing requests must come from our own pages.
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
@@ -75,6 +96,15 @@ export function registerAuth(app: FastifyInstance): void {
 }
 
 export function requireUser(req: FastifyRequest): SessionUser {
-  if (!req.user) throw new HttpError(401, 'Please sign in');
+  if (!req.user) {
+    if (!req.sessionIdleExpired) throw new HttpError(401, 'Please sign in');
+    throw new HttpError(401, `You were signed out after ${idleMinutesText()} without activity. Please sign in again.`, ['idle']);
+  }
   return req.user;
+}
+
+/** "5 minutes" / "1 minute", for messages about the idle sign-out. */
+export function idleMinutesText(): string {
+  const n = config.sessionIdleMinutes;
+  return `${n} minute${n === 1 ? '' : 's'}`;
 }

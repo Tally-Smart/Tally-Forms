@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { SESSION_COOKIE, createSession, destroySession, requireUser } from '../auth.js';
+import { SESSION_COOKIE, createSession, destroySession, idleMinutesText, requireUser } from '../auth.js';
+import { config } from '../config.js';
 import { one, query } from '../db.js';
 import { audit } from '../lib/audit.js';
 import { DUMMY_HASH, PASSWORD_MIN_LENGTH, hashPassword, sha256, verifyPassword } from '../lib/crypto.js';
@@ -37,9 +38,22 @@ export default async function authRoutes(app: FastifyInstance) {
   });
 
   app.post('/api/auth/logout', async (req, reply) => {
-    if (req.user) await audit(req, { action: 'auth.logout', summary: `${req.user.name} signed out` });
+    const idle = (req.body as { reason?: unknown } | undefined)?.reason === 'idle';
+    if (req.user) {
+      await audit(req, idle
+        ? { action: 'auth.idle_logout', summary: `${req.user.name} was signed out after ${idleMinutesText()} without activity` }
+        : { action: 'auth.logout', summary: `${req.user.name} signed out` });
+    }
     await destroySession(req, reply);
     return { ok: true };
+  });
+
+  // "Still here": the backend page sends this while the user is typing or moving the mouse
+  // without otherwise talking to the server, so their sign-in stays open. The lookup in
+  // registerAuth already marked the session as active.
+  app.post('/api/auth/ping', async (req) => {
+    requireUser(req);
+    return { ok: true, idleMinutes: config.sessionIdleMinutes };
   });
 
   app.post('/api/auth/password', async (req) => {

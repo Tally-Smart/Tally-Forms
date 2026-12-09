@@ -17,7 +17,12 @@
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     const out = await res.json().catch(() => ({}));
-    if (res.status === 401 && !url.includes('/auth/login')) { location.href = '/admin/login?next=' + encodeURIComponent(location.pathname + location.search); throw new Error('Please sign in'); }
+    if (res.status === 401 && !url.includes('/auth/login')) {
+      const idle = !!(out.details && out.details.includes('idle'));
+      if (idle) keepUnsaved();
+      location.href = '/admin/login?' + (idle ? 'idle=1&' : '') + 'next=' + encodeURIComponent(location.pathname + location.search);
+      throw new Error('Please sign in');
+    }
     if (!res.ok) throw new Error((out.error || 'Something went wrong') + (out.details && out.details.length ? ': ' + out.details.join('; ') : ''));
     return out;
   }
@@ -85,6 +90,110 @@
     box.addEventListener('input', update); box.addEventListener('change', update); update();
     $('.pf-copy', box).addEventListener('click', () => copy(out.value));
   });
+
+  // ---------------------------------------------------------------- idle sign-out
+  // After SESSION_IDLE_MINUTES (default 5) without a key press, click, scroll or mouse movement in
+  // any open backend tab, the user is signed out. A warning with a countdown shows for the last
+  // minute. Unsaved edits in a form on the page are kept in this tab and put back after signing in.
+  const idleMinutes = Number(document.body.dataset.idleMinutes || 0);
+  const DRAFT_KEY = 'tf_unsaved:' + location.pathname + location.search;
+  const draftForms = () => $$('form[data-api]').filter(f => !f.closest('.login'));
+  const keepable = el => el.name && !el.disabled && !['password', 'file', 'submit', 'button', 'hidden'].includes(el.type);
+
+  draftForms().forEach(f => ['input', 'change'].forEach(ev => f.addEventListener(ev, () => { f.dataset.dirty = '1'; })));
+
+  function keepUnsaved() {
+    const forms = draftForms()
+      .map((f, i) => f.dataset.dirty ? { i, fields: [...f.elements].filter(keepable).map(el => (el.type === 'radio' || el.type === 'checkbox') ? el.checked : el.value) } : null)
+      .filter(Boolean);
+    try { if (forms.length) sessionStorage.setItem(DRAFT_KEY, JSON.stringify(forms)); } catch { /* storage full or blocked */ }
+  }
+
+  (function restoreUnsaved() {
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null'); sessionStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
+    if (!saved || !idleMinutes) return;
+    const forms = draftForms();
+    let restored = false;
+    saved.forEach(({ i, fields }) => {
+      const f = forms[i]; if (!f) return;
+      const els = [...f.elements].filter(keepable);
+      if (els.length !== fields.length) return; // the page changed shape; don't guess
+      els.forEach((el, k) => { if (el.type === 'radio' || el.type === 'checkbox') el.checked = !!fields[k]; else el.value = fields[k]; });
+      f.dataset.dirty = '1';
+      f.dispatchEvent(new Event('input', { bubbles: true }));
+      restored = true;
+    });
+    if (restored) setTimeout(() => toast('Your unsaved changes were put back. Remember to save them.', true), 300);
+  })();
+
+  if (idleMinutes > 0) {
+    const LIMIT = idleMinutes * 60000;
+    const WARN = Math.min(60000, LIMIT / 2);
+    const PING_EVERY = 30000;
+    const ACT = 'tf_last_activity', PING = 'tf_last_ping';
+    const read = k => { try { return Number(localStorage.getItem(k)) || 0; } catch { return 0; } };
+    const write = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* private mode */ } };
+    let mine = Date.now(), pinged = Date.now(), leaving = false, box = null;
+    const title = document.title;
+    write(ACT, mine); write(PING, pinged); // loading this page was activity
+
+    // Activity in any open backend tab keeps all of them signed in.
+    const lastActivity = () => Math.max(mine, read(ACT));
+
+    const signOut = () => {
+      if (leaving) return;
+      leaving = true;
+      keepUnsaved();
+      const go = () => { location.href = '/admin/login?idle=1&next=' + encodeURIComponent(location.pathname + location.search); };
+      fetch('/api/auth/logout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reason: 'idle' }) }).then(go, go);
+    };
+
+    // Tell the server we're still here (it ends sign-ins it hasn't heard from in time).
+    const ping = () => {
+      pinged = Date.now(); write(PING, pinged);
+      fetch('/api/auth/ping', { method: 'POST' }).then(r => { if (r.status === 401) signOut(); }, () => { /* offline: tries again on the next activity */ });
+    };
+
+    const warning = msLeft => {
+      if (!box) {
+        box = document.createElement('div');
+        box.className = 'idle-warn';
+        box.innerHTML = '<div class="idle-box" role="alertdialog" aria-modal="true" aria-labelledby="idle-h" aria-describedby="idle-p">' +
+          '<h2 id="idle-h">Are you still there?</h2>' +
+          '<p id="idle-p">You will be signed out in <b class="idle-left"></b> because nothing has happened for a while. ' +
+          'Anything you have not saved on this page will be kept and put back when you sign in again.</p>' +
+          '<button type="button" class="btn btn-primary">Stay signed in</button></div>';
+        document.body.append(box);
+        $('button', box).focus();
+      }
+      const s = Math.max(0, Math.ceil(msLeft / 1000));
+      const left = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+      $('.idle-left', box).textContent = left;
+      document.title = '(' + left + ') Signing out – Tally Forms';
+    };
+
+    const tick = () => {
+      if (leaving) return;
+      const idle = Date.now() - lastActivity();
+      if (idle >= LIMIT) return signOut();
+      if (idle >= LIMIT - WARN) return warning(LIMIT - idle);
+      if (box) { box.remove(); box = null; document.title = title; }
+    };
+
+    const activity = () => {
+      if (leaving) return;
+      const now = Date.now();
+      if (now - mine < 1000) return;
+      mine = now; write(ACT, now);
+      if (now - Math.max(pinged, read(PING)) >= PING_EVERY) ping();
+      tick();
+    };
+
+    ['mousedown', 'mousemove', 'keydown', 'wheel', 'scroll', 'touchstart', 'input'].forEach(ev => window.addEventListener(ev, activity, { capture: true, passive: true }));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+    setInterval(tick, 1000);
+  }
 
   // Whole table row opens the submission
   $$('tr[data-href]').forEach(tr => tr.addEventListener('click', e => { if (!e.target.closest('a,button')) location.href = tr.dataset.href; }));
