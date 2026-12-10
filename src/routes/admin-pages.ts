@@ -194,12 +194,12 @@ export default async function adminPages(app: FastifyInstance) {
     // A site report the technician is still working on (only they make the final submit).
     const inProgress = sub.status === 'draft';
     const deleteBtn = html`<button class="btn btn-danger" data-api="/api/admin/submissions/${sub.id}" data-method="DELETE" data-confirm="Delete ${sub.reference} permanently?${draft ? '' : ' Its PDF and Excel row are removed too.'}" data-done="/admin/submissions?form=${def.slug}">Delete</button>`;
+    const techTo = technicianEmail(sub);
     const emailBtn =
       sub.email_status === 'not_sent'
-        ? html`<button class="btn btn-primary" data-api="/api/admin/submissions/${sub.id}/email" data-confirm="Email ${sub.reference} to the ${def.title} recipients now?" data-done="reload" data-ok="Email step finished">${icon('mail')}Email now</button>`
+        ? html`<button class="btn btn-primary" data-api="/api/admin/submissions/${sub.id}/email" data-confirm="Email ${sub.reference} to the ${def.title} recipients${techTo ? ` and the technician (${techTo})` : ''} now?" data-done="reload" data-ok="Email step finished">${icon('mail')}Email now</button>`
         : html`<button class="btn btn-ghost" data-api="/api/admin/submissions/${sub.id}/email" data-done="reload" data-ok="Email step finished">Send email again</button>`;
     // Copies emailed to the technician (draft on their submit, final on the PM's final submit).
-    const techTo = technicianEmail(sub);
     const techLog = sub.tech_emails ?? [];
     const techBox =
       techTo || techLog.length
@@ -237,7 +237,7 @@ export default async function adminPages(app: FastifyInstance) {
           : draft && def.kind === 'site-report'
           ? html`<p class="warn-text">Submitted by the technician as a first draft. Check the drawings, photos, marks and descriptions and correct anything that is wrong, then make the <b>Final submit</b>. Only then is the PDF made, and you send it with <b>Email now</b>.</p>`
           : draft
-          ? html`<p class="warn-text">Waiting for review. A project manager checks this, fills in the TALQ number and makes the final submit. Only then is the PDF made and the email sent${techTo ? ' (the technician gets the final copy automatically)' : ''}.</p>`
+          ? html`<p class="warn-text">Waiting for review. A project manager checks this, fills in the TALQ number and makes the final submit. Only then is the PDF made and the email sent${techTo ? ` (to the ${def.title} recipients and the technician, ${techTo})` : ''}.</p>`
           : sub.email_status === 'not_sent'
             ? html`<p class="warn-text">Finalised but not emailed yet. Check the PDF, then press <b>Email now</b>.</p>`
             : ''

@@ -230,7 +230,10 @@ export async function emailSubmission(sub: SubmissionRow): Promise<string> {
   if (!def) return 'failed';
   if (sub.status === 'review') return 'awaiting_review';
   if (sub.status !== 'final') return sub.email_status;
-  const to = await getRecipients(def.slug);
+  // The technician (if they gave their email) gets the final copy in the same email.
+  const tech = technicianEmail(sub);
+  const recipients = await getRecipients(def.slug);
+  const to = tech && !recipients.includes(tech) ? [...recipients, tech] : recipients;
   let status: string;
   let error: string | null = null;
   if (!to.length) status = 'no_recipients';
@@ -278,6 +281,13 @@ export async function emailSubmission(sub: SubmissionRow): Promise<string> {
     [sub.id, status, error, to],
   );
   sub.email_status = status;
+  if (tech && status !== 'no_recipients') {
+    const entry: TechEmail = { kind: 'final', to: tech, status: status === 'sent' ? 'sent' : status === 'not_configured' ? 'not_configured' : 'failed', at: new Date().toISOString() };
+    if (error) entry.error = error.slice(0, 300);
+    await query(`UPDATE submissions SET tech_emails = tech_emails || $2::jsonb WHERE id = $1`, [sub.id, JSON.stringify([entry])]).catch((e) =>
+      log.error(e, 'Could not record the technician email'),
+    );
+  }
   return status;
 }
 
@@ -307,7 +317,10 @@ function techMail(def: FormDef, sub: SubmissionRow, kind: 'draft' | 'final') {
   return { subject, text: `${intro}\n`, html };
 }
 
-/** Email the technician a copy: 'draft' after they submit, 'final' after the PM's final submit. Never throws. */
+/**
+ * Email the technician their own copy: 'draft' after they submit; 'final' only when sent again from
+ * the backend (normally the final copy goes with Email now, see emailSubmission). Never throws.
+ */
 export async function emailTechnician(id: string, kind: 'draft' | 'final'): Promise<TechEmail | null> {
   const sub = await getSubmission(id);
   const def = sub && getForm(sub.form_slug);

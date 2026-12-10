@@ -75,14 +75,7 @@ export default async function adminApi(app: FastifyInstance) {
       throw e;
     }
     await audit(req, { action: 'submission.finalise', summary: `Final submit of ${before} as ${done.reference}`, detail: { changed } });
-    // The technician gets the final copy straight away (the PM recipients still get it with "Email now").
-    const tech = technicianEmail(done);
-    if (tech) {
-      void emailTechnician(done.id, 'final').then((r) => {
-        if (r) audit(req, { action: 'submission.tech_email', summary: `Final copy of ${done.reference} to technician ${tech} (${r.status.replace('_', ' ')})` }).catch(() => {});
-      });
-    }
-    return { ok: true, id: done.id, reference: done.reference, techEmail: tech };
+    return { ok: true, id: done.id, reference: done.reference };
   });
 
   // Send the technician their copy again (draft while waiting for review, otherwise the final copy).
