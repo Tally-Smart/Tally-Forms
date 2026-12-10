@@ -67,7 +67,9 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
     old). The manager uploads the employment contract and adds official warnings (verbal, written, final written; date,
     what for, details, optional signed PDF) on the Employees page. The employee sees their own contract and warnings
     read-only. Personal information has separate ID and passport numbers and an employment start date (length shown).
-  - Users: only the manager and the developer add users or change access (roles, passwords, disable). Others see the list.
+  - Users: only the manager and the developer add users or change access. Each user has an **Edit** page (`/admin/users/<id>/edit`):
+    name, email (login), job title, hard password reset (no old password needed), access, disable and delete. Users change
+    their own password under their name, which needs their current password. Others see the list only.
   - Suggestion box (`/admin/portal/suggestion-box`): employees post an idea or concern (category, title, text), optionally
     **anonymously**. Only the manager reads them (Manager portal card, `/admin/suggestion-box`), sets a status (New, Under
     consideration, Planned, Done, Not taken further) and comments back; the employee is emailed and sees the comments in
