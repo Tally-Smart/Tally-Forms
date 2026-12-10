@@ -12,7 +12,10 @@ export interface SessionUser {
   name: string;
   /** The one user who sets the status of suggestions. */
   isDeveloper: boolean;
-  /** The one user who accepts or denies leave requests. */
+  /**
+   * Manager rights: accept or deny leave, the Leave and Employees tabs. The one manager has them, and
+   * (for now) so does the developer; see hasManagerRights.
+   */
   isManager: boolean;
   /** Technicians only reach Site Reports, and only the reports they started. */
   isTechnician: boolean;
@@ -74,7 +77,7 @@ async function userFromToken(token: string | undefined): Promise<Lookup> {
   }
   const newExpiry = Date.now() + config.sessionTtlHours * 3600_000;
   await query('UPDATE sessions SET last_seen_at = now(), expires_at = GREATEST(expires_at, $2) WHERE token_hash = $1', [hash, new Date(newExpiry)]);
-  return { user: { id: row.id, email: row.email, name: row.name, isDeveloper: row.is_developer, isManager: row.is_manager, isTechnician: row.role === 'technician' }, idleExpired: false };
+  return { user: { id: row.id, email: row.email, name: row.name, isDeveloper: row.is_developer, isManager: hasManagerRights(row), isTechnician: row.role === 'technician' }, idleExpired: false };
 }
 
 export function registerAuth(app: FastifyInstance): void {
@@ -155,4 +158,12 @@ export function requireManager(req: FastifyRequest): SessionUser {
   const u = requireStaff(req);
   if (!u.isManager) throw new HttpError(403, 'Only the manager can accept or deny leave');
   return u;
+}
+
+/**
+ * The manager has manager rights. For now the developer has them too, so the developer can see and do
+ * everything. Switch this off with DEVELOPER_HAS_MANAGER_RIGHTS=false in .env (no code change needed).
+ */
+export function hasManagerRights(u: { is_manager: boolean; is_developer: boolean }): boolean {
+  return u.is_manager || (config.developerHasManagerRights && u.is_developer);
 }

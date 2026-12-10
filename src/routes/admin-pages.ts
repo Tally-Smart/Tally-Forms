@@ -503,14 +503,14 @@ export default async function adminPages(app: FastifyInstance) {
                      ? html`<button class="link" data-api="/api/admin/users/${u.id}/role" data-body='${raw(JSON.stringify({ role: 'user' }))}' data-confirm="Make ${u.name} a normal user? They will see everything in the backend." data-done="reload" data-ok="Access changed">Make user</button>`
                      : html`<button class="link" data-api="/api/admin/users/${u.id}/role" data-body='${raw(JSON.stringify({ role: 'technician' }))}' data-confirm="Make ${u.name} a technician? They will only see the site reports they started." data-done="reload" data-ok="Access changed">Make technician</button>`}
                    ${user.isDeveloper && u.active && u.role !== 'technician' ? html`<button class="link" data-api="/api/admin/users/${u.id}/developer" data-confirm="Make ${u.name} the developer? You will no longer be able to update the status of suggestions." data-done="reload" data-ok="Developer changed">Make developer</button>` : ''}
-                   ${user.isManager && u.active && u.role !== 'technician' ? html`<button class="link" data-api="/api/admin/users/${u.id}/manager" data-confirm="Make ${u.name} the manager? They will accept or deny leave, and you no longer can." data-done="reload" data-ok="Manager changed">Make manager</button>` : ''}
+                   ${user.isManager && u.active && u.role !== 'technician' ? html`<button class="link" data-api="/api/admin/users/${u.id}/manager" data-confirm="Make ${u.name} the manager? They will accept or deny leave and see the Employees tab${user.isDeveloper && config.developerHasManagerRights ? '. As developer you keep these rights.' : ', and you no longer can.'}" data-done="reload" data-ok="Manager changed">Make manager</button>` : ''}
                    <button class="link" data-api="/api/admin/users/${u.id}" data-body='${raw(JSON.stringify({ active: !u.active }))}' data-done="reload" ${u.active ? raw(`data-confirm="Disable this user? They are signed out straight away."`) : ''}>${u.active ? 'Disable' : 'Enable'}</button>`
             }</td></tr>`;
     const body = html`
       <section class="card user-box">
         <div class="card-h"><h2>Users</h2><span class="pill">${staff.length}</span></div>
         <p class="hint">Project managers and office staff. They can do everything in the backend, except that only the <b>developer</b> updates the status of suggestions
-          and only the <b>manager</b> accepts or denies leave. There is one of each, and both stay normal users.</p>
+          and only the <b>manager</b> accepts or denies leave${config.developerHasManagerRights ? ' (for now the developer can do this too)' : ''}. There is one of each, and both stay normal users.</p>
         <div class="table-wrap"><table class="grid">
           <thead><tr><th>Name</th><th>Email</th><th>Roles</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
           <tbody>${staff.length ? staff.map(row) : html`<tr><td colspan="6" class="empty">No users yet.</td></tr>`}</tbody></table></div>
