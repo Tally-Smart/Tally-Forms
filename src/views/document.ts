@@ -68,6 +68,10 @@ body{margin:0;font-family:"Inter","Liberation Sans",Arial,sans-serif;font-size:1
 .sig.small .typed{font-size:13pt}
 .sig-note{font-size:7pt;color:#6B6B74}
 .note{font-size:8pt;color:#6B6B74;margin:6px 0 0}
+.photos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.photo{margin:0;border:1px solid #D9D9DE;break-inside:avoid;background:#FAFAFB}
+.photo img{display:block;width:100%;height:250px;object-fit:contain;background:#fff}
+.photo figcaption{font-size:7.5pt;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#6B6B74;padding:5px 8px;border-top:1px solid #D9D9DE}
 .foot{display:flex;justify-content:space-between;margin:18px 24px 0;padding-top:8px;border-top:1px solid #D9D9DE;font-size:7.5pt;color:#6B6B74}
 `;
 
@@ -117,7 +121,21 @@ export interface DocSubmission {
   status?: string;
 }
 
-export function documentHtml(def: FormDef, sub: DocSubmission): string {
+export interface DocPhoto {
+  name: string;
+  mime: string;
+  bytes: Buffer;
+}
+
+/** Photos two per row, numbered, kept whole on a page. */
+function photoGrid(photos: DocPhoto[]): Raw {
+  if (!photos.length) return html`<div class="cells c1"><div class="cell"><span class="val empty">No photos were added</span></div></div>`;
+  return html`<div class="photos">${photos.map(
+    (p, i) => html`<figure class="photo"><img src="data:${p.mime};base64,${p.bytes.toString('base64')}" alt="Photo ${i + 1}"><figcaption>Photo ${i + 1} of ${photos.length}</figcaption></figure>`,
+  )}</div>`;
+}
+
+export function documentHtml(def: FormDef, sub: DocSubmission, opts: { photos?: DocPhoto[] } = {}): string {
   const d = sub.data;
   const submitted = sub.created_at.toLocaleString('en-ZA', {
     day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Johannesburg',
@@ -128,7 +146,9 @@ export function documentHtml(def: FormDef, sub: DocSubmission): string {
     const computed = (def.computed ?? []).filter((c) => c.section === s.id);
     let body: Raw;
 
-    if (s.layout === 'table') {
+    if (opts.photos && s.id === 'photos') {
+      body = photoGrid(opts.photos);
+    } else if (s.layout === 'table') {
       const cols = [
         ...fields.map((f) => ({ label: f.label, value: displayValue(f.type, d[f.name]) + (f.name.startsWith('km') && d[f.name] !== '' ? ' km' : '') })),
         ...computed.map((c) => ({ label: c.label, value: displayValue('computed', d[c.name]) })),

@@ -7,6 +7,7 @@ import { normalizeSubmission } from '../forms/validate.js';
 import { HttpError } from '../lib/errors.js';
 import { html, jsonForScript, raw } from '../lib/html.js';
 import { createSubmission, processSubmission } from '../lib/submissions.js';
+import { cleanCallout, createCallout, processCallout } from '../callouts/model.js';
 
 // Simple per-IP limit on public submissions.
 const hits = new Map<string, number[]>();
@@ -80,13 +81,23 @@ export default async function publicRoutes(app: FastifyInstance) {
   app.post<{ Params: { slug: string } }>('/api/forms/:slug/submissions', async (req, reply) => {
     const def = getForm(req.params.slug);
     if (!def) throw new HttpError(404, 'Form not found');
-    const body = (req.body ?? {}) as { data?: unknown; hp?: unknown; ms?: unknown };
+    const body = (req.body ?? {}) as { data?: unknown; hp?: unknown; ms?: unknown; photos?: unknown };
     // Spam traps: a hidden field people never see, and forms filled in impossibly fast.
     if ((typeof body.hp === 'string' && body.hp !== '') || (typeof body.ms === 'number' && body.ms < 2500)) {
       req.log.warn({ ip: req.ip }, 'Submission rejected as spam');
       throw new HttpError(400, 'The form could not be submitted. Please try again.');
     }
     if (!allowSubmit(req.ip)) throw new HttpError(429, 'Too many submissions from this device. Please try again later.');
+    if (def.kind === 'callout') {
+      // A client's callout: saved with its photos, then PDF, emails (people set for the form, and
+      // the client's confirmation) and Excel happen in the background.
+      const c = cleanCallout(body.data, body.photos);
+      if (c.errors.length) throw new HttpError(400, 'Please check the form', c.errors);
+      const sub = await createCallout(c.data, c.photos, { ip: req.ip, userAgent: String(req.headers['user-agent'] ?? '') });
+      req.log.info({ reference: sub.reference, photos: c.photos.length }, 'Callout logged');
+      void processCallout(sub.id);
+      return reply.status(201).send({ reference: sub.reference, review: false });
+    }
     const { data, errors } = normalizeSubmission(def, body.data);
     if (errors.length) throw new HttpError(400, 'Please check the form', errors);
     const sub = await createSubmission(def, data, { ip: req.ip, userAgent: String(req.headers['user-agent'] ?? '') });

@@ -5,7 +5,7 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
 
 ## What it does
 
-- **Public form links** – `/f/signoff-handover`, `/f/training-register`, `/f/site-report`. No sign-in needed; send by WhatsApp or email.
+- **Public form links** – `/f/signoff-handover`, `/f/training-register`, `/f/site-report`, `/f/callout`. No sign-in needed; send by WhatsApp or email.
   Technicians can press **Share link** on a form to send the client a link with the job details already filled in.
 - **Every submission** is saved, turned into a PDF in the Tally job-card layout, added as a row to the Excel
   workbook (one sheet per form type, with a link to the PDF), and emailed with the PDF to the people set for that form type.
@@ -25,6 +25,14 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
   every photo's numbered marker, then each numbered photo with its description and a close-up of the drawing where it was
   taken) and the Excel row. **Email now** sends it, as for the other forms. The technician's link then shows the PDF.
   Drawings and photos are kept in the database (`submission_files`). The backend shows unsubmitted reports as **In progress**.
+- **Callout** (`/f/callout`, for clients). A client logs a fault or service request: company, contact, site, system,
+  urgency (Low / Normal / Urgent, no response time promised), where on site, what's wrong and up to 6 photos (shrunk on the
+  phone to 1600 px JPEG, kept in `submission_files`). It gets its reference straight away (`CO-261210-AB12`), the PDF, the
+  Excel row, and is emailed to the people set under Forms & links. The client gets a confirmation email. Their details are
+  remembered on that device for the next callout. In the backend, **Callouts** (`/admin/callouts`) tracks each one:
+  New → Scheduled (date, optional time, technician) → In progress → Completed, or Cancelled, with internal notes and a
+  history. The client is emailed when it is scheduled (or rescheduled) and completed, with an optional message.
+  Open callouts are kept past the retention period until they are closed.
 - **Backend** (`/admin`, sign-in needed, everyone has the same rights):
   - Submissions per form type, with a search box (TALQ number, client, site, technician, sales person…), date filter, PDF and Excel download
   - Forms & links – public links, pre-filled link builder, email recipients per form type

@@ -164,6 +164,13 @@ export async function renderDocument(def: FormDef, sub: SubmissionRow): Promise<
     );
     return siteReportHtml(def, sub, files.rows);
   }
+  if (def.kind === 'callout') {
+    const photos = await query<{ name: string; mime: string; bytes: Buffer }>(
+      `SELECT name, mime, bytes FROM submission_files WHERE submission_id = $1 AND kind = 'photo' ORDER BY position`,
+      [sub.id],
+    );
+    return documentHtml(def, sub, { photos: photos.rows });
+  }
   return documentHtml(def, sub);
 }
 
@@ -195,7 +202,15 @@ export function pdfFileName(def: FormDef, sub: SubmissionRow): string {
 
 export async function refreshExcel(): Promise<void> {
   await rebuildExcel(
-    async () => (await query<ExcelRow>(`SELECT id, form_slug, reference, created_at, data, email_status FROM submissions WHERE status = 'final' ORDER BY created_at`)).rows,
+    async () =>
+      (
+        await query<ExcelRow>(
+          `SELECT s.id, s.form_slug, s.reference, s.created_at, s.data, s.email_status,
+                  c.status AS callout_status, to_char(c.scheduled_date, 'YYYY-MM-DD') AS scheduled_date, c.scheduled_time, c.technician
+             FROM submissions s LEFT JOIN callouts c ON c.submission_id = s.id
+            WHERE s.status = 'final' ORDER BY s.created_at`,
+        )
+      ).rows,
     (e) => log.error(e, 'Excel rebuild failed'),
   );
 }
@@ -275,10 +290,15 @@ export async function deleteSubmission(sub: SubmissionRow): Promise<void> {
   if (sub.pdf_file) await fs.rm(path.join(pdfDir(), sub.pdf_file), { force: true });
 }
 
-/** Delete submissions older than the retention setting. */
+/** Delete submissions older than the retention setting. Callouts that are still open are kept until they are closed. */
 export async function retentionSweep(): Promise<number> {
   const days = await getRetentionDays();
-  const old = await query<SubmissionRow>(`SELECT * FROM submissions WHERE created_at < now() - make_interval(days => $1)`, [days]);
+  const old = await query<SubmissionRow>(
+    `SELECT s.* FROM submissions s
+      WHERE s.created_at < now() - make_interval(days => $1)
+        AND NOT EXISTS (SELECT 1 FROM callouts c WHERE c.submission_id = s.id AND c.status IN ('new', 'scheduled', 'in_progress'))`,
+    [days],
+  );
   for (const s of old.rows) await deleteSubmission(s);
   if (old.rows.length) {
     await audit(null, {

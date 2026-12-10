@@ -70,8 +70,9 @@ export interface FormDef {
   /**
    * 'site-report': drawings and photos pinned on them, kept in submission_files. The technician
    * keeps editing a draft through a private link and makes the final submit; see src/site-report/.
+   * 'callout': a client's service ticket with photos and a tracker; see src/callouts/.
    */
-  kind?: 'site-report';
+  kind?: 'site-report' | 'callout';
   description: string;
   page: string; // file in public/forms/
   sections: SectionDef[];
