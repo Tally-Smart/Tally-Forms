@@ -16,10 +16,9 @@
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="/"><img src="/assets/tally-icon.png" alt=""><span><b>Tally</b> Forms</span></a>
+  <a class="brand" href="/admin"><img src="/assets/tally-icon.png" alt=""><span><b>Tally</b> Forms</span></a>
   <span class="crumb">Site Report</span>
-  <div class="topbar-actions"><button type="button" class="share-btn" data-report-link hidden>
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>Report link</button></div>
+  <div class="topbar-actions"></div>
 </header>
 
 <main class="sr">
@@ -30,11 +29,7 @@
 
   <!-- Start: pick up a report from this device or start a new one -->
   <div id="start" hidden>
-    <p class="intro">Upload the site drawings, then walk the site taking photos. Mark on the drawing where each photo was taken and describe it. The report saves as you go and stays editable until you press Submit. The project manager then checks it and makes the final PDF report.</p>
-    <section class="sec" id="mine" hidden>
-      <h2 class="sec-h">Your reports on this device</h2>
-      <ul class="mine-list"></ul>
-    </section>
+    <p class="intro">Upload the site drawings, then walk the site taking photos. Mark on the drawing where each photo was taken and describe it. The report saves as you go, so you can carry on another day. Press Submit when you are done: the project manager then checks it and makes the final PDF report.</p>
     <form class="sec" id="new-report" novalidate>
       <h2 class="sec-h"><span class="badge">01</span>Start a new report</h2>
       <div class="cells">
@@ -45,7 +40,7 @@
       </div>
       <div class="form-errors" hidden></div>
       <div class="actions">
-        <span class="note">You get a private link to the report, so you can add drawings on a computer and photos on your phone.</span>
+        <span class="note">Find it again any time under <b>My site reports</b>, on your computer or your phone, so you can add drawings on one and photos on the other.</span>
         <button type="submit" class="btn btn-primary">Start report
           <svg width="14" height="14" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       </div>
@@ -54,6 +49,7 @@
 
   <!-- Editor -->
   <div id="editor" hidden>
+    <div class="review-note" id="review-note" hidden><b>Submitted to the project manager.</b> You can still make changes until they make the final submit. Changes save automatically.</div>
     <section class="sec" id="s-details">
       <h2 class="sec-h"><span class="badge">01</span>Site details</h2>
       <div class="cells" id="details">
@@ -66,7 +62,7 @@
 
     <section class="sec" id="s-drawings">
       <h2 class="sec-h"><span class="badge">02</span>Drawings<small id="dw-count"></small></h2>
-      <p class="sec-p">Add the site drawings before you start walking. PDF drawings are turned into pictures (one per page). Easiest on a computer: open the report link there, add the drawings, then carry on with photos on your phone.</p>
+      <p class="sec-p">Add the site drawings before you start walking. PDF drawings are turned into pictures (one per page). Easiest on a computer: sign in there, open the report from My site reports and add the drawings, then carry on with photos on your phone.</p>
       <div class="dw-list"></div>
       <label class="add-btn file-btn" id="add-drawing"><input type="file" accept="application/pdf,image/*" multiple hidden>
         <svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>Add drawings (PDF or picture)</label>
@@ -102,7 +98,9 @@
     <div class="done-actions">
       <a class="btn btn-primary" id="pdf-open" target="_blank" rel="noopener">Open PDF report</a>
       <a class="btn btn-ghost" id="pdf-download">Download PDF</a>
-      <a class="btn btn-ghost" href="/f/site-report">Start a new report</a>
+      <button type="button" class="btn btn-ghost" id="keep-editing">Keep editing</button>
+      <a class="btn btn-ghost" data-my-reports href="/admin/site-reports">My site reports</a>
+      <a class="btn btn-ghost" href="/admin/site-reports/new">Start a new report</a>
     </div>
   </section>
 

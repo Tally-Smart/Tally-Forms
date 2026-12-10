@@ -12,7 +12,11 @@ export interface SessionUser {
   name: string;
   /** The one user who sets the status of suggestions. */
   isDeveloper: boolean;
+  /** Technicians only reach Site Reports, and only the reports they started. */
+  isTechnician: boolean;
 }
+
+export type Role = 'user' | 'technician';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -54,8 +58,8 @@ type Lookup = { user: SessionUser | null; idleExpired: boolean };
 async function userFromToken(token: string | undefined): Promise<Lookup> {
   if (!token) return { user: null, idleExpired: false };
   const hash = sha256(token);
-  const row = await one<{ id: string; email: string; name: string; is_developer: boolean; expires_at: Date; idle_seconds: number }>(
-    `SELECT u.id, u.email, u.name, u.is_developer, s.expires_at, EXTRACT(EPOCH FROM now() - s.last_seen_at)::float8 AS idle_seconds
+  const row = await one<{ id: string; email: string; name: string; is_developer: boolean; role: Role; expires_at: Date; idle_seconds: number }>(
+    `SELECT u.id, u.email, u.name, u.is_developer, u.role, s.expires_at, EXTRACT(EPOCH FROM now() - s.last_seen_at)::float8 AS idle_seconds
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active`,
     [hash],
@@ -68,18 +72,28 @@ async function userFromToken(token: string | undefined): Promise<Lookup> {
   }
   const newExpiry = Date.now() + config.sessionTtlHours * 3600_000;
   await query('UPDATE sessions SET last_seen_at = now(), expires_at = GREATEST(expires_at, $2) WHERE token_hash = $1', [hash, new Date(newExpiry)]);
-  return { user: { id: row.id, email: row.email, name: row.name, isDeveloper: row.is_developer }, idleExpired: false };
+  return { user: { id: row.id, email: row.email, name: row.name, isDeveloper: row.is_developer, isTechnician: row.role === 'technician' }, idleExpired: false };
 }
 
 export function registerAuth(app: FastifyInstance): void {
   app.decorateRequest('user', null);
   app.decorateRequest('sessionIdleExpired', false);
-  app.addHook('onRequest', async (req) => {
+  app.addHook('onRequest', async (req, reply) => {
     // Public form pages and assets never need the session lookup.
     if (req.url.startsWith('/admin') || req.url.startsWith('/api/')) {
       const found = await userFromToken(req.cookies[SESSION_COOKIE]);
       req.user = found.user;
       req.sessionIdleExpired = found.idleExpired;
+    }
+    // Technicians: only Site Reports (and their own account page). Anything else sends them to
+    // their reports, or is refused for the API. Ownership of each report is checked in its routes.
+    if (req.user?.isTechnician) {
+      const p = req.url.split('?')[0];
+      if (p.startsWith('/admin') && !technicianMay(req.method, p)) {
+        if (req.method === 'GET') return reply.redirect('/admin/site-reports');
+        throw new HttpError(403, 'Technicians can only work on their own site reports.');
+      }
+      if (p.startsWith('/api/admin/') && !technicianMay(req.method, p)) throw new HttpError(403, 'Technicians can only work on their own site reports.');
     }
     // CSRF protection: state-changing requests must come from our own pages.
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
@@ -95,6 +109,22 @@ export function registerAuth(app: FastifyInstance): void {
       }
     }
   });
+}
+
+const TECH_PAGES = [/^\/admin\/site-reports\/?$/, /^\/admin\/site-reports\/(new|[0-9a-f-]{36})\/?$/i, /^\/admin\/account\/?$/, /^\/admin\/login\/?$/];
+const TECH_API = /^\/api\/admin\/site-reports(\/[0-9a-f-]{36}(\/(files(\/[0-9a-f-]{36})?|submit|pdf))?)?\/?$/i;
+
+/** What a technician may open. Everything else in the backend is for normal users only. */
+export function technicianMay(method: string, path: string): boolean {
+  if (path.startsWith('/api/admin/')) return TECH_API.test(path);
+  return (method === 'GET' || method === 'HEAD') && TECH_PAGES.some((r) => r.test(path));
+}
+
+/** Normal users (project managers): everything in the backend. */
+export function requireStaff(req: FastifyRequest): SessionUser {
+  const u = requireUser(req);
+  if (u.isTechnician) throw new HttpError(403, 'Technicians can only work on their own site reports.');
+  return u;
 }
 
 export function requireUser(req: FastifyRequest): SessionUser {

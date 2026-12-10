@@ -5,7 +5,7 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
 
 ## What it does
 
-- **Public form links** – `/f/signoff-handover`, `/f/training-register`, `/f/site-report`, `/f/callout`. No sign-in needed; send by WhatsApp or email.
+- **Public form links** – `/f/signoff-handover`, `/f/training-register`, `/f/callout`. No sign-in needed; send by WhatsApp or email.
   Technicians can press **Share link** on a form to send the client a link with the job details already filled in.
 - **Every submission** is saved, turned into a PDF in the Tally job-card layout, added as a row to the Excel
   workbook (one sheet per form type, with a link to the PDF), and emailed with the PDF to the people set for that form type.
@@ -14,16 +14,17 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
   A project manager opens it in the backend (**Review, edit & submit**), corrects it, fills in the TALQ number and
   presses **Final submit**: it gets its reference (`SO-TALQ8250-01`), PDF and Excel row. They check the PDF and press
   **Email now** to send it to the form's recipients. Signatures can't be edited; attendees can be corrected but not added or removed.
-- **Site Report** (`/f/site-report`). A technician enters the site, client, their name and date and presses **Start report**;
-  the report gets a private link (`/f/site-report/<token>`, the **Report link** button) so drawings can be added on a computer
-  and photos on a phone. Drawings: PDF (each page becomes a drawing, turned into a picture in the browser with pdf.js) or a picture.
-  Photos: **Take photo** opens the camera, then the technician taps where on the drawing they are standing and describes the photo.
-  Everything saves as they go (status `draft`, reference `SR-DRAFT-…`) and stays editable until the technician presses **Submit**:
-  it then goes to the project managers as a first draft (status `review`) and the technician's link can no longer change it.
-  A project manager opens it in the backend (**Review, edit & submit**, `/admin/site-reports/<id>`, the same editor), corrects
-  drawings, photos, marks and descriptions, and makes the **Final submit**: reference `SR-261209-AB12`, the PDF (drawings with
-  every photo's numbered marker, then each numbered photo with its description and a close-up of the drawing where it was
-  taken) and the Excel row. **Email now** sends it, as for the other forms. The technician's link then shows the PDF.
+- **Site Report** (backend only, sign-in needed since v0.1.17; old `/f/site-report` links go to the sign-in).
+  **Technicians** have their own login (Users → Access: Technician) and only see **My site reports** (`/admin/site-reports`):
+  the reports they started, never anyone else's. They press **New site report**, enter the site, client, name and date,
+  then add drawings (PDF, each page turned into a picture with pdf.js, or a picture) and photos (**Take photo**, tap where on
+  the drawing they are standing, describe it). Everything saves as they go (status `draft`, reference `SR-DRAFT-…`), so they can
+  sign in the next day and carry on. **Submit** sends it to the project managers (status `review`); the technician can still
+  change it until a project manager makes the final submit. Project managers (normal users) can also start one (**New site
+  report** under Submissions) and open any report (**Review, edit & submit**, `/admin/site-reports/<id>`, the same editor), and
+  make the **Final submit**: reference `SR-261209-AB12`, the PDF and the Excel row. **Email now** sends it, as for the other
+  forms. The technician then sees it as Final and can open the PDF. If the 5-minute idle sign-out hits while a report is open,
+  the editor asks for the password again on the spot and nothing on screen is lost.
   Drawings and photos are kept in the database (`submission_files`). The backend shows unsubmitted reports as **In progress**.
 - **Callout** (`/f/callout`, for clients). A client logs a fault or service request: company, contact, site, system,
   urgency (Low / Normal / Urgent, no response time promised), where on site, what's wrong and up to 6 photos (shrunk on the

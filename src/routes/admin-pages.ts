@@ -12,6 +12,7 @@ import { html, raw } from '../lib/html.js';
 import { getRecipients } from '../lib/settings.js';
 import { ensurePdf, getSubmission, pdfFileName, refreshExcel, renderDocument, submissionTitle, technicianEmail } from '../lib/submissions.js';
 import { adminPage, badge, fmtDateTime, icon, loginPage, statCard } from '../views/layout.js';
+import { ownerName } from './site-reports.js';
 
 const PAGE_SIZE = 50;
 
@@ -158,6 +159,7 @@ export default async function adminPages(app: FastifyInstance) {
         <button class="btn btn-dark" type="submit">Search</button>
         ${q || from || to ? html`<a class="btn btn-ghost" href="/admin/submissions?form=${def.slug}">Clear</a>` : ''}
         <a class="btn btn-ghost right" href="/admin/excel" title="One workbook, a sheet per form">${icon('download')}Excel workbook</a>
+        ${def.kind === 'site-report' ? html`<a class="btn btn-primary" href="/admin/site-reports/new">${icon('plus')}New site report</a>` : ''}
       </form>
       <p class="muted">${total} ${total === 1 ? 'submission' : 'submissions'}${q || from || to ? ' match' : ''}</p>
       <div class="table-wrap"><table class="grid">
@@ -195,6 +197,7 @@ export default async function adminPages(app: FastifyInstance) {
     const inProgress = sub.status === 'draft';
     const deleteBtn = html`<button class="btn btn-danger" data-api="/api/admin/submissions/${sub.id}" data-method="DELETE" data-confirm="Delete ${sub.reference} permanently?${draft ? '' : ' Its PDF and Excel row are removed too.'}" data-done="/admin/submissions?form=${def.slug}">Delete</button>`;
     const techTo = technicianEmail(sub);
+    const owner = def.kind === 'site-report' ? await ownerName(sub) : null;
     const emailBtn =
       sub.email_status === 'not_sent'
         ? html`<button class="btn btn-primary" data-api="/api/admin/submissions/${sub.id}/email" data-confirm="Email ${sub.reference} to the ${def.title} recipients${techTo ? ` and the technician (${techTo})` : ''} now?" data-done="reload" data-ok="Email step finished">${icon('mail')}Email now</button>`
@@ -221,8 +224,7 @@ export default async function adminPages(app: FastifyInstance) {
         <span class="grow"></span>
         ${
           inProgress
-            ? html`${sub.edit_token ? html`<a class="btn btn-ghost" href="/f/${def.slug}/${sub.edit_token}" target="_blank" rel="noopener">Technician's link</a>` : ''}
-              <a class="btn btn-primary" href="/admin/site-reports/${sub.id}">Review, edit &amp; submit</a>`
+            ? html`<a class="btn btn-primary" href="/admin/site-reports/${sub.id}">Review, edit &amp; submit</a>`
             : draft
             ? html`<a class="btn btn-primary" href="${def.kind === 'site-report' ? `/admin/site-reports/${sub.id}` : `/admin/submissions/${sub.id}/edit`}">Review, edit &amp; submit</a>`
             : html`${def.kind === 'callout' ? html`<a class="btn btn-primary" href="/admin/callouts/${sub.id}">Open in Callouts tracker</a>` : ''}${emailBtn}
@@ -233,9 +235,9 @@ export default async function adminPages(app: FastifyInstance) {
       </div>
       ${
         inProgress
-          ? html`<p class="warn-text">The technician is still working on this report and has not pressed Submit yet. You can already review and edit it, and make the final submit if needed.</p>`
+          ? html`<p class="warn-text">${owner?.technician ? `${owner.name} is still working on this report` : 'This report is still in progress'} and has not pressed Submit yet. You can already review and edit it, and make the final submit if needed.</p>`
           : draft && def.kind === 'site-report'
-          ? html`<p class="warn-text">Submitted by the technician as a first draft. Check the drawings, photos, marks and descriptions and correct anything that is wrong, then make the <b>Final submit</b>. Only then is the PDF made, and you send it with <b>Email now</b>.</p>`
+          ? html`<p class="warn-text">Submitted by ${owner?.technician ? owner.name : 'the technician'} as a first draft. Check the drawings, photos, marks and descriptions and correct anything that is wrong, then make the <b>Final submit</b>. Only then is the PDF made, and you send it with <b>Email now</b>.${owner?.technician ? ' The technician can still make changes until then.' : ''}</p>`
           : draft
           ? html`<p class="warn-text">Waiting for review. A project manager checks this, fills in the TALQ number and makes the final submit. Only then is the PDF made and the email sent${techTo ? ` (to the ${def.title} recipients and the technician, ${techTo})` : ''}.</p>`
           : sub.email_status === 'not_sent'
@@ -244,7 +246,7 @@ export default async function adminPages(app: FastifyInstance) {
       }
       <div class="info">
         <div><span>${draft || inProgress ? 'Provisional reference' : 'Reference'}</span><b>${sub.reference}</b></div>
-        <div><span>Submitted</span><b>${fmtDateTime(sub.created_at)}</b></div>
+        <div><span>${def.kind === 'site-report' ? 'Started' : 'Submitted'}</span><b>${fmtDateTime(sub.created_at)}</b>${owner ? html`<small>by ${owner.name}${owner.technician ? ' (technician)' : ''}</small>` : ''}</div>
         ${sub.finalised_at ? html`<div><span>Final submit</span><b>${fmtDateTime(sub.finalised_at)}</b><small>by ${sub.finalised_by ?? ''}</small></div>` : ''}
         <div><span>Email</span>${badge(sub.email_status)}${sub.email_status === 'sent' ? html`<small>to ${(sub.emailed_to ?? []).join(', ')} · ${fmtDateTime(sub.emailed_at)}</small>` : ''}${sub.email_error ? html`<small class="err-text">${sub.email_error}</small>` : ''}</div>
         ${techBox}
@@ -334,7 +336,11 @@ export default async function adminPages(app: FastifyInstance) {
             <a class="btn btn-ghost sm right" href="/admin/submissions?form=${def.slug}">View submissions</a></div>
           <p class="muted">${def.description}</p>
           <div class="cols">
-            <div>
+            ${def.kind === 'site-report' ? html`<div>
+              <h3>Sign-in needed</h3>
+              <p class="hint">Site reports have no public link. Technicians sign in to the backend with their own account (add them under <a href="/admin/users">Users</a>) and only see the reports they started. Project managers start one with <b>New site report</b> under Submissions.</p>
+              <div class="copyrow"><input readonly value="${config.publicUrl}/admin/site-reports"><button class="btn btn-dark sm" data-copy="${config.publicUrl}/admin/site-reports">Copy</button><a class="btn btn-ghost sm" href="/admin/site-reports/new">New site report</a></div>
+            </div>` : html`<div>
               <h3>Public link</h3>
               <p class="hint">Anyone with this link can fill in and submit the form. No sign-in needed.</p>
               <div class="copyrow"><input readonly value="${link}"><button class="btn btn-dark sm" data-copy="${link}">Copy</button><a class="btn btn-ghost sm" href="${link}" target="_blank" rel="noopener">Open</a></div>
@@ -351,7 +357,7 @@ export default async function adminPages(app: FastifyInstance) {
                 <div class="copyrow"><input readonly class="pf-out" value="${link}"><button class="btn btn-dark sm pf-copy">Copy</button>
                   <a class="btn btn-ghost sm pf-wa" target="_blank" rel="noopener">WhatsApp</a><a class="btn btn-ghost sm pf-mail">Email</a></div>
               </div>
-            </div>
+            </div>`}
             <div>
               <h3>Email submissions to</h3>
               <p class="hint">Every ${def.title} that is submitted is emailed as a PDF to these people (usually the project managers). One address per line.</p>
@@ -373,19 +379,24 @@ export default async function adminPages(app: FastifyInstance) {
   app.get('/admin/users', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
-    const users = (await query('SELECT id, name, email, active, is_developer, last_login_at, created_at FROM users ORDER BY active DESC, name')).rows;
+    const users = (await query(`SELECT id, name, email, active, is_developer, role, last_login_at, created_at FROM users ORDER BY active DESC, (role = 'technician'), name`)).rows;
     const body = html`
-      <p class="muted">Everyone listed here can sign in to the backend and has the same rights, except that only the <b>developer</b> can update the status of suggestions. There is one developer.</p>
+      <p class="muted"><b>Users</b> (project managers) can do everything in the backend, except that only the <b>developer</b> can update the status of suggestions. There is one developer.
+        <b>Technicians</b> only see Site Reports, and only the reports they started themselves: they save as they go, Submit when done, and a user makes the final submit.</p>
       <div class="table-wrap"><table class="grid">
-        <thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Email</th><th>Access</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
         <tbody>${users.map(
           (u) => html`<tr class="${u.active ? '' : 'dim'}"><td><b>${u.name}</b>${u.id === user.id ? html` <span class="pill">You</span>` : ''}${u.is_developer ? html` <span class="pill dev">Developer</span>` : ''}</td><td>${u.email}</td>
+            <td>${u.role === 'technician' ? html`<span class="pill tech">Technician</span>` : html`<span class="pill">User</span>`}</td>
             <td>${u.active ? html`<span class="pill ok">Active</span>` : html`<span class="pill">Disabled</span>`}</td><td class="nowrap">${fmtDateTime(u.last_login_at)}</td>
             <td class="nowrap actions">${
               u.id === user.id
                 ? html`<a href="/admin/account">Change password</a>`
                 : html`<button class="link" data-api="/api/admin/users/${u.id}/password" data-prompt="New password for ${u.name} (at least 10 characters):" data-prompt-key="password" data-ok="Password reset">Reset password</button>
-                   ${user.isDeveloper && u.active ? html`<button class="link" data-api="/api/admin/users/${u.id}/developer" data-confirm="Make ${u.name} the developer? You will no longer be able to update the status of suggestions." data-done="reload" data-ok="Developer changed">Make developer</button>` : ''}
+                   ${u.is_developer ? '' : u.role === 'technician'
+                     ? html`<button class="link" data-api="/api/admin/users/${u.id}/role" data-body='${raw(JSON.stringify({ role: 'user' }))}' data-confirm="Make ${u.name} a normal user? They will see everything in the backend." data-done="reload" data-ok="Access changed">Make user</button>`
+                     : html`<button class="link" data-api="/api/admin/users/${u.id}/role" data-body='${raw(JSON.stringify({ role: 'technician' }))}' data-confirm="Make ${u.name} a technician? They will only see the site reports they started." data-done="reload" data-ok="Access changed">Make technician</button>`}
+                   ${user.isDeveloper && u.active && u.role !== 'technician' ? html`<button class="link" data-api="/api/admin/users/${u.id}/developer" data-confirm="Make ${u.name} the developer? You will no longer be able to update the status of suggestions." data-done="reload" data-ok="Developer changed">Make developer</button>` : ''}
                    <button class="link" data-api="/api/admin/users/${u.id}" data-body='${raw(JSON.stringify({ active: !u.active }))}' data-done="reload" ${u.active ? raw(`data-confirm="Disable this user? They are signed out straight away."`) : ''}>${u.active ? 'Disable' : 'Enable'}</button>`
             }</td></tr>`,
         )}</tbody></table></div>
@@ -394,6 +405,9 @@ export default async function adminPages(app: FastifyInstance) {
         <form data-api="/api/admin/users" data-done="reload" data-ok="User added" class="stack-form">
           <label class="fld"><span>Name</span><input name="name" required maxlength="100"></label>
           <label class="fld"><span>Email</span><input name="email" type="email" required></label>
+          <label class="fld"><span>Access</span><select name="role">
+            <option value="user">User (project manager): everything in the backend</option>
+            <option value="technician">Technician: only their own site reports</option></select></label>
           <label class="fld"><span>Temporary password</span><input name="password" type="text" required minlength="10" autocomplete="new-password"></label>
           <p class="hint">Give them this password; they can change it under their name at the top right.</p>
           <p class="form-msg"></p>

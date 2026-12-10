@@ -4,9 +4,8 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const SLUG = 'site-report';
-  const MINE_KEY = 'tally-site-reports';
-  const TECH_KEY = 'tally-technician-name';
-  // tech: the public link (Submit sends a first draft); pm: a project manager in the backend (Final submit).
+  // Only in the backend (signed in). tech: a technician's own report (Submit sends a first draft,
+  // and they can keep changing it until the final submit); pm: a project manager (Final submit).
   const CFG = window.TALLY_FORM || {};
   const PM = CFG.mode === 'pm';
   const PHOTO_MAX = 1600; // longest side of a photo, px
@@ -30,21 +29,54 @@
     let res;
     try { res = await fetch(url, opts); } catch (e) { const err = new Error('No connection to the server'); err.offline = true; throw err; }
     const out = await res.json().catch(() => ({}));
-    if (res.status === 401 && PM) { location.href = `/admin/login?next=${encodeURIComponent(location.pathname)}&idle=1`; }
+    if (res.status === 401 && !url.startsWith('/api/auth/login')) {
+      // Signed out (e.g. after 5 minutes without activity). Nothing on screen is lost: saving and
+      // uploads wait, and carry on as soon as they sign in again here.
+      signedOut(out.details && out.details.includes('idle'));
+      const err = new Error('Signed out. Sign in again to carry on.'); err.auth = true; err.status = 401; throw err;
+    }
     if (!res.ok) { const err = new Error(out.error || `The server said ${res.status}`); err.details = out.details; err.status = res.status; throw err; }
     return out;
   }
 
-  /* ---------- Reports kept on this device (their private links) ---------- */
-  const mine = {
-    list() { try { return JSON.parse(localStorage.getItem(MINE_KEY) || '[]'); } catch (e) { return []; } },
-    put(entry) {
-      const list = mine.list().filter(r => r.token !== entry.token);
-      list.unshift({ ...entry, at: Date.now() });
-      localStorage.setItem(MINE_KEY, JSON.stringify(list.slice(0, 25)));
-    },
-    drop(token) { localStorage.setItem(MINE_KEY, JSON.stringify(mine.list().filter(r => r.token !== token))); },
-  };
+  /* ---------- Signed out: sign in again on this page, without losing anything ---------- */
+  let authBox = null, needAuth = false;
+  function signedOut(idle) {
+    needAuth = true; showState();
+    if (authBox) return;
+    authBox = el('div', 'auth-wrap');
+    authBox.innerHTML = '<form class="auth-box" novalidate><h2>Sign in again</h2><p></p>' +
+      '<label class="field"><span>Email</span><input class="input" name="email" type="email" autocomplete="username" required></label>' +
+      '<label class="field"><span>Password</span><input class="input" name="password" type="password" autocomplete="current-password" required></label>' +
+      '<div class="form-errors" hidden></div><button type="submit" class="btn btn-primary">Sign in and carry on</button></form>';
+    $('p', authBox).textContent = (idle ? 'You were signed out because nothing happened for a while. ' : 'You are signed out. ') +
+      'Your report is safe: anything not saved yet stays on this screen and is saved once you sign in.';
+    const f = $('form', authBox);
+    if (CFG.email) f.email.value = CFG.email;
+    f.addEventListener('submit', async e => {
+      e.preventDefault();
+      const box = $('.form-errors', f); box.hidden = true;
+      const btn = $('button', f); btn.disabled = true;
+      try {
+        await api('POST', '/api/auth/login', { email: f.email.value.trim(), password: f.password.value });
+        authBox.remove(); authBox = null; needAuth = false; lastPing = Date.now();
+        toast('Signed in again');
+        if (S.id) { dirty = true; save(); pumpUploads(); } else showState();
+      } catch (err) {
+        box.textContent = err.offline ? 'No connection to the server. Try again when you have signal.' : err.message; box.hidden = false;
+      } finally { btn.disabled = false; }
+    });
+    document.body.append(authBox);
+    setTimeout(() => (f.email.value ? f.password : f.email).focus(), 50);
+  }
+
+  // While someone is using the page, tell the server now and then, so they stay signed in.
+  let lastPing = Date.now();
+  ['pointerdown', 'keydown', 'input'].forEach(t => document.addEventListener(t, () => {
+    if (needAuth || Date.now() - lastPing < 60000) return;
+    lastPing = Date.now();
+    api('POST', '/api/auth/ping').catch(() => { /* offline or signed out: handled */ });
+  }, { passive: true }));
 
   /* ---------- Pictures: shrink before upload ---------- */
   async function decode(file) {
@@ -98,9 +130,9 @@
   }
 
   /* ---------- State ---------- */
-  const S = { token: null, reference: '', status: 'draft', editable: true, drawings: [], photos: [], limits: { drawings: 12, photos: 80 } };
+  const S = { id: null, reference: '', status: 'draft', editable: true, drawings: [], photos: [], limits: { drawings: 12, photos: 80 } };
   let nextKey = 1;
-  const base = () => PM ? `/api/admin/site-reports/${CFG.id}` : `/api/site-reports/${S.token}`;
+  const base = () => `/api/admin/site-reports/${S.id}`;
   const fileUrl = id => `${base()}/files/${id}`;
   const photoNumber = p => S.photos.indexOf(p) + 1;
   const drawingIndex = id => S.drawings.findIndex(d => d.id === id);
@@ -112,6 +144,7 @@
     const waiting = S.photos.filter(p => !p.id).length + uploadsBusy;
     let text = '', cls = '';
     if (!S.editable) text = S.status === 'final' ? 'Final' : 'Submitted for review';
+    else if (needAuth) { text = 'Signed out · sign in to save'; cls = 'bad'; }
     else if (offline) { text = waiting ? `No connection · ${waiting} waiting to upload` : 'No connection · changes kept on screen'; cls = 'bad'; }
     else if (waiting) text = `Uploading ${waiting}…`;
     else if (saving || dirty) text = 'Saving…';
@@ -130,17 +163,16 @@
     };
   }
   async function save() {
-    if (!S.token || !S.editable) return;
+    if (!S.id || !S.editable || needAuth) return;
     if (saving) { clearTimeout(saveTimer); saveTimer = setTimeout(save, 700); return; }
     if (!dirty) return;
     saving = true; dirty = false; showState();
     try {
       await api('PUT', base(), payload());
       offline = false; lastSaved = Date.now();
-      const d = payload().details;
-      if (!PM) mine.put({ token: S.token, ref: S.reference, site: d.site_name, client: d.client, status: 'draft' });
     } catch (e) {
       dirty = true;
+      if (e.auth) return; // saved after signing in again
       if (e.offline) offline = true;
       else if (e.status === 409) return reload();
       else toast(e.message);
@@ -168,6 +200,7 @@
           if (p.description || p.pin) markDirty();
         } catch (e) {
           p.state = 'failed'; p.error = e.message;
+          if (e.auth) { p.state = 'waiting'; updatePhotoCard(p); break; } // uploads after signing in again
           if (e.offline) offline = true;
           else if (e.status === 400 || e.status === 409) { // will never work: drop it
             toast(e.message); S.photos.splice(S.photos.indexOf(p), 1); renderPhotos(); break;
@@ -487,17 +520,15 @@
     const notMarked = unpinned ? `\n\n${unpinned} photo${unpinned === 1 ? ' is' : 's are'} not marked on a drawing.` : '';
     const question = PM
       ? `Make the final submit?${notMarked}\n\nThe reference is fixed, the PDF is made and the report can no longer be edited. You then check the PDF and press Email now.`
-      : `Submit this report to the project manager?${notMarked}\n\nAfter this you can't change it any more. The project manager checks it and makes the final submit.`;
+      : `Submit this report to the project manager?${notMarked}\n\nThe project manager checks it and makes the final submit. Until then you can still make changes.`;
     if (!confirm(question)) return;
     const btn = $('#final-submit'); btn.disabled = true; const label = btn.innerHTML; btn.textContent = PM ? 'Making the PDF…' : 'Submitting…';
     clearTimeout(saveTimer);
     try {
       const out = await api('POST', `${base()}/${PM ? 'finalise' : 'submit'}`, payload());
       dirty = false;
-      if (PM) { S.editable = false; location.href = CFG.back || '/admin/submissions?form=site-report'; return; }
-      S.status = 'review'; S.editable = false; S.reference = out.reference;
-      const d = payload().details;
-      mine.put({ token: S.token, ref: out.reference, site: d.site_name, client: d.client, status: 'review' });
+      if (PM) { S.editable = false; location.href = `/admin/submissions/${S.id}`; return; }
+      S.status = 'review'; S.reference = out.reference;
       showDone();
     } catch (e) {
       showProblems(e.details && e.details.length ? e.details : [e.offline ? 'No connection to the server. Your report is safe: try again when you have signal.' : e.message]);
@@ -513,6 +544,19 @@
 
   /* ---------- Views ---------- */
   function setRef() { $('#ref').textContent = S.reference; }
+
+  // Technician: after Submit the report waits for the project manager, but stays editable.
+  function showSubmittedState() {
+    const submitted = !PM && S.status === 'review';
+    $('#final-submit').hidden = submitted;
+    $('#review-note').hidden = !submitted;
+    $('#editor .actions .note').innerHTML = PM
+      ? 'Changes save automatically. <b>Final submit</b> fixes the reference and makes the PDF; then press <b>Email now</b> on the submission page.'
+      : submitted
+        ? 'Changes save automatically. The project manager sees them straight away.'
+        : 'Saved automatically, so you can carry on later from <b>My site reports</b>. <b>Submit</b> sends it to the project manager, who checks it and makes the final PDF.';
+  }
+
   function showDone() {
     $('#start').hidden = true; $('#editor').hidden = true;
     setRef(); showState();
@@ -522,89 +566,72 @@
     $('#done-title').textContent = final ? 'Site report completed' : 'Site report submitted';
     $('#done-text').textContent = final
       ? 'The project manager has made the final submit. The PDF report is ready.'
-      : 'Thank you. The project manager will check the report, make any corrections and make the final submit, which creates the PDF report.';
+      : 'Thank you. The project manager will check the report and make the final submit, which creates the PDF report. Until then you can still make changes.';
     $('#done-ref-label').textContent = final ? 'Reference' : 'Provisional reference';
     $('#pdf-open').hidden = $('#pdf-download').hidden = !final;
-    $('#pdf-open').href = `/api/site-reports/${S.token}/pdf`;
-    $('#pdf-download').href = `/api/site-reports/${S.token}/pdf?download=1`;
+    $('#pdf-open').href = `${base()}/pdf`;
+    $('#pdf-download').href = `${base()}/pdf?download=1`;
+    $('#keep-editing').hidden = final;
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function showEditor() {
+    $('#done').classList.remove('show');
+    $('#start').hidden = true; $('#editor').hidden = false;
+    showSubmittedState(); showState();
   }
 
   function showStart() {
     $('#start').hidden = false;
-    const list = mine.list();
-    const ul = $('.mine-list'); ul.innerHTML = '';
-    list.forEach(r => {
-      const li = el('li');
-      const a = el('a', 'm-main'); a.href = `/f/${SLUG}/${r.token}`;
-      a.append(el('b', '', r.site || 'Site report'), el('small', '', [r.client, r.ref, new Date(r.at).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' })].filter(Boolean).join(' · ')));
-      const sent = r.status === 'final' || r.status === 'review';
-      const tag = el('span', 'tag' + (sent ? ' final' : ''), sent ? 'Submitted' : 'In progress');
-      const go = el('a', 'btn btn-ghost', sent ? 'Open' : 'Continue'); go.href = a.href;
-      const x = el('button', 'icon-btn', '✕'); x.type = 'button'; x.title = 'Remove from this list (the report itself is kept)';
-      x.addEventListener('click', () => { mine.drop(r.token); showStart(); });
-      li.append(a, tag, go, x); ul.append(li);
-    });
-    $('#mine').hidden = !list.length;
     const f = $('#new-report');
-    if (!f.dataset.ready) {
-      f.dataset.ready = 1;
-      $('#n-date').value = today();
-      $('#n-tech').value = localStorage.getItem(TECH_KEY) || '';
-      const hp = el('input', 'hp'); Object.assign(hp, { type: 'text', name: '_website', tabIndex: -1, autocomplete: 'off' }); hp.setAttribute('aria-hidden', 'true'); f.append(hp);
-      f.addEventListener('input', e => { const fld = e.target.closest('.field'); if (fld && e.target.value.trim()) fld.classList.remove('invalid'); });
-      f.addEventListener('submit', async e => {
-        e.preventDefault();
-        let first = null;
-        $$('[required]', f).forEach(i => { const ok = i.value.trim() !== ''; i.closest('.field').classList.toggle('invalid', !ok); if (!ok && !first) first = i; });
-        if (first) { first.focus(); return; }
-        const details = {}; $$('[required]', f).forEach(i => { details[i.name] = i.value.trim(); });
-        const btn = $('[type=submit]', f); btn.disabled = true;
-        const box = $('.form-errors', f); box.hidden = true;
-        try {
-          const out = await api('POST', '/api/site-reports', { details, hp: hp.value });
-          localStorage.setItem(TECH_KEY, details.technician_name);
-          mine.put({ token: out.token, ref: out.reference, site: details.site_name, client: details.client, status: 'draft' });
-          history.replaceState(null, '', `/f/${SLUG}/${out.token}`);
-          await openReport(out.token, true);
-        } catch (err) {
-          box.textContent = err.offline ? 'No connection to the server. Check your signal and try again.' : [err.message, ...(err.details || [])].join('. ');
-          box.hidden = false;
-        } finally { btn.disabled = false; }
-      });
-    }
+    if (f.dataset.ready) return;
+    f.dataset.ready = 1;
+    $('#n-date').value = today();
+    $('#n-tech').value = CFG.technician || '';
+    f.addEventListener('input', e => { const fld = e.target.closest('.field'); if (fld && e.target.value.trim()) fld.classList.remove('invalid'); });
+    f.addEventListener('submit', async e => {
+      e.preventDefault();
+      let first = null;
+      $$('[required]', f).forEach(i => { const ok = i.value.trim() !== ''; i.closest('.field').classList.toggle('invalid', !ok); if (!ok && !first) first = i; });
+      if (first) { first.focus(); return; }
+      const details = {}; $$('[required]', f).forEach(i => { details[i.name] = i.value.trim(); });
+      const btn = $('[type=submit]', f); btn.disabled = true;
+      const box = $('.form-errors', f); box.hidden = true;
+      try {
+        const out = await api('POST', '/api/admin/site-reports', { details });
+        history.replaceState(null, '', `/admin/site-reports/${out.id}`);
+        await openReport(out.id, true);
+      } catch (err) {
+        if (err.auth) return; // the sign-in box is showing; press Start again afterwards
+        box.textContent = err.offline ? 'No connection to the server. Check your signal and try again.' : [err.message, ...(err.details || [])].join('. ');
+        box.hidden = false;
+      } finally { btn.disabled = false; }
+    });
   }
 
-  async function reload() { await openReport(PM ? CFG.id : S.token); }
+  async function reload() { await openReport(S.id); }
 
-  async function openReport(token, fresh) {
+  async function openReport(id, fresh) {
     let st;
-    S.token = token;
+    S.id = id;
     try { st = await api('GET', base()); }
     catch (e) {
-      if (e.status === 404 && !PM) { mine.drop(token); history.replaceState(null, '', `/f/${SLUG}`); toast('That report link is not valid any more'); return showStart(); }
       $('#start').hidden = true;
       const box = $('#submit-errors'); box.textContent = e.offline ? 'No connection to the server. Check your signal and reload the page.' : e.message; box.hidden = false;
-      $('#editor').hidden = false; $$('#editor .sec, #editor .actions').forEach(x => x.hidden = true);
+      $('#editor').hidden = false; $$('#editor .sec, #editor .actions').forEach(x => { x.hidden = true; });
       return;
     }
     S.reference = st.reference; S.status = st.status; S.editable = st.editable; S.limits = st.limits || S.limits;
     S.drawings = st.drawings.map(d => ({ ...d, key: nextKey++ }));
     S.photos = st.photos.map(p => ({ ...p, key: nextKey++, state: 'done' }));
     lastSaved = Date.now();
-    if (PM) {
-      if (!st.editable) { location.href = CFG.back; return; }
-    } else {
-      const link = $('[data-report-link]');
-      link.dataset.share = `/f/${SLUG}/${token}`; link.dataset.shareTitle = `Site report · ${st.details.site_name || ''}`;
-      link.hidden = !st.editable;
-      link.title = 'Copy or share the private link to this report, to carry on on another device. Anyone with the link can open and change it.';
-      if (!st.editable) return showDone();
+    if (!st.editable) {
+      if (PM) { location.href = `/admin/submissions/${S.id}`; return; }
+      return showDone();
     }
-    $('#start').hidden = true; $('#editor').hidden = false;
     Object.entries(st.details).forEach(([k, v]) => { const i = $(`#details [name="${k}"]`); if (i) i.value = v; });
-    setRef(); renderDrawings(); renderPhotos(); showState();
-    if (fresh) toast('Report started. Use “Report link” to carry on on another device.');
+    setRef(); renderDrawings(); renderPhotos(); showEditor();
+    if (fresh) toast('Report started. It saves as you go: carry on any time from My site reports.');
   }
 
   /* ---------- Wiring ---------- */
@@ -613,20 +640,18 @@
   $('#take-photo input').addEventListener('change', e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) addPhotos(files, { pinAfter: true }); });
   $('#add-photos input').addEventListener('change', e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) addPhotos(files); });
   $('#final-submit').addEventListener('click', finalSubmit);
+  $('#keep-editing').addEventListener('click', () => { showEditor(); window.scrollTo({ top: 0 }); });
 
+  // Top bar: back to the backend, and who is signed in.
+  const back = CFG.back || '/admin';
+  $('.brand').href = back;
+  $('.crumb').textContent = `${PM ? 'Site Report' : 'My site reports'} · ${CFG.user || ''}`;
+  const backBtn = el('a', 'btn btn-ghost bar-btn', PM ? '← Back to backend' : '← My site reports'); backBtn.href = back;
+  $('.topbar-actions').append(backBtn);
+  $$('[data-my-reports]').forEach(a => { a.href = back; });
   if (PM) {
-    // Backend: same editor, reached by a signed-in project manager.
-    document.title = 'Review site report – Tally Forms';
-    $('.crumb').textContent = `Review · ${CFG.user || 'Backend'}`;
-    const back = el('a', 'btn btn-ghost bar-btn', '← Back to backend'); back.href = CFG.back || '/admin';
-    $('.topbar-actions').append(back);
-    $('.brand').href = '/admin';
     $('#final-submit').firstChild.textContent = 'Final submit ';
-    $('#editor .actions .note').innerHTML = 'Changes save automatically. <b>Final submit</b> fixes the reference and makes the PDF; then press <b>Email now</b> on the submission page.';
-    $('.title h1').textContent = 'Review site report';
-    openReport(CFG.id);
-  } else {
-    const m = new RegExp(`^/f/${SLUG}/([A-Za-z0-9_-]{40,64})/?$`).exec(location.pathname);
-    if (m) openReport(m[1]); else showStart();
+    if (CFG.id) { document.title = 'Review site report – Tally Forms'; $('.title h1').textContent = 'Review site report'; }
   }
+  if (CFG.id) openReport(CFG.id); else showStart();
 })();

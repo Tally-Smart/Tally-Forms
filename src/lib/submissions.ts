@@ -30,8 +30,10 @@ export interface SubmissionRow {
   status: string;
   finalised_at: Date | null;
   finalised_by: string | null;
-  /** Site reports: the private link /f/site-report/<edit_token>. */
+  /** Site reports started from the old public link (before v0.1.17). No longer used. */
   edit_token: string | null;
+  /** Site reports: the backend user (technician or project manager) who started it. */
+  owner_id: string | null;
   email_status: string;
   email_error: string | null;
   emailed_at: Date | null;
