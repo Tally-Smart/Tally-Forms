@@ -208,7 +208,7 @@ export default async function adminPages(app: FastifyInstance) {
               <a class="btn btn-primary" href="/admin/site-reports/${sub.id}">Review, edit &amp; submit</a>`
             : draft
             ? html`<a class="btn btn-primary" href="${def.kind === 'site-report' ? `/admin/site-reports/${sub.id}` : `/admin/submissions/${sub.id}/edit`}">Review, edit &amp; submit</a>`
-            : html`${emailBtn}
+            : html`${def.kind === 'callout' ? html`<a class="btn btn-primary" href="/admin/callouts/${sub.id}">Open in Callouts tracker</a>` : ''}${emailBtn}
         <a class="btn btn-dark" href="/admin/submissions/${sub.id}/pdf" target="_blank" rel="noopener">Open PDF</a>
         <a class="btn btn-ghost" href="/admin/submissions/${sub.id}/pdf?download=1">Download</a>`
         }

@@ -2,9 +2,10 @@ import type { FieldDef, FormDef } from './types.js';
 import { signoffHandover } from './signoff-handover.js';
 import { trainingRegister } from './training-register.js';
 import { siteReport } from './site-report.js';
+import { callout } from './callout.js';
 
 /** Every form the system knows, in the order they are shown. */
-export const FORMS: FormDef[] = [signoffHandover, trainingRegister, siteReport];
+export const FORMS: FormDef[] = [signoffHandover, trainingRegister, siteReport, callout];
 
 export function getForm(slug: string): FormDef | undefined {
   return FORMS.find((f) => f.slug === slug);

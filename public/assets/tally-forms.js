@@ -388,6 +388,12 @@
         if (!cfg) { toast('This page must be opened from the forms website to submit'); return; }
         const data = collect(form);
         delete data._website;
+        // Forms with more than fields (e.g. callout photos) add them to the request here.
+        let extra = {};
+        if (opts.extraBody) {
+          try { extra = await opts.extraBody(); }
+          catch (err) { toast(err.message || 'Could not prepare the form'); return; }
+        }
         submitBtn.disabled = true;
         const label = submitBtn.innerHTML;
         submitBtn.textContent = 'Submitting…';
@@ -395,7 +401,7 @@
           const res = await fetch(`/api/forms/${encodeURIComponent(cfg.slug)}/submissions`, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ data, hp: hp.value, ms: Date.now() - started }),
+            body: JSON.stringify({ ...extra, data, hp: hp.value, ms: Date.now() - started }),
           });
           const out = await res.json().catch(() => ({}));
           if (!res.ok) {
@@ -412,6 +418,7 @@
           }
           const ref = out.reference;
           localStorage.removeItem(key);
+          if (opts.onSubmitted) { try { opts.onSubmitted(data, out); } catch (e) { /* ignore */ } }
           form.hidden = true; const side = $('.sidenav'); if (side) side.remove(); else if (pb) pb.remove();
           const layout = $('.layout'); if (layout) layout.style.gridTemplateColumns = '1fr';
           const intro = $('.intro'); if (intro) intro.hidden = true;

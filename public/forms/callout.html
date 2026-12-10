@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Log a Callout – Tally Solutions</title>
+<link rel="icon" href="/assets/tally-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#141416">
+<link rel="apple-touch-icon" href="/assets/app/apple-touch-icon.png">
+<script src="/assets/app/app.js" defer></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/tally-forms.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/"><img src="/assets/tally-icon.png" alt=""><span><b>Tally</b> Forms</span></a>
+  <span class="crumb">Callout</span>
+  <div class="topbar-actions"></div>
+</header>
+
+<div class="layout">
+  <aside class="sidenav">
+    <nav class="secnav" aria-label="Form sections"></nav>
+    <div class="progress"><div class="progress-bar"><i></i></div><small><span data-c></span><span data-p></span></small></div>
+  </aside>
+
+  <main class="content">
+    <div class="title">
+      <h1>Log a Callout</h1>
+      <p class="sub"><span id="tsno">&nbsp;</span><span class="dot">·</span><span id="subtitle"></span></p>
+    </div>
+    <p class="intro">Tell us what's wrong and where, and we'll get a technician out to you. You'll get a reference straight away, and an email when the callout is received, scheduled and completed. Fields marked <span class="req">*</span> are required.</p>
+
+    <form id="form" class="form-body" novalidate>
+
+      <!-- 01 -->
+      <section class="sec">
+        <h2 class="sec-h"><span class="badge">01</span>Your details</h2>
+        <div class="cells">
+          <div class="field"><label for="company">Company<span class="req">*</span></label><input class="input" id="company" name="company" data-sub placeholder="Company name" autocomplete="organization" required><div class="err">Enter your company name.</div></div>
+          <div class="field"><label for="cname">Contact person<span class="req">*</span></label><input class="input" id="cname" name="contact_name" placeholder="Full name" autocomplete="name" required><div class="err">Enter your name.</div></div>
+          <div class="field"><label for="cphone">Phone number<span class="req">*</span></label><input class="input" id="cphone" type="tel" name="contact_phone" placeholder="082 123 4567" autocomplete="tel" pattern="[0-9+\(\)\s\-]{9,20}" required><div class="err">Enter a valid phone number.</div></div>
+          <div class="field"><label for="cemail">Email<span class="req">*</span></label><input class="input" id="cemail" type="email" name="contact_email" placeholder="name@company.co.za" autocomplete="email" required><div class="err">Enter a valid email address. We send your updates here.</div></div>
+        </div>
+      </section>
+
+      <!-- 02 -->
+      <section class="sec">
+        <h2 class="sec-h"><span class="badge">02</span>Site</h2>
+        <div class="cells">
+          <div class="field"><label for="site">Site name<span class="req">*</span></label><input class="input" id="site" name="site_name" placeholder="e.g. Head office, Building B" required><div class="err">Enter the site name.</div></div>
+          <div class="field"><label for="addr">Site address<span class="req">*</span></label><input class="input" id="addr" name="site_address" placeholder="Street address and town" autocomplete="street-address" required><div class="err">Enter the site address.</div></div>
+        </div>
+      </section>
+
+      <!-- 03 -->
+      <section class="sec">
+        <h2 class="sec-h"><span class="badge">03</span>The problem</h2>
+        <div class="cells">
+          <div class="field"><label for="sys">System<span class="req">*</span></label>
+            <select class="input" id="sys" name="system_type" required>
+              <option value="">Choose the system</option>
+              <option>CCTV</option><option>Access control</option><option>Alarm</option><option>Intercom</option>
+              <option>Network / Data</option><option>Fire</option><option>Other</option>
+            </select><div class="err">Choose the system with the problem.</div></div>
+          <div class="field"><label for="loc">Where on site</label><input class="input" id="loc" name="location" placeholder="e.g. Main gate, server room, 2nd floor"></div>
+          <div class="field span"><label>Urgency<span class="req">*</span></label>
+            <div class="checks three" role="radiogroup" aria-label="Urgency">
+              <div class="check"><input type="radio" id="u-low" name="urgency" value="Low" required><label for="u-low">Low</label></div>
+              <div class="check"><input type="radio" id="u-normal" name="urgency" value="Normal" required><label for="u-normal">Normal</label></div>
+              <div class="check urgent"><input type="radio" id="u-urgent" name="urgency" value="Urgent" required><label for="u-urgent">Urgent</label></div>
+            </div>
+            <div class="hint">Urgent: the system is down or the site is not secure.</div>
+            <div class="err">Choose how urgent it is.</div></div>
+          <div class="field"><label for="started">Problem started on</label><input class="input" id="started" type="date" name="started_on"></div>
+          <div class="field span"><label for="fault">What's wrong<span class="req">*</span></label><textarea class="input tall" id="fault" name="fault_description" placeholder="Describe the problem: what is not working, any error messages, and what has been tried" maxlength="5000" required></textarea><div class="err">Describe the problem.</div></div>
+        </div>
+      </section>
+
+      <!-- 04 -->
+      <section class="sec">
+        <h2 class="sec-h"><span class="badge">04</span>Photos<small>Optional</small></h2>
+        <p class="foot-note co-photo-note">A photo of the problem or error message helps the technician come prepared. Add up to 6.</p>
+        <div class="co-photos" id="photos">
+          <label class="co-add" tabindex="0"><input type="file" accept="image/*" multiple hidden>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+            <span>Take or add photos</span></label>
+        </div>
+      </section>
+
+      <div class="actions">
+        <span class="note">Save draft keeps your answers on this device (not the photos) until you submit or clear them.</span>
+        <button type="button" class="btn btn-ghost" data-save>Save draft</button>
+        <button type="submit" class="btn btn-primary">Log callout
+          <svg width="14" height="14" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </form>
+
+    <section class="done">
+      <div class="tick"><svg width="32" height="32" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#15803D" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <h2>Callout logged</h2>
+      <p>Thank you. We have received your callout and emailed you a confirmation. We will email you again once a technician has been scheduled.</p>
+      <p class="muted-ref">Your reference</p>
+      <div class="ref"></div><br>
+      <a class="btn btn-ghost" href="/f/callout">Log another callout</a>
+    </section>
+    <footer class="foot"><span>Tally Solutions (Pty) Ltd · Irene, Pretoria</span><span>www.tallysolutions.co.za</span></footer>
+  </main>
+</div>
+
+<!--FORM_CONFIG-->
+<script src="/assets/tally-forms.js"></script>
+<script>
+(function(){
+  const MAX = 6, EDGE = 1600;
+  const form = document.getElementById('form');
+  const box = document.getElementById('photos');
+  const add = box.querySelector('.co-add');
+  const file = add.querySelector('input');
+  const photos = []; // { name, data }
+
+  // Your details and site are remembered on this device after a callout, so the next one is quicker.
+  const ME = 'tally-callout-me';
+  const KEEP = ['company', 'contact_name', 'contact_phone', 'contact_email', 'site_name', 'site_address'];
+  const hasDraft = !!localStorage.getItem('tally-draft:callout');
+  const fromLink = [...new URLSearchParams(location.search).keys()].length > 0;
+  if (!hasDraft && !fromLink) {
+    try {
+      const me = JSON.parse(localStorage.getItem(ME) || 'null');
+      if (me) KEEP.forEach(n => { const i = form.querySelector(`[name="${n}"]`); if (i && !i.value && typeof me[n] === 'string') i.value = me[n]; });
+    } catch (e) { localStorage.removeItem(ME); }
+  }
+
+  // Phone photos are shrunk before sending (longest side 1600 px, JPEG), so they upload quickly on mobile data.
+  function shrink(f) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(f);
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, EDGE / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error(`${f.name} could not be read as a picture`)); };
+      img.src = url;
+    });
+  }
+  function render() {
+    box.querySelectorAll('.co-ph').forEach(el => el.remove());
+    photos.forEach((p, i) => {
+      const el = document.createElement('div');
+      el.className = 'co-ph';
+      el.innerHTML = '<img alt=""><span class="n"></span><button type="button" class="x" aria-label="Remove photo">✕</button>';
+      el.querySelector('img').src = p.data;
+      el.querySelector('.n').textContent = i + 1;
+      el.querySelector('.x').addEventListener('click', () => { photos.splice(i, 1); render(); });
+      add.before(el);
+    });
+    add.hidden = photos.length >= MAX;
+  }
+  async function addFiles(list) {
+    for (const f of [...list]) {
+      if (photos.length >= MAX) { alertMsg(`You can add up to ${MAX} photos.`); break; }
+      if (!/^image\//.test(f.type)) continue;
+      try { photos.push({ name: f.name || `Photo ${photos.length + 1}`, data: await shrink(f) }); render(); }
+      catch (e) { alertMsg(e.message); }
+    }
+  }
+  function alertMsg(m) { const n = box.parentElement.querySelector('.co-photo-note'); n.textContent = m; n.classList.add('warn'); }
+  file.addEventListener('change', () => { addFiles(file.files); file.value = ''; });
+  add.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); file.click(); } });
+
+  TallyForms.init({
+    form: '#form', key: 'callout', prefix: 'CO', refInHeader: false,
+    extraBody: () => ({ photos }),
+    onSubmitted: data => {
+      const me = {}; KEEP.forEach(n => { me[n] = data[n] || ''; });
+      localStorage.setItem(ME, JSON.stringify(me));
+    },
+  });
+})();
+</script>
+</body>
+</html>

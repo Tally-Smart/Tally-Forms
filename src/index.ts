@@ -5,6 +5,7 @@ import { PASSWORD_MIN_LENGTH, hashPassword } from './lib/crypto.js';
 import { closePdf } from './lib/pdf.js';
 import { ensureDeveloper } from './suggestions/model.js';
 import { processSubmission, refreshExcel, setLogger } from './lib/submissions.js';
+import { processCallout, setCalloutLogger } from './callouts/model.js';
 
 async function ensureInitialAdmin(log: (m: string) => void): Promise<void> {
   const r = await one<{ n: number }>('SELECT count(*)::int AS n FROM users');
@@ -27,6 +28,7 @@ async function main() {
   if (!config.databaseUrl) throw new Error('DATABASE_URL is not set');
   const app = await buildApp();
   setLogger({ info: (m) => app.log.info(m), error: (o, m) => app.log.error(o, m) });
+  setCalloutLogger({ error: (o, m) => app.log.error(o, m) });
   const log = (m: string) => app.log.info(m);
   await waitForDb(log);
   await migrate(log);
@@ -35,8 +37,8 @@ async function main() {
   await app.listen({ port: config.port, host: config.host });
 
   // Finish anything interrupted by a restart, then keep the Excel file current.
-  const pending = await query<{ id: string }>(`SELECT id FROM submissions WHERE email_status = 'pending' ORDER BY created_at`);
-  for (const p of pending.rows) await processSubmission(p.id);
+  const pending = await query<{ id: string; form_slug: string }>(`SELECT id, form_slug FROM submissions WHERE email_status = 'pending' ORDER BY created_at`);
+  for (const p of pending.rows) await (p.form_slug === 'callout' ? processCallout(p.id) : processSubmission(p.id));
   await refreshExcel();
 
   // Submissions are kept until someone deletes them (Settings > Clear submissions).
