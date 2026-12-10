@@ -6,26 +6,13 @@ import { FORMS, getForm } from '../forms/registry.js';
 import { normalizeSubmission } from '../forms/validate.js';
 import { HttpError } from '../lib/errors.js';
 import { html, jsonForScript, raw } from '../lib/html.js';
+import { SlidingWindow } from '../lib/rate-limit.js';
 import { createSubmission, emailTechnician, processSubmission, technicianEmail } from '../lib/submissions.js';
 import { cleanCallout, createCallout, processCallout } from '../callouts/model.js';
 
 // Simple per-IP limit on public submissions.
-const hits = new Map<string, number[]>();
-function allowSubmit(ip: string): boolean {
-  const now = Date.now();
-  const list = (hits.get(ip) ?? []).filter((t) => now - t < 3600_000);
-  if (list.length >= config.submitPerHour) {
-    hits.set(ip, list);
-    return false;
-  }
-  list.push(now);
-  hits.set(ip, list);
-  return true;
-}
-setInterval(() => {
-  const now = Date.now();
-  for (const [ip, list] of hits) if (!list.some((t) => now - t < 3600_000)) hits.delete(ip);
-}, 600_000).unref();
+const submits = new SlidingWindow(3600_000);
+const allowSubmit = (ip: string) => submits.take(ip, config.submitPerHour);
 
 const HEAD = (title: string) => html`<meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">

@@ -17,6 +17,8 @@ import {
   cleanStamp, getFile, listFiles, listOwnReports, saveReport, submitForReview,
 } from '../site-report/model.js';
 import { adminPage, fmtDateTime, icon } from '../views/layout.js';
+import { sendPage, toLogin } from '../lib/pages.js';
+import { SlidingWindow } from '../lib/rate-limit.js';
 
 // Site Report. Only in the backend: you must be signed in (v0.1.17; before that it was a public link).
 // Technician: /admin/site-reports lists the reports they started. They add drawings and photos, save
@@ -32,19 +34,8 @@ const modeOf = (u: SessionUser): Mode => (u.isTechnician ? 'tech' : 'pm');
 
 /** Per-user limit on uploads per hour. */
 function limiter(perHour: number) {
-  const hits = new Map<string, number[]>();
-  setInterval(() => {
-    const now = Date.now();
-    for (const [k, list] of hits) if (!list.some((t) => now - t < 3600_000)) hits.delete(k);
-  }, 600_000).unref();
-  return (key: string) => {
-    const now = Date.now();
-    const list = (hits.get(key) ?? []).filter((t) => now - t < 3600_000);
-    const ok = list.length < perHour;
-    if (ok) list.push(now);
-    hits.set(key, list);
-    return ok;
-  };
+  const uploads = new SlidingWindow(3600_000);
+  return (key: string) => uploads.take(key, perHour);
 }
 
 /** Anyone who can open the report can change it until the final submit (Jandre, 2026-12-10). */
@@ -111,10 +102,6 @@ export default async function siteReportRoutes(app: FastifyInstance) {
 
   // Pictures arrive as the raw request body.
   app.addContentTypeParser(['image/jpeg', 'image/png', 'image/webp'], { parseAs: 'buffer', bodyLimit: MAX_FILE_BYTES }, (_req, body, done) => done(null, body));
-
-  const toLogin = (req: FastifyRequest, reply: FastifyReply) =>
-    reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}${req.sessionIdleExpired ? '&idle=1' : ''}`);
-  const sendPage = (reply: FastifyReply, out: string) => reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(out);
 
   // ------------------------------------------------------------------ old public links
   // The form used to be public. Old links (and the "Choose a form" card) now lead to the sign-in.

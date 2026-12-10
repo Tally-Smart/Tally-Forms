@@ -183,11 +183,7 @@ export function wanted(recipients: { id: string; prefs: Prefs }[], event: PushEv
 }
 
 type Sender = (sub: webpush.PushSubscription, body: string, opts: webpush.RequestOptions) => Promise<{ statusCode: number }>;
-let sender: Sender = (sub, body, opts) => webpush.sendNotification(sub, body, opts);
-/** Tests swap the network call out. */
-export function setSender(fn: Sender): void {
-  sender = fn;
-}
+const sender: Sender = (sub, body, opts) => webpush.sendNotification(sub, body, opts);
 
 /** Send to every device of these people. Never throws: a notification failing must not break saving a task. */
 export async function sendTo(userIds: string[], event: PushEvent | 'overdue' | 'test', p: { generic: Payload; detailed: Payload }, opts: { force?: boolean } = {}): Promise<number> {

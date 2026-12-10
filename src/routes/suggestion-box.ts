@@ -1,6 +1,6 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { z } from 'zod';
-import { requireStaff, type SessionUser } from '../auth.js';
+import { requireStaff } from '../auth.js';
 import { query } from '../db.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
@@ -8,26 +8,15 @@ import { html } from '../lib/html.js';
 import { currentManager } from '../leave/model.js';
 import {
   ANONYMOUS, CATEGORIES, LIST_SELECT, STATUSES, STATUS_TONE, addComment, commentSchema, comments, createSuggestion, emailBox, getSuggestion, markSeen,
-  newSuggestionSchema, reference, senderName, type BoxRow, type BoxStatus,
+  newSuggestionSchema, reference, type BoxRow, type BoxStatus,
 } from '../suggestion-box/model.js';
-import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
+import { adminPage, fmtDateTime, statCard } from '../views/layout.js';
+import { sendPage, staffPageUser } from '../lib/pages.js';
 
 // Suggestion box: employees post from the Employee portal; only the manager sees the suggestions (Manager
 // portal card) and can comment back. Anonymous suggestions never show the sender's name to the manager.
 
 const PAGE_SIZE = 50;
-
-function pageUser(req: FastifyRequest, reply: FastifyReply): SessionUser | null {
-  if (req.user && !req.user.isTechnician) return req.user;
-  if (req.user) {
-    void reply.redirect('/admin/site-reports');
-    return null;
-  }
-  void reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}${req.sessionIdleExpired ? '&idle=1' : ''}`);
-  return null;
-}
-
-const send = (reply: FastifyReply, page: string) => reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(page);
 
 function check<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> {
   const r = schema.safeParse(body);
@@ -54,7 +43,7 @@ export default async function suggestionBoxRoutes(app: FastifyInstance) {
 
   // ------------------------------------------------------------------ Employee portal: form + my suggestions
   app.get('/admin/portal/suggestion-box', async (req, reply) => {
-    const user = pageUser(req, reply);
+    const user = staffPageUser(req, reply);
     if (!user) return;
     const manager = await currentManager();
     const mine = (await query<BoxRow>(`SELECT ${LIST_SELECT} WHERE s.user_id = $1 ORDER BY s.created_at DESC LIMIT 200`, [user.id])).rows;
@@ -97,12 +86,12 @@ export default async function suggestionBoxRoutes(app: FastifyInstance) {
               : html`<tr><td colspan="6" class="empty">You haven't sent a suggestion yet.</td></tr>`
           }</tbody></table></div>
       </section>`;
-    return send(reply, adminPage({ title: 'Suggestion box', kicker: 'Employee portal', active: 'portal', user, body }));
+    return sendPage(reply, adminPage({ title: 'Suggestion box', kicker: 'Employee portal', active: 'portal', user, body }));
   });
 
   // ------------------------------------------------------------------ manager list
   app.get<{ Querystring: { view?: string; q?: string; page?: string } }>('/admin/suggestion-box', async (req, reply) => {
-    const user = pageUser(req, reply);
+    const user = staffPageUser(req, reply);
     if (!user) return;
     if (!user.isManager) return reply.redirect('/admin/portal/suggestion-box');
     const view: View = (req.query.view ?? '') in VIEWS ? (req.query.view as View) : 'open';
@@ -165,12 +154,12 @@ export default async function suggestionBoxRoutes(app: FastifyInstance) {
             : html`<tr><td colspan="7" class="empty">No ${view === 'all' ? '' : VIEWS[view].label.toLowerCase() + ' '}suggestions${q ? ' match your search' : ' yet'}.</td></tr>`
         }</tbody></table></div>
       ${pages > 1 ? html`<div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="${qs({ page: String(page - 1) })}">← Previous</a>` : ''}<span>Page ${page} of ${pages}</span>${page < pages ? html`<a class="btn btn-ghost" href="${qs({ page: String(page + 1) })}">Next →</a>` : ''}</div>` : ''}`;
-    return send(reply, adminPage({ title: 'Suggestion box', kicker: 'Manager portal', active: 'manager', user, body }));
+    return sendPage(reply, adminPage({ title: 'Suggestion box', kicker: 'Manager portal', active: 'manager', user, body }));
   });
 
   // ------------------------------------------------------------------ one suggestion
   app.get<{ Params: { id: string } }>('/admin/suggestion-box/:id', async (req, reply) => {
-    const user = pageUser(req, reply);
+    const user = staffPageUser(req, reply);
     if (!user) return;
     const s = await getSuggestion(req.params.id);
     const mine = !!s && s.user_id === user.id;
@@ -226,7 +215,7 @@ export default async function suggestionBoxRoutes(app: FastifyInstance) {
           </section>
         </aside>
       </div>`;
-    return send(reply, adminPage({ title: `${ref} · ${s.title}`, kicker: user.isManager && !mine ? 'Suggestion box' : 'Employee portal', active: user.isManager && !mine ? 'manager' : 'portal', user, body }));
+    return sendPage(reply, adminPage({ title: `${ref} · ${s.title}`, kicker: user.isManager && !mine ? 'Suggestion box' : 'Employee portal', active: user.isManager && !mine ? 'manager' : 'portal', user, body }));
   });
 
   // ------------------------------------------------------------------ API

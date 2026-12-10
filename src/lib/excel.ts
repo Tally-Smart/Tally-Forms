@@ -115,12 +115,17 @@ export function buildWorkbook(rows: ExcelRow[]): ExcelJS.Workbook {
   return wb;
 }
 
-// Rebuilds are queued so two submissions at once never write the file together.
+// Rebuilds are queued so two submissions at once never write the file together. A rebuild that is
+// still waiting its turn already covers every change made before it starts (it reads the database
+// when it runs), so further requests in the meantime join it instead of queueing another full rebuild.
 let chain: Promise<void> = Promise.resolve();
+let waiting: Promise<void> | null = null;
 
 export function rebuildExcel(load: () => Promise<ExcelRow[]>, log: (e: unknown) => void): Promise<void> {
-  chain = chain
+  if (waiting) return waiting;
+  const next = chain
     .then(async () => {
+      waiting = null; // started: changes from now on need another rebuild
       const wb = buildWorkbook(await load());
       const file = excelPath();
       await fs.mkdir(path.dirname(file), { recursive: true });
@@ -129,5 +134,7 @@ export function rebuildExcel(load: () => Promise<ExcelRow[]>, log: (e: unknown) 
       await fs.rename(tmp, file);
     })
     .catch(log);
-  return chain;
+  waiting = next;
+  chain = next;
+  return next;
 }

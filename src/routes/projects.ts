@@ -10,15 +10,14 @@ import {
   type Kind, type ProjectRow, type ProjectStatus,
 } from '../projects/model.js';
 import { adminPage, icon, statCard } from '../views/layout.js';
+import { sendPage, toLogin } from '../lib/pages.js';
 
 // Projects and small jobs: the manager's list (Manager portal card), add / edit with the person in charge and
 // contributors, and the "Projects" tab (/admin/my-projects) where each person sees only what they are on.
 
-const send = (reply: FastifyReply, page: string) => reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(page);
-
 function signedIn(req: FastifyRequest, reply: FastifyReply): SessionUser | null {
   if (req.user) return req.user;
-  void reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}${req.sessionIdleExpired ? '&idle=1' : ''}`);
+  void toLogin(req, reply);
   return null;
 }
 
@@ -76,7 +75,7 @@ export default async function projectRoutes(app: FastifyInstance) {
       <section class="card my-projects"><div class="card-h"><h2>${icon('projects')} Open</h2><span class="right muted">${open.length}</span></div>
         ${table(open, "You're not on any open projects or small jobs yet.")}</section>
       ${done.length ? html`<section class="card my-projects"><div class="card-h"><h2>Completed</h2><span class="right muted">${done.length}</span></div>${table(done, '')}</section>` : ''}`;
-    return send(reply, adminPage({ title: user.isTechnician ? 'My projects' : 'Projects', active: 'projects', user, body }));
+    return sendPage(reply, adminPage({ title: user.isTechnician ? 'My projects' : 'Projects', active: 'projects', user, body }));
   });
 
   // ------------------------------------------------------------------ the manager's list
@@ -146,7 +145,7 @@ export default async function projectRoutes(app: FastifyInstance) {
               )
             : html`<tr><td colspan="7" class="empty">No ${view === 'all' ? '' : VIEWS[view].toLowerCase() + ' '}${what}${q ? ' match your search' : ' yet'}. <a href="/admin/projects/new?kind=${kind}">Add one</a></td></tr>`
         }</tbody></table></div>`;
-    return send(reply, adminPage({ title: 'Projects & small jobs', kicker: 'Manager portal', active: 'manager', user, body }));
+    return sendPage(reply, adminPage({ title: 'Projects & small jobs', kicker: 'Manager portal', active: 'manager', user, body }));
   });
 
   // ------------------------------------------------------------------ add / edit / view one
@@ -204,7 +203,7 @@ export default async function projectRoutes(app: FastifyInstance) {
     if (user.isTechnician || !user.isManager) return reply.redirect('/admin/my-projects');
     const kind: Kind = req.query.kind === 'small_job' ? 'small_job' : 'project';
     const body = html`<div class="toolbar"><a class="btn btn-ghost" href="/admin/projects?kind=${kind}">← ${KINDS[kind]}</a></div>${editForm(null, kind, await people())}`;
-    return send(reply, adminPage({ title: `New ${KIND_ONE[kind].toLowerCase()}`, kicker: 'Projects & small jobs', active: 'manager', user, body }));
+    return sendPage(reply, adminPage({ title: `New ${KIND_ONE[kind].toLowerCase()}`, kicker: 'Projects & small jobs', active: 'manager', user, body }));
   });
 
   // Edit details and people: only the manager (and the developer while they have manager rights), from the Manager portal.
@@ -220,7 +219,7 @@ export default async function projectRoutes(app: FastifyInstance) {
         <button class="btn btn-danger" data-api="/api/admin/projects/${p.id}" data-method="DELETE" data-confirm="Delete ${ref} ${p.name.replace(/"/g, '')}? This cannot be undone. To keep it on record, set it to Completed instead." data-done="/admin/projects?kind=${p.kind}" data-ok="Deleted">${icon('trash')}Delete</button></div>
       <p class="muted">${ref} · added by ${p.created_by} · ${statusPill(p.status)}</p>
       ${editForm(p, p.kind, await people())}`;
-    return send(reply, adminPage({ title: `${ref} · ${p.name}`, kicker: `Manager portal · ${KIND_ONE[p.kind]}`, active: 'manager', user, body }));
+    return sendPage(reply, adminPage({ title: `${ref} · ${p.name}`, kicker: `Manager portal · ${KIND_ONE[p.kind]}`, active: 'manager', user, body }));
   });
 
   // The project page: what the person in charge and contributors see from the Projects tab. Details and people are
@@ -249,7 +248,7 @@ export default async function projectRoutes(app: FastifyInstance) {
         <p><b>Contributors:</b> ${peopleText(p)}</p></section>
       ${p.notes ? html`<section class="card"><h2>Notes</h2><p class="pre">${p.notes}</p></section>` : ''}
       <p class="hint">The details and who is on it are set by the manager in the Manager portal. Ask them if something is wrong.</p>`;
-    return send(reply, adminPage({ title: `${ref} · ${p.name}`, kicker: user.isTechnician ? 'My projects' : 'Projects', active: 'projects', user, body }));
+    return sendPage(reply, adminPage({ title: `${ref} · ${p.name}`, kicker: user.isTechnician ? 'My projects' : 'Projects', active: 'projects', user, body }));
   });
 
   // ------------------------------------------------------------------ API (manager only)

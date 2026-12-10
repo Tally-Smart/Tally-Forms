@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import type { z } from 'zod';
 import { requireManager, requireStaff, type SessionUser } from '../auth.js';
 import { query } from '../db.js';
@@ -16,26 +16,13 @@ import {
 } from '../overtime/model.js';
 import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
 import { leavePill } from './leave.js';
+import { sendPage, staffPageUser } from '../lib/pages.js';
 
 // Overtime: the Employee portal form, the manager's list, and the manager's Accept / Deny.
 // A request is seen only by the employee who asked and by the manager.
 
 const PAGE_SIZE = 50;
 const SCRIPTS = ['/assets/sigpad.js', '/assets/overtime.js'];
-
-function pageUser(req: FastifyRequest, reply: FastifyReply): SessionUser | null {
-  if (req.user && !req.user.isTechnician) return req.user;
-  if (req.user) {
-    void reply.redirect('/admin/site-reports');
-    return null;
-  }
-  void reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}${req.sessionIdleExpired ? '&idle=1' : ''}`);
-  return null;
-}
-
-function send(reply: FastifyReply, page: string) {
-  return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(page);
-}
 
 function check<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> {
   const r = schema.safeParse(body);
@@ -84,7 +71,7 @@ export default async function overtimeRoutes(app: FastifyInstance) {
 
   // ------------------------------------------------------------------ manager list
   app.get<{ Querystring: { view?: string; q?: string; page?: string } }>('/admin/overtime', async (req, reply) => {
-    const user = pageUser(req, reply);
+    const user = staffPageUser(req, reply);
     if (!user) return;
     if (!user.isManager) return reply.redirect('/admin/portal');
     const view: View = (req.query.view ?? '') in VIEWS ? (req.query.view as View) : 'in_review';
@@ -167,14 +154,14 @@ export default async function overtimeRoutes(app: FastifyInstance) {
             : html`<tr><td colspan="7" class="empty">No ${view === 'all' ? '' : VIEWS[view].label.toLowerCase() + ' '}overtime requests${q ? ' match your search' : ' yet'}.</td></tr>`
         }</tbody></table></div>
       ${pages > 1 ? html`<div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="${qs({ page: String(page - 1) })}">← Previous</a>` : ''}<span>Page ${page} of ${pages}</span>${page < pages ? html`<a class="btn btn-ghost" href="${qs({ page: String(page + 1) })}">Next →</a>` : ''}</div>` : ''}`;
-    return send(reply, adminPage({ title: 'Overtime requests', kicker: 'Manager portal', active: 'manager', user, body }));
+    return sendPage(reply, adminPage({ title: 'Overtime requests', kicker: 'Manager portal', active: 'manager', user, body }));
   });
 
   // ------------------------------------------------------------------ the form
   app.get('/admin/overtime/new', async (_req, reply) => reply.redirect('/admin/portal/overtime/new'));
 
   app.get('/admin/portal/overtime/new', async (req, reply) => {
-    const user = pageUser(req, reply);
+    const user = staffPageUser(req, reply);
     if (!user) return;
     const today = todaySA();
     const y = Number(today.slice(0, 4));
@@ -215,12 +202,12 @@ export default async function overtimeRoutes(app: FastifyInstance) {
         <p class="form-msg"></p>
         <div class="review-actions"><a class="btn btn-ghost" href="/admin/portal">Cancel</a><button class="btn btn-primary" type="submit">Submit overtime request</button></div>
       </form>`;
-    return send(reply, adminPage({ title: 'Request overtime', kicker: 'Employee portal', active: 'portal', user, body, scripts: SCRIPTS }));
+    return sendPage(reply, adminPage({ title: 'Request overtime', kicker: 'Employee portal', active: 'portal', user, body, scripts: SCRIPTS }));
   });
 
   // ------------------------------------------------------------------ Excel report
   app.get('/admin/overtime/excel', async (req, reply) => {
-    const user = pageUser(req, reply);
+    const user = staffPageUser(req, reply);
     if (!user) return;
     if (!user.isManager) return reply.redirect('/admin/portal');
     const buf = Buffer.from(await (await overtimeWorkbook()).xlsx.writeBuffer());
@@ -234,7 +221,7 @@ export default async function overtimeRoutes(app: FastifyInstance) {
 
   // ------------------------------------------------------------------ one request
   app.get<{ Params: { id: string } }>('/admin/overtime/:id', async (req, reply) => {
-    const user = pageUser(req, reply);
+    const user = staffPageUser(req, reply);
     if (!user) return;
     const o = await getOvertime(req.params.id);
     if (!o || !canSee(user, o)) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/portal">Employee portal</a></p>');
@@ -315,11 +302,11 @@ export default async function overtimeRoutes(app: FastifyInstance) {
           </section>
         </aside>
       </div>`;
-    return send(reply, adminPage({ title: `${ref} · ${o.employee_name}`, kicker: user.isManager ? 'Overtime requests' : 'Employee portal', active: user.isManager ? 'manager' : 'portal', user, body }));
+    return sendPage(reply, adminPage({ title: `${ref} · ${o.employee_name}`, kicker: user.isManager ? 'Overtime requests' : 'Employee portal', active: user.isManager ? 'manager' : 'portal', user, body }));
   });
 
   app.get<{ Params: { id: string } }>('/admin/overtime/:id/pdf', async (req, reply) => {
-    const user = pageUser(req, reply);
+    const user = staffPageUser(req, reply);
     if (!user) return;
     const o = await getOvertime(req.params.id);
     if (!o || !canSee(user, o)) return reply.status(404).send('Not found');

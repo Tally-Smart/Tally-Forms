@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { requireManager, requireStaff, type SessionUser } from '../auth.js';
 import { query } from '../db.js';
@@ -10,21 +10,10 @@ import { BALANCE_TYPES, TYPES, fmtDay, todaySA } from '../leave/model.js';
 import { adminPage, fmtDateTime } from '../views/layout.js';
 import { OWN_KINDS, docExpiryState, listDocs, passportState } from '../employees/documents.js';
 import { docsBlock, ownSection, ownUploadForm } from './employee-docs.js';
+import { sendPage, staffPageUser } from '../lib/pages.js';
 
 // Personal information: each employee fills in their own in the Employee portal.
 // Employees page (in the Manager portal): the manager sees everyone's (users, not technicians) and keeps their leave days left.
-
-function pageUser(req: FastifyRequest, reply: FastifyReply): SessionUser | null {
-  if (req.user && !req.user.isTechnician) return req.user;
-  if (req.user) {
-    void reply.redirect('/admin/site-reports');
-    return null;
-  }
-  void reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}${req.sessionIdleExpired ? '&idle=1' : ''}`);
-  return null;
-}
-
-const send = (reply: FastifyReply, page: string) => reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(page);
 
 function input(f: InfoField, v: string) {
   const common = html`name="${f.name}" maxlength="${f.max ?? 150}"${f.placeholder ? html` placeholder="${f.placeholder}"` : ''}`;
@@ -90,9 +79,9 @@ const leaveDaysSchema = z.object({ days: z.union([z.string(), z.number()]).optio
 export default async function employeeRoutes(app: FastifyInstance) {
   // ------------------------------------------------------------------ the employee's own form
   app.get('/admin/portal/profile', async (req, reply) => {
-    const user = pageUser(req, reply);
+    const user = staffPageUser(req, reply);
     if (!user) return;
-    return send(reply, await profilePage(user, { portal: 'Employee portal', href: '/admin/portal', api: '/api/admin/portal/profile', active: 'portal', medicals: true }));
+    return sendPage(reply, await profilePage(user, { portal: 'Employee portal', href: '/admin/portal', api: '/api/admin/portal/profile', active: 'portal', medicals: true }));
   });
 
   app.post('/api/admin/portal/profile', async (req) => {
@@ -107,7 +96,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
 
   // ------------------------------------------------------------------ Employees (manager only)
   app.get('/admin/employees', async (req, reply) => {
-    const user = pageUser(req, reply);
+    const user = staffPageUser(req, reply);
     if (!user) return;
     if (!user.isManager) return reply.redirect('/admin/portal');
     const year = Number(todaySA().slice(0, 4));
@@ -190,7 +179,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
       <script>${raw(`(function(){var i=document.querySelector('.emp-find'),b=document.querySelector('.emp-all');if(!i)return;
 i.addEventListener('input',function(){var q=i.value.trim().toLowerCase();document.querySelectorAll('.emp').forEach(function(c){c.hidden=q&&c.dataset.name.indexOf(q)<0})});
 b.addEventListener('click',function(){var o=b.dataset.open==='1';document.querySelectorAll('.emp').forEach(function(c){c.open=o});b.dataset.open=o?'0':'1';b.textContent=o?'Close all':'Open all'})})()`)}</script>`;
-    return send(reply, adminPage({ title: 'Employees', kicker: 'Manager portal', active: 'manager', user, body, scripts: ['/assets/employee-docs.js'] }));
+    return sendPage(reply, adminPage({ title: 'Employees', kicker: 'Manager portal', active: 'manager', user, body, scripts: ['/assets/employee-docs.js'] }));
   });
 
   app.post<{ Params: { id: string } }>('/api/admin/employees/:id/leave-days', async (req) => {

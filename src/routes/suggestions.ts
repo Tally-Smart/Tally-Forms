@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { requireDeveloper, requireUser, type SessionUser } from '../auth.js';
 import { query, one } from '../db.js';
 import { audit } from '../lib/audit.js';
@@ -10,21 +10,12 @@ import {
   updateStatus, type Screenshot, type Status, type SuggestionRow,
 } from '../suggestions/model.js';
 import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
+import { pageUser, sendPage } from '../lib/pages.js';
 
 // Suggestions: the backend-only third form, and the developer's tracker.
 
 const PAGE_SIZE = 50;
 const SCRIPTS = ['/assets/suggestions.js'];
-
-function pageUser(req: FastifyRequest, reply: FastifyReply): SessionUser | null {
-  if (req.user) return req.user;
-  void reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}${req.sessionIdleExpired ? '&idle=1' : ''}`);
-  return null;
-}
-
-function send(reply: FastifyReply, page: string) {
-  return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(page);
-}
 
 export function statusPill(status: Status) {
   return html`<span class="pill ${STATUS_TONE[status]}">${STATUSES[status]}</span>`;
@@ -147,7 +138,7 @@ export default async function suggestionRoutes(app: FastifyInstance) {
             : html`<tr><td colspan="6" class="empty">No ${view === 'all' ? '' : VIEWS[view].label.toLowerCase() + ' '}suggestions${q || kind ? ' match your search' : ' yet'}. <a href="/admin/suggestions/new">Make a suggestion</a></td></tr>`
         }</tbody></table></div>
       ${pages > 1 ? html`<div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="${qs({ page: String(page - 1) })}">← Previous</a>` : ''}<span>Page ${page} of ${pages}</span>${page < pages ? html`<a class="btn btn-ghost" href="${qs({ page: String(page + 1) })}">Next →</a>` : ''}</div>` : ''}`;
-    return send(reply, adminPage({ title: 'Development suggestions', active: 'suggestions', user, body, scripts: SCRIPTS }));
+    return sendPage(reply, adminPage({ title: 'Development suggestions', active: 'suggestions', user, body, scripts: SCRIPTS }));
   });
 
   // ------------------------------------------------------------------ new suggestion (the form)
@@ -186,7 +177,7 @@ export default async function suggestionRoutes(app: FastifyInstance) {
         <p class="form-msg"></p>
         <div class="review-actions"><a class="btn btn-ghost" href="/admin/suggestions">Cancel</a><button class="btn btn-primary" type="submit">Send suggestion</button></div>
       </form>`;
-    return send(reply, adminPage({ title: 'New suggestion', kicker: 'Development suggestions', active: 'suggestions', user, body, scripts: SCRIPTS }));
+    return sendPage(reply, adminPage({ title: 'New suggestion', kicker: 'Development suggestions', active: 'suggestions', user, body, scripts: SCRIPTS }));
   });
 
   // ------------------------------------------------------------------ one suggestion
@@ -256,7 +247,7 @@ export default async function suggestionRoutes(app: FastifyInstance) {
           </section>
         </aside>
       </div>`;
-    return send(reply, adminPage({ title: `${ref} · ${s.title}`, kicker: 'Development suggestions', active: 'suggestions', user, body, scripts: SCRIPTS }));
+    return sendPage(reply, adminPage({ title: `${ref} · ${s.title}`, kicker: 'Development suggestions', active: 'suggestions', user, body, scripts: SCRIPTS }));
   });
 
   app.get<{ Params: { id: string; fid: string } }>('/admin/suggestions/:id/files/:fid', async (req, reply) => {

@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { requireManager, requireStaff, type SessionUser } from '../auth.js';
 import { query } from '../db.js';
 import { audit } from '../lib/audit.js';
@@ -14,26 +14,13 @@ import {
   emailLeave, fmtDay, getLeave, isoOf, leaveEvents, leaveWorkbook, newLeaveSchema, reference, todaySA, workingDays, type LeaveMailKind, type LeaveRow, type LeaveStatus, type LeaveType,
 } from '../leave/model.js';
 import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
+import { sendPage, staffPageUser } from '../lib/pages.js';
 
 // Leave: the backend-only leave application form, the list everyone (except technicians) can see,
 // and the manager's Accept / Deny.
 
 const PAGE_SIZE = 50;
 const SCRIPTS = ['/assets/sigpad.js', '/assets/leave.js'];
-
-function pageUser(req: FastifyRequest, reply: FastifyReply): SessionUser | null {
-  if (req.user && !req.user.isTechnician) return req.user;
-  if (req.user) {
-    void reply.redirect('/admin/site-reports');
-    return null;
-  }
-  void reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}${req.sessionIdleExpired ? '&idle=1' : ''}`);
-  return null;
-}
-
-function send(reply: FastifyReply, page: string) {
-  return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(page);
-}
 
 export function leavePill(status: LeaveStatus) {
   return html`<span class="pill ${STATUS_TONE[status]}">${STATUSES[status]}</span>`;
@@ -83,7 +70,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
 
   // ------------------------------------------------------------------ list
   app.get<{ Querystring: { view?: string; who?: string; type?: string; q?: string; page?: string } }>('/admin/leave', async (req, reply) => {
-    const user = pageUser(req, reply);
+    const user = staffPageUser(req, reply);
     if (!user) return;
     // Everyone's leave is for the manager only. Everyone else has their own in the Employee portal.
     if (!user.isManager) return reply.redirect('/admin/portal');
@@ -173,14 +160,14 @@ export default async function leaveRoutes(app: FastifyInstance) {
             : html`<tr><td colspan="7" class="empty">No ${view === 'all' ? '' : VIEWS[view].label.toLowerCase() + ' '}leave requests${q || type ? ' match your search' : ' yet'}.</td></tr>`
         }</tbody></table></div>
       ${pages > 1 ? html`<div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="${qs({ page: String(page - 1) })}">← Previous</a>` : ''}<span>Page ${page} of ${pages}</span>${page < pages ? html`<a class="btn btn-ghost" href="${qs({ page: String(page + 1) })}">Next →</a>` : ''}</div>` : ''}`;
-    return send(reply, adminPage({ title: 'Leave requests', kicker: 'Manager portal', active: 'manager', user, body, scripts: SCRIPTS }));
+    return sendPage(reply, adminPage({ title: 'Leave requests', kicker: 'Manager portal', active: 'manager', user, body, scripts: SCRIPTS }));
   });
 
   // ------------------------------------------------------------------ the form
   app.get('/admin/leave/new', async (_req, reply) => reply.redirect('/admin/portal/leave/new'));
 
   app.get('/admin/portal/leave/new', async (req, reply) => {
-    const user = pageUser(req, reply);
+    const user = staffPageUser(req, reply);
     if (!user) return;
     const today = todaySA();
     const y = Number(today.slice(0, 4));
@@ -220,12 +207,12 @@ export default async function leaveRoutes(app: FastifyInstance) {
         <p class="form-msg"></p>
         <div class="review-actions"><a class="btn btn-ghost" href="/admin/portal">Cancel</a><button class="btn btn-primary" type="submit">Submit leave request</button></div>
       </form>`;
-    return send(reply, adminPage({ title: 'Apply for leave', kicker: 'Employee portal', active: 'portal', user, body, scripts: SCRIPTS }));
+    return sendPage(reply, adminPage({ title: 'Apply for leave', kicker: 'Employee portal', active: 'portal', user, body, scripts: SCRIPTS }));
   });
 
   // ------------------------------------------------------------------ Excel report
   app.get('/admin/leave/excel', async (req, reply) => {
-    const user = pageUser(req, reply);
+    const user = staffPageUser(req, reply);
     if (!user) return;
     if (!user.isManager) return reply.redirect('/admin/portal');
     const buf = Buffer.from(await (await leaveWorkbook()).xlsx.writeBuffer());
@@ -239,7 +226,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
 
   // ------------------------------------------------------------------ one request
   app.get<{ Params: { id: string } }>('/admin/leave/:id', async (req, reply) => {
-    const user = pageUser(req, reply);
+    const user = staffPageUser(req, reply);
     if (!user) return;
     const l = await getLeave(req.params.id);
     if (!l || !canSee(user, l)) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/portal">Employee portal</a></p>');
@@ -319,11 +306,11 @@ export default async function leaveRoutes(app: FastifyInstance) {
           </section>
         </aside>
       </div>`;
-    return send(reply, adminPage({ title: `${ref} · ${l.employee_name}`, kicker: user.isManager ? 'Leave requests' : 'Employee portal', active: user.isManager ? 'manager' : 'portal', user, body, scripts: SCRIPTS }));
+    return sendPage(reply, adminPage({ title: `${ref} · ${l.employee_name}`, kicker: user.isManager ? 'Leave requests' : 'Employee portal', active: user.isManager ? 'manager' : 'portal', user, body, scripts: SCRIPTS }));
   });
 
   app.get<{ Params: { id: string } }>('/admin/leave/:id/pdf', async (req, reply) => {
-    const user = pageUser(req, reply);
+    const user = staffPageUser(req, reply);
     if (!user) return;
     const l = await getLeave(req.params.id);
     if (!l || !canSee(user, l)) return reply.status(404).send('Not found');
