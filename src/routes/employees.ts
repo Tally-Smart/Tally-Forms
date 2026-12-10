@@ -104,42 +104,52 @@ export default async function employeeRoutes(app: FastifyInstance) {
     const card = (e: (typeof rows)[number]) => {
       const info = e.info ?? {};
       const c = completeness(info);
-      return html`<article class="card emp" data-name="${e.name.toLowerCase()} ${e.email}">
-        <header class="emp-h">
+      const status = e.info_updated_at
+        ? html`<span class="pill ${c.filled === c.total ? 'ok' : 'warn'}" title="Updated ${fmtDateTime(e.info_updated_at)}">${c.filled === c.total ? 'Complete' : `${c.filled} of ${c.total} filled in`}</span>`
+        : html`<span class="pill bad">Not filled in yet</span>`;
+      return html`<details class="card emp" data-name="${e.name.toLowerCase()} ${e.email}">
+        <summary class="emp-h">
           <span class="av big">${e.name.trim().charAt(0).toUpperCase()}</span>
-          <div class="grow"><h2>${e.name}${e.is_manager ? html` <span class="pill mgr">Manager</span>` : ''}${e.is_developer ? html` <span class="pill dev">Developer</span>` : ''}</h2>
-            <small class="muted">${e.email}</small></div>
+          <span class="emp-who"><b>${e.name}</b>${e.is_manager ? html` <span class="pill mgr">Manager</span>` : ''}${e.is_developer ? html` <span class="pill dev">Developer</span>` : ''}
+            <small class="muted">${e.email}${info.cell ? html` · ${info.cell}` : ''}</small></span>
+          <span class="emp-days" title="Leave days left"><b>${e.leave_days_left === null ? '—' : fmtDays(e.leave_days_left)}</b><small>days left</small></span>
+          ${status}
+          <span class="emp-chev" aria-hidden="true"></span>
+        </summary>
+        <div class="emp-body">
+          <form class="emp-leave" data-api="/api/admin/employees/${e.id}/leave-days" data-ok="Leave days saved for ${e.name}" data-done="reload">
+            <label class="fld"><span>Leave days left</span><input name="days" type="number" step="0.5" min="0" max="365" value="${fmtDays(e.leave_days_left)}" placeholder="e.g. 15"></label>
+            <button class="btn btn-dark" type="submit">Save</button>
+            <div class="emp-leave-meta">
+              <small><b>${e.taken}</b> day${e.taken === 1 ? '' : 's'} accepted in ${year}${e.review ? html` · <b>${e.review}</b> in review` : ''}</small>
+              ${e.leave_days_updated_at ? html`<small class="muted">Set by ${e.leave_days_updated_by} on ${fmtDateTime(e.leave_days_updated_at)}</small>` : html`<small class="muted">Not set yet</small>`}
+            </div>
+          </form>
           ${e.info_updated_at
-            ? html`<span class="pill ${c.filled === c.total ? 'ok' : 'warn'}" title="Updated ${fmtDateTime(e.info_updated_at)}">${c.filled === c.total ? 'Complete' : `${c.filled} of ${c.total} filled in`}</span>`
-            : html`<span class="pill bad">Not filled in yet</span>`}
-        </header>
-        <form class="emp-leave" data-api="/api/admin/employees/${e.id}/leave-days" data-ok="Leave days saved for ${e.name}" data-done="reload">
-          <label class="fld"><span>Leave days left</span><input name="days" type="number" step="0.5" min="0" max="365" value="${fmtDays(e.leave_days_left)}" placeholder="e.g. 15"></label>
-          <button class="btn btn-dark" type="submit">Save</button>
-          <div class="emp-leave-meta">
-            <small><b>${e.taken}</b> day${e.taken === 1 ? '' : 's'} accepted in ${year}${e.review ? html` · <b>${e.review}</b> in review` : ''}</small>
-            ${e.leave_days_updated_at ? html`<small class="muted">Set by ${e.leave_days_updated_by} on ${fmtDateTime(e.leave_days_updated_at)}</small>` : html`<small class="muted">Not set yet</small>`}
-          </div>
-        </form>
-        ${e.info_updated_at
-          ? html`<div class="emp-secs">${SECTIONS.map(
-              (s) => html`<section><h3>${s.title}</h3><dl class="kv sm">${s.fields.map((f) => html`<dt>${f.label}</dt><dd>${shown(f, info[f.name] ?? '')}</dd>`)}</dl></section>`,
-            )}</div>
-            <p class="muted emp-upd">Updated by ${e.name.split(' ')[0]} on ${fmtDateTime(e.info_updated_at)}</p>`
-          : html`<p class="muted">${e.name.split(' ')[0]} hasn't filled in their personal information yet. They do this under Employee portal &gt; Personal information.</p>`}
-      </article>`;
+            ? html`<div class="emp-secs">${SECTIONS.map(
+                (s) => html`<section class="emp-sec"><h3>${s.title}</h3><div class="emp-fields">${s.fields.map(
+                  (f) => html`<div class="emp-f ${f.type === 'textarea' ? 'wide' : ''}"><span>${f.label}</span><div>${shown(f, info[f.name] ?? '')}</div></div>`,
+                )}</div></section>`,
+              )}</div>
+              <p class="muted emp-upd">Updated by ${e.name.split(' ')[0]} on ${fmtDateTime(e.info_updated_at)}</p>`
+            : html`<p class="muted">${e.name.split(' ')[0]} hasn't filled in their personal information yet. They do this under Employee portal &gt; Personal information.</p>`}
+        </div>
+      </details>`;
     };
 
     const filled = rows.filter((r) => r.info_updated_at).length;
     const body = html`
       <p class="hint">Everyone with a user login (technicians are not listed). Each person fills in their own personal information in the Employee portal; only you (the manager) see it here.
-        Set <b>Leave days left</b> for each employee: they see this number in their portal. It is not lowered automatically when leave is accepted.</p>
+        Click an employee to see their details. Set <b>Leave days left</b> for each employee: they see this number in their portal. It is not lowered automatically when leave is accepted.</p>
       <div class="filters emp-tools">
         <label class="fld grow"><span>Find an employee</span><input type="search" class="emp-find" placeholder="Name or email"></label>
         <span class="muted">${rows.length} employee${rows.length === 1 ? '' : 's'} · ${filled} filled in</span>
+        <button type="button" class="btn btn-ghost emp-all" data-open="1">Open all</button>
       </div>
       <div class="emp-list">${rows.length ? rows.map(card) : html`<p class="muted">No users yet.</p>`}</div>
-      <script>${raw(`(function(){var i=document.querySelector('.emp-find');if(!i)return;i.addEventListener('input',function(){var q=i.value.trim().toLowerCase();document.querySelectorAll('.emp').forEach(function(c){c.hidden=q&&c.dataset.name.indexOf(q)<0})})})()`)}</script>`;
+      <script>${raw(`(function(){var i=document.querySelector('.emp-find'),b=document.querySelector('.emp-all');if(!i)return;
+i.addEventListener('input',function(){var q=i.value.trim().toLowerCase();document.querySelectorAll('.emp').forEach(function(c){c.hidden=q&&c.dataset.name.indexOf(q)<0})});
+b.addEventListener('click',function(){var o=b.dataset.open==='1';document.querySelectorAll('.emp').forEach(function(c){c.open=o});b.dataset.open=o?'0':'1';b.textContent=o?'Close all':'Open all'})})()`)}</script>`;
     return send(reply, adminPage({ title: 'Employees', active: 'employees', user, body }));
   });
 
