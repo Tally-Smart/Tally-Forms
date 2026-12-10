@@ -51,6 +51,7 @@ export async function profilePage(user: SessionUser, where: { portal: string; hr
       <div class="toolbar"><a class="btn btn-ghost" href="${where.href}">← ${where.portal}</a></div>
       <form class="profile-form" data-api="${where.api}" data-ok="Personal information saved" data-done="${where.href}">
         <p class="hint">Only you and the manager can see this. Keep it up to date so we can reach you, and your family, when it matters.
+          The one exception: the day and month of your birthday (not the year) shows to colleagues under Upcoming birthdays in the Employee portal.
           ${p?.info_updated_at ? html`Last saved ${fmtDateTime(p.info_updated_at)}.` : ''}</p>
         ${SECTIONS.map(
           (s) => html`<section class="card">

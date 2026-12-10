@@ -68,8 +68,14 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
     what for, details, optional signed PDF) on the Employees page. The employee sees their own contract and warnings
     read-only. Personal information has separate ID and passport numbers and an employment start date (length shown).
   - Users: only the manager and the developer add users or change access (roles, passwords, disable). Others see the list.
+  - Suggestion box (`/admin/portal/suggestion-box`): employees post an idea or concern (category, title, text), optionally
+    **anonymously**. Only the manager reads them (Manager portal card, `/admin/suggestion-box`), sets a status (New, Under
+    consideration, Planned, Done, Not taken further) and comments back; the employee is emailed and sees the comments in
+    their portal. Anonymous suggestions never show the sender's name to the manager (pages, emails, search, audit log).
+  - Upcoming birthdays (Employee portal card): employees and technicians with a birthday in the next 30 days, from the
+    date of birth they entered under Personal information. Name and day/month only, never the year or age.
   - Manager portal (`/admin/manager`, manager only; the developer too while `DEVELOPER_HAS_MANAGER_RIGHTS` is on) – cards
-    for **Employees**, **Subcontractors**, **Leave requests** and **Overtime requests**, with how many are waiting for review.
+    for **Employees**, **Subcontractors**, **Leave requests**, **Overtime requests** and **Suggestion box**, with how many are waiting.
   - Subcontractor portal (`/admin/subcontractor`, technicians only, instead of the Employee portal: no leave or overtime) –
     **Personal information** (same card as employees) and **Certification**: upload PDF certificates (10 MB each, up to 50)
     with an optional expiry date. Only the technician and the manager see them; the manager's **Subcontractors** page lists
