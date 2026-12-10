@@ -103,3 +103,6 @@
 .ph-stamp a{color:var(--muted);text-decoration:none;border-bottom:1px dotted currentColor}
 .ph-stamp .none{color:#B45309}
 .ph-stamp .muted{color:var(--label);font-style:italic}
+
+/* ---------- Save and continue later (v0.1.19) ---------- */
+@media (max-width: 640px){ #editor .actions{flex-direction:column;align-items:stretch} #editor .actions .btn{width:100%} }
