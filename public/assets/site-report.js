@@ -287,9 +287,35 @@
   }
   window.addEventListener('online', () => { offline = false; save(); pumpUploads(); });
   window.addEventListener('beforeunload', e => {
-    if (S.editable && (dirty || saving || S.photos.some(p => !p.id) || uploadsBusy)) { save(); e.preventDefault(); e.returnValue = ''; }
+    if (!leaving && S.editable && (dirty || saving || S.photos.some(p => !p.id) || uploadsBusy)) { save(); e.preventDefault(); e.returnValue = ''; }
   });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
+
+  /* ---------- Save and continue later: save everything, then leave the report ---------- */
+  async function saveAndLeave() {
+    const btn = $('#save-later'); const label = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Saving…';
+    clearTimeout(saveTimer); dirty = true;
+    const pending = () => S.photos.some(p => !p.id) || uploadsBusy > 0 || S.drawings.some(d => d.busy);
+    const until = Date.now() + 90000;
+    try {
+      while (Date.now() < until && !needAuth) {
+        if (dirty && !saving) { await save(); if (dirty) break; } // could not save: say why below
+        if (!dirty && !saving && !pending()) {
+          leaving = true;
+          location.href = CFG.back || '/admin';
+          return;
+        }
+        if (offline) break;
+        if (S.photos.some(p => !p.id && p.state !== 'uploading') && !pumping) pumpUploads();
+        await new Promise(r => setTimeout(r, 400));
+      }
+      toast(needAuth ? 'Sign in again first, then press Save and continue later.'
+        : offline ? 'No signal: not everything is saved yet. Stay on this page until it says All changes saved.'
+        : 'Not everything could be saved yet. Wait until it says All changes saved, then try again.');
+    } finally { if (!leaving) { btn.disabled = false; btn.textContent = label; } }
+  }
+  let leaving = false;
 
   /* ---------- Upload queue: photos keep their place while they upload ---------- */
   let uploadsBusy = 0, pumping = false, retryTimer = null;
@@ -666,10 +692,10 @@
     $('#final-submit').hidden = submitted;
     $('#review-note').hidden = !submitted;
     $('#editor .actions .note').innerHTML = PM
-      ? 'Changes save automatically. <b>Final submit</b> fixes the reference and makes the PDF; then press <b>Email now</b> on the submission page.'
+      ? 'Changes save automatically. <b>Save and continue later</b> closes the report without submitting it. <b>Final submit</b> fixes the reference and makes the PDF; then press <b>Email now</b> on the submission page.'
       : submitted
-        ? 'Changes save automatically. The project manager sees them straight away.'
-        : 'Saved automatically, so you can carry on later from <b>My site reports</b>. <b>Submit</b> sends it to the project manager, who checks it and makes the final PDF.';
+        ? 'Changes save automatically and the project manager sees them straight away. <b>Save and continue later</b> closes the report.'
+        : '<b>Save and continue later</b> closes the report; carry on any time from <b>My site reports</b>. When you are done, <b>Submit to project manager</b>: they check it and make the final submit.';
   }
 
   function showDone() {
@@ -755,6 +781,7 @@
   $('#take-photo input').addEventListener('change', e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) addPhotos(files, { pinAfter: true }); });
   $('#add-photos input').addEventListener('change', e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) addPhotos(files); });
   $('#final-submit').addEventListener('click', finalSubmit);
+  $('#save-later').addEventListener('click', saveAndLeave);
   ['#take-photo', '#add-photos'].forEach(id => $(id).addEventListener('click', startGeo));
   $('#keep-editing').addEventListener('click', () => { showEditor(); window.scrollTo({ top: 0 }); });
 
