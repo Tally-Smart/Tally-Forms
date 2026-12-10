@@ -31,7 +31,7 @@ function landingPage(): string {
 <header class="topbar">
   <a class="brand" href="/"><img src="/assets/tally-icon.png" alt=""><span><b>Tally</b> Portal</span></a>
   <span class="crumb">Field forms</span>
-  <div class="topbar-actions"><button type="button" class="btn btn-ghost bar-btn" data-share="/" data-share-title="Tally Forms – field forms" title="Share the link to this page">Share</button><button type="button" class="btn btn-ghost bar-btn" data-install hidden>Install app</button><a class="btn btn-ghost bar-btn" href="/admin">Backend sign-in</a></div>
+  <div class="topbar-actions"><button type="button" class="btn btn-ghost bar-btn" data-share="/" data-share-title="Tally Forms – field forms" title="Share the link to this page">Share</button><button type="button" class="btn btn-ghost bar-btn" data-install hidden>Install app</button><a class="btn btn-primary bar-btn" href="/admin">Portal Login</a></div>
 </header>
 <main class="home">
   <div class="title"><h1>Choose a form</h1></div>
