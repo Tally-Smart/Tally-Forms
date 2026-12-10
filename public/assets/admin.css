@@ -102,6 +102,12 @@ textarea{width:100%;resize:vertical;line-height:1.5}
 .tabs a.on i{background:rgba(255,255,255,.22);color:#fff}
 .filters{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
 .filters .grow{min-width:220px}
+/* Filter and Sort row under the search bar */
+.filters-row{flex-basis:100%;display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--line-2)}
+.filters-row .fld select{min-width:150px;max-width:240px}
+.filters-tag{display:flex;align-items:center;gap:6px;font:800 12px var(--font-head);letter-spacing:.04em;color:var(--text);padding-bottom:10px}
+.filters-tag.sort{margin-left:auto}
+@media (max-width:700px){.filters-tag.sort{margin-left:0;flex-basis:100%;padding-bottom:0}.filters-row .fld{flex:1 1 140px}.filters-row .fld select{max-width:none;width:100%}}
 
 /* ---------- Tables ---------- */
 .table-wrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:var(--radius)}

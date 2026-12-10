@@ -16,6 +16,60 @@ import { ownerName } from './site-reports.js';
 
 const PAGE_SIZE = 50;
 
+/**
+ * Filter and sort options on the Submissions list, per form tab. Each entry names the form field
+ * that holds the client, site and person, so the same dropdowns work on every tab.
+ */
+type ListPick = { field: string; label: string; all: string };
+const LIST_OPTIONS: Record<string, { client?: ListPick; site?: string; person?: ListPick; extra?: ListPick & { options: string[] } }> = {
+  'signoff-handover': {
+    client: { field: 'client', label: 'Client', all: 'All clients' },
+    site: 'site_address_1',
+    person: { field: 'technician_name', label: 'Technician', all: 'All technicians' },
+  },
+  'training-register': {
+    client: { field: 'company_name', label: 'Company', all: 'All companies' },
+    site: 'site',
+    person: { field: 'training_given_by', label: 'Trainer', all: 'All trainers' },
+  },
+  'site-report': {
+    client: { field: 'client', label: 'Client', all: 'All clients' },
+    site: 'site_name',
+    person: { field: 'technician_name', label: 'Technician', all: 'All technicians' },
+  },
+  callout: {
+    client: { field: 'company', label: 'Company', all: 'All companies' },
+    site: 'site_name',
+    extra: { field: 'urgency', label: 'Urgency', all: 'Any urgency', options: ['Low', 'Normal', 'Urgent'] },
+  },
+};
+
+/** Status filter: label and SQL condition. "In progress" only applies to Site Reports. */
+const STATUS_FILTERS: Record<string, { label: string; sql: string; siteReportOnly?: boolean }> = {
+  review: { label: 'Awaiting review', sql: "status = 'review'" },
+  draft: { label: 'In progress (technician)', sql: "status = 'draft'", siteReportOnly: true },
+  final: { label: 'Finalised', sql: "status = 'final'" },
+  sent: { label: 'Emailed', sql: "status = 'final' AND email_status = 'sent'" },
+  unsent: { label: 'Finalised, not emailed', sql: "status = 'final' AND email_status <> 'sent'" },
+};
+
+/** Sort choices. Text sorts ignore case and put empty values last; newest breaks ties. */
+function sortOptions(slug: string): { key: string; label: string; sql: string }[] {
+  const o = LIST_OPTIONS[slug] ?? {};
+  const col = (f: string) => `NULLIF(lower(btrim(data->>'${f}')), '') ASC NULLS LAST, created_at DESC`;
+  const out = [
+    { key: '', label: 'Needs action first', sql: "(status <> 'final') DESC, created_at DESC" },
+    { key: 'newest', label: 'Newest first', sql: 'created_at DESC' },
+    { key: 'oldest', label: 'Oldest first', sql: 'created_at ASC' },
+    { key: 'reference', label: 'Reference A–Z', sql: 'reference ASC' },
+  ];
+  if (o.client) out.push({ key: 'client', label: `${o.client.label} A–Z`, sql: col(o.client.field) });
+  if (o.site) out.push({ key: 'site', label: 'Site A–Z', sql: col(o.site) });
+  if (o.person) out.push({ key: 'person', label: `${o.person.label} A–Z`, sql: col(o.person.field) });
+  if (o.extra) out.push({ key: 'extra', label: `${o.extra.label}, most urgent first`, sql: `array_position(ARRAY['Urgent','Normal','Low'], data->>'${o.extra.field}') ASC NULLS LAST, created_at DESC` });
+  return out;
+}
+
 /** Signed-in user, or send them to the sign-in page. */
 function pageUser(req: FastifyRequest, reply: FastifyReply): SessionUser | null {
   if (req.user) return req.user;
@@ -91,7 +145,7 @@ export default async function adminPages(app: FastifyInstance) {
   });
 
   // ------------------------------------------------------------------ submissions
-  app.get<{ Querystring: { form?: string; q?: string; from?: string; to?: string; page?: string } }>('/admin/submissions', async (req, reply) => {
+  app.get<{ Querystring: { form?: string; q?: string; from?: string; to?: string; page?: string; status?: string; client?: string; person?: string; extra?: string; sort?: string } }>('/admin/submissions', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
     const def = getForm(req.query.form ?? '') ?? FORMS[0];
@@ -99,6 +153,14 @@ export default async function adminPages(app: FastifyInstance) {
     const from = /^\d{4}-\d{2}-\d{2}$/.test(req.query.from ?? '') ? req.query.from! : '';
     const to = /^\d{4}-\d{2}-\d{2}$/.test(req.query.to ?? '') ? req.query.to! : '';
     const page = Math.max(1, Number.parseInt(req.query.page ?? '1', 10) || 1);
+    const opts = LIST_OPTIONS[def.slug] ?? {};
+    const statusKey = STATUS_FILTERS[req.query.status ?? ''] && (def.kind === 'site-report' || !STATUS_FILTERS[req.query.status!].siteReportOnly) ? req.query.status! : '';
+    const client = opts.client ? (req.query.client ?? '').trim().slice(0, 200) : '';
+    const person = opts.person ? (req.query.person ?? '').trim().slice(0, 200) : '';
+    const extra = opts.extra?.options.includes(req.query.extra ?? '') ? req.query.extra! : '';
+    const sorts = sortOptions(def.slug);
+    const sort = sorts.find((x) => x.key === (req.query.sort ?? '')) ?? sorts[0];
+    const filtered = !!(q || from || to || statusKey || client || person || extra);
 
     const where = ['form_slug = $1'];
     const params: unknown[] = [def.slug];
@@ -115,10 +177,17 @@ export default async function adminPages(app: FastifyInstance) {
       params.push(to);
       where.push(`created_at < ($${params.length}::date + 1)::timestamp AT TIME ZONE 'Africa/Johannesburg'`);
     }
+    if (statusKey) where.push(`(${STATUS_FILTERS[statusKey].sql})`);
+    // Field names below come from LIST_OPTIONS (fixed in code), values are always parameters.
+    for (const [pick, value] of [[opts.client, client], [opts.person, person], [opts.extra, extra]] as const) {
+      if (!pick || !value) continue;
+      params.push(value.toLowerCase());
+      where.push(`lower(btrim(data->>'${pick.field}')) = $${params.length}`);
+    }
     const w = where.join(' AND ');
     const total = (await query<{ n: number }>(`SELECT count(*)::int AS n FROM submissions WHERE ${w}`, params)).rows[0].n;
     const rows = (
-      await query(`SELECT id, reference, created_at, data, email_status, status FROM submissions WHERE ${w} ORDER BY (status <> 'final') DESC, created_at DESC LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`, params)
+      await query(`SELECT id, reference, created_at, data, email_status, status FROM submissions WHERE ${w} ORDER BY ${sort.sql} LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`, params)
     ).rows;
     const counts = new Map((await query<{ form_slug: string; n: number }>('SELECT form_slug, count(*)::int AS n FROM submissions GROUP BY form_slug')).rows.map((r) => [r.form_slug, r.n]));
     const s = (
@@ -133,7 +202,27 @@ export default async function adminPages(app: FastifyInstance) {
     ).rows[0];
     const unsent = s.total - s.sent - s.review - s.draft;
     const pages =Math.max(1, Math.ceil(total / PAGE_SIZE));
-    const qs = (p: number) => `?${new URLSearchParams({ form: def.slug, q, from, to, page: String(p) })}`;
+    const qs = (p: number) => `?${new URLSearchParams({ form: def.slug, q, from, to, status: statusKey, client, person, extra, sort: sort.key, page: String(p) })}`;
+    // Choices for the Client and Technician dropdowns: the names already used on this form.
+    const distinct = async (field: string) =>
+      (
+        await query<{ v: string }>(
+          `SELECT min(btrim(data->>'${field}')) AS v FROM submissions
+            WHERE form_slug = $1 AND btrim(coalesce(data->>'${field}', '')) <> ''
+            GROUP BY lower(btrim(data->>'${field}')) ORDER BY 1 LIMIT 300`,
+          [def.slug],
+        )
+      ).rows.map((r) => r.v);
+    const clientChoices = opts.client ? await distinct(opts.client.field) : [];
+    const personChoices = opts.person ? await distinct(opts.person.field) : [];
+    const pickSelect = (name: string, pick: ListPick | undefined, choices: string[], current: string) => {
+      if (!pick) return '';
+      if (current && !choices.some((c) => c.toLowerCase() === current.toLowerCase())) choices = [current, ...choices];
+      return html`<label class="fld"><span>${pick.label}</span><select name="${name}" data-autosubmit>
+        <option value="">${pick.all}</option>
+        ${choices.map((c) => html`<option value="${c}" ${c.toLowerCase() === current.toLowerCase() ? raw('selected') : ''}>${c}</option>`)}
+      </select></label>`;
+    };
 
     const cell = (r: any, c: string) => {
       if (def.repeat?.name === c) return String(((r.data[c] as unknown[]) ?? []).length);
@@ -157,11 +246,27 @@ export default async function adminPages(app: FastifyInstance) {
         <label class="fld"><span>From</span><input type="date" name="from" value="${from}"></label>
         <label class="fld"><span>To</span><input type="date" name="to" value="${to}"></label>
         <button class="btn btn-dark" type="submit">Search</button>
-        ${q || from || to ? html`<a class="btn btn-ghost" href="/admin/submissions?form=${def.slug}">Clear</a>` : ''}
+        ${filtered || sort.key ? html`<a class="btn btn-ghost" href="/admin/submissions?form=${def.slug}">Clear</a>` : ''}
         <a class="btn btn-ghost right" href="/admin/excel" title="One workbook, a sheet per form">${icon('download')}Excel workbook</a>
         ${def.kind === 'site-report' ? html`<a class="btn btn-primary" href="/admin/site-reports/new">${icon('plus')}New site report</a>` : ''}
+        <div class="filters-row">
+          <span class="filters-tag">${icon('filter')}Filter</span>
+          <label class="fld"><span>Status</span><select name="status" data-autosubmit>
+            <option value="">All statuses</option>
+            ${Object.entries(STATUS_FILTERS)
+              .filter(([, f]) => def.kind === 'site-report' || !f.siteReportOnly)
+              .map(([k, f]) => html`<option value="${k}" ${k === statusKey ? raw('selected') : ''}>${f.label}</option>`)}
+          </select></label>
+          ${pickSelect('client', opts.client, clientChoices, client)}
+          ${pickSelect('person', opts.person, personChoices, person)}
+          ${opts.extra ? pickSelect('extra', opts.extra, opts.extra.options, extra) : ''}
+          <span class="filters-tag sort">${icon('sort')}Sort</span>
+          <label class="fld"><span>Sort by</span><select name="sort" data-autosubmit>
+            ${sorts.map((o) => html`<option value="${o.key}" ${o.key === sort.key ? raw('selected') : ''}>${o.label}</option>`)}
+          </select></label>
+        </div>
       </form>
-      <p class="muted">${total} ${total === 1 ? 'submission' : 'submissions'}${q || from || to ? ' match' : ''}</p>
+      <p class="muted">${total} ${total === 1 ? 'submission' : 'submissions'}${filtered ? ' match' : ''}${sort.key ? ` · sorted ${sort.label.charAt(0).toLowerCase() + sort.label.slice(1)}` : ''}</p>
       <div class="table-wrap"><table class="grid">
         <thead><tr><th>Reference</th><th>Submitted</th>${def.listColumns.map((c) => html`<th>${columnLabel(def, c)}</th>`)}<th>Email</th><th></th></tr></thead>
         <tbody>${
@@ -180,7 +285,7 @@ export default async function adminPages(app: FastifyInstance) {
                         : html`<a href="/admin/submissions/${r.id}/pdf" target="_blank" rel="noopener">PDF</a>`
                   }</td></tr>`,
               )
-            : html`<tr><td colspan="${def.listColumns.length + 4}" class="empty">No submissions${q || from || to ? ' match your search' : ' yet'}.</td></tr>`
+            : html`<tr><td colspan="${def.listColumns.length + 4}" class="empty">No submissions${filtered ? ' match your search and filters' : ' yet'}.</td></tr>`
         }</tbody></table></div>
       ${pages > 1 ? html`<div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="${qs(page - 1)}">← Newer</a>` : ''}<span>Page ${page} of ${pages}</span>${page < pages ? html`<a class="btn btn-ghost" href="${qs(page + 1)}">Older →</a>` : ''}</div>` : ''}`;
     return send(reply, adminPage({ title: 'Submissions', active: 'submissions', user, body }));
