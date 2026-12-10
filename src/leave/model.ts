@@ -5,6 +5,7 @@ import { one, query, tx } from '../db.js';
 import type { Signature } from '../forms/types.js';
 import { cleanSignature } from '../forms/validate.js';
 import { esc } from '../lib/html.js';
+import { holidaysBetween, type Holiday } from './holidays.js';
 import { mailConfigured, sendMail } from '../lib/mailer.js';
 
 // Leave applications: a backend-only form for signed-in staff (not technicians). Each request waits
@@ -56,19 +57,21 @@ export function addDays(iso: string, n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** Weekdays (Monday to Friday) from start to end, both included. Public holidays are not taken off. */
-export function weekdaysBetween(start: string, end: string): number {
-  if (!validIsoDate(start) || !validIsoDate(end) || end < start) return 0;
+/**
+ * Working days from start to end, both included: Monday to Friday, less South African public holidays.
+ * Also returns the public holidays that fell on a weekday in that range (the ones taken off).
+ */
+export function workingDays(start: string, end: string): { days: number; holidays: Holiday[] } {
+  if (!validIsoDate(start) || !validIsoDate(end) || end < start) return { days: 0, holidays: [] };
+  const weekday = (s: string) => { const wd = new Date(`${s}T00:00:00Z`).getUTCDay(); return wd !== 0 && wd !== 6; };
+  const holidays = holidaysBetween(start, end).filter((h) => weekday(h.date));
+  const off = new Set(holidays.map((h) => h.date));
   let n = 0;
-  const d = new Date(`${start}T00:00:00Z`);
-  const last = new Date(`${end}T00:00:00Z`).getTime();
-  while (d.getTime() <= last) {
-    const wd = d.getUTCDay();
-    if (wd !== 0 && wd !== 6) n++;
-    d.setUTCDate(d.getUTCDate() + 1);
-  }
-  return n;
+  for (let s = start; s <= end; s = addDays(s, 1)) if (weekday(s) && !off.has(s)) n++;
+  return { days: n, holidays };
 }
+
+export const workingDaysBetween = (start: string, end: string) => workingDays(start, end).days;
 
 /** True when non-sick leave starts less than 2 days after the day it is asked for. */
 export function isShortNotice(type: LeaveType, start: string, today = todaySA()): boolean {
@@ -104,7 +107,7 @@ export const newLeaveSchema = z
     if (validIsoDate(v.start_date) && validIsoDate(v.end_date)) {
       if (v.end_date < v.start_date) ctx.addIssue({ code: 'custom', path: ['end_date'], message: 'To date is before the From date' });
       else if (addDays(v.start_date, MAX_RANGE_DAYS) < v.end_date) ctx.addIssue({ code: 'custom', path: ['end_date'], message: 'Leave can be at most a year long' });
-      else if (weekdaysBetween(v.start_date, v.end_date) === 0) ctx.addIssue({ code: 'custom', path: ['end_date'], message: 'Those dates are only a weekend: there are no working days to take off' });
+      else if (workingDaysBetween(v.start_date, v.end_date) === 0) ctx.addIssue({ code: 'custom', path: ['end_date'], message: 'Those dates are only a weekend or public holidays: there are no working days to take off' });
     }
     const s = cleanSignature(v.signature);
     if (s === 'bad') ctx.addIssue({ code: 'custom', path: ['signature'], message: 'Your signature could not be read. Please sign again.' });
@@ -157,7 +160,7 @@ export async function leaveEvents(id: string): Promise<LeaveEvent[]> {
 
 export async function createLeave(input: z.infer<typeof newLeaveSchema>, user: { id: string; name: string; email: string }): Promise<LeaveRow> {
   const sig = cleanSignature(input.signature) as Signature;
-  const days = weekdaysBetween(input.start_date, input.end_date);
+  const days = workingDaysBetween(input.start_date, input.end_date);
   const short = isShortNotice(input.leave_type, input.start_date);
   return tx(async (c) => {
     const row = (
@@ -196,6 +199,25 @@ export async function cancelLeave(l: LeaveRow, userName: string): Promise<LeaveR
     if (row) await c.query(`INSERT INTO leave_events (leave_id, user_name, status, note) VALUES ($1, $2, 'cancelled', 'Cancelled by the employee')`, [l.id, userName]);
     return row ?? l;
   });
+}
+
+/**
+ * Requests still in review are recounted with today's rules (public holidays left out since v0.1.23),
+ * so the manager decides on the right number. Decided requests keep the days they were decided on.
+ */
+export async function recountOpenLeave(log?: (m: string) => void): Promise<void> {
+  const rows = (await query<LeaveRow>(`SELECT * FROM leave_requests WHERE status = 'in_review'`)).rows;
+  for (const r of rows) {
+    const days = workingDaysBetween(isoOf(r.start_date), isoOf(r.end_date));
+    if (days === r.days || days === 0) continue;
+    await tx(async (c) => {
+      await c.query('UPDATE leave_requests SET days = $2, updated_at = now() WHERE id = $1', [r.id, days]);
+      await c.query(`INSERT INTO leave_events (leave_id, user_name, status, note) VALUES ($1, 'System', 'in_review', $2)`, [
+        r.id, `Days recounted without public holidays: ${r.days} → ${days}`,
+      ]);
+    });
+    log?.(`Leave ${reference(r.number)}: days recounted ${r.days} -> ${days} (public holidays left out)`);
+  }
 }
 
 // ------------------------------------------------------------------ manager role
