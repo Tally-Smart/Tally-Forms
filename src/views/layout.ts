@@ -42,10 +42,10 @@ const NAV = [
   { id: 'forms', href: '/admin/forms', label: 'Forms & links' },
   { id: 'suggestions', href: '/admin/suggestions', label: 'Development suggestions' },
   { id: 'users', href: '/admin/users', label: 'Users' },
-  { id: 'settings', href: '/admin/settings', label: 'Settings' },
-  { id: 'audit', href: '/admin/audit', label: 'Audit log' },
   { id: 'portal', href: '/admin/portal', label: 'Employee portal' },
   { id: 'manager', href: '/admin/manager', label: 'Manager portal' },
+  { id: 'settings', href: '/admin/settings', label: 'Settings' },
+  { id: 'audit', href: '/admin/audit', label: 'Audit log' },
 ];
 
 /** Tabs only the manager sees. Leave, overtime and employees are pages inside the Manager portal. */
