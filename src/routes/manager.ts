@@ -5,9 +5,11 @@ import { currentManager } from '../leave/model.js';
 import { fmtHours } from '../overtime/model.js';
 import { adminPage, icon } from '../views/layout.js';
 import { subcontractorCounts } from './subcontractors.js';
+import { boxCounts } from '../suggestion-box/model.js';
 
 // Manager portal: the manager's own tab (the developer has it too, for now). Cards open the
-// Employees and Subcontractors pages and the Leave and Overtime requests, where the manager accepts or denies.
+// Employees and Subcontractors pages, the Leave and Overtime requests (accept or deny)
+// and the Suggestion box (only the manager reads it and comments back).
 
 export default async function managerRoutes(app: FastifyInstance) {
   app.get('/admin/manager', async (req, reply) => {
@@ -28,10 +30,11 @@ export default async function managerRoutes(app: FastifyInstance) {
     ).rows[0];
     const mgr = await currentManager();
     const sc = await subcontractorCounts();
+    const box = await boxCounts();
     const waiting = (n: number) => (n ? html`<span class="pill wait">${n} waiting for you</span>` : html`<span class="pill ok">Nothing waiting</span>`);
 
     const body = html`
-      <p class="hint">${mgr && mgr.id !== user.id ? html`Only the manager (<b>${mgr.name}</b>) and you (developer, with manager rights) see this.` : 'Only you (the manager) see this.'} Open a card to review requests or see your employees and subcontractors.</p>
+      <p class="hint">${mgr && mgr.id !== user.id ? html`Only the manager (<b>${mgr.name}</b>) and you (developer, with manager rights) see this.` : 'Only you (the manager) see this.'} Open a card to review requests, read suggestions or see your employees and subcontractors.</p>
       <div class="portal-forms mgr-cards">
         <a class="pcard" href="/admin/employees">
           <span class="pcard-ico">${icon('employees')}</span>
@@ -56,6 +59,12 @@ export default async function managerRoutes(app: FastifyInstance) {
           <span><b>Overtime requests</b><small>Accept or deny overtime. Excel report of hours per person.
             ${waiting(c.ot_review)}${c.ot_review ? html` <span class="pill">${fmtHours(c.ot_minutes)}</span>` : ''}</small></span>
           <span class="btn ${c.ot_review ? 'btn-primary' : 'btn-ghost'}">Open</span>
+        </a>
+        <a class="pcard" href="/admin/suggestion-box">
+          <span class="pcard-ico">${icon('box')}</span>
+          <span><b>Suggestion box</b><small>Employees' suggestions. Only you read them; comment back or mark them planned or done.
+            ${box.unseen ? html`<span class="pill wait">${box.unseen} new</span>` : html`<span class="pill ok">All read</span>`}${box.open ? html` <span class="pill">${box.open} open</span>` : ''}</small></span>
+          <span class="btn ${box.unseen ? 'btn-primary' : 'btn-ghost'}">Open</span>
         </a>
       </div>`;
     return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(adminPage({ title: 'Manager portal', active: 'manager', user, body }));

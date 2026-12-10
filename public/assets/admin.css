@@ -477,3 +477,21 @@ td.roles .pill+.pill{margin-left:6px}
 .warn-add{display:grid;gap:10px;margin-top:10px}
 .row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 @media (max-width:700px){.row3{grid-template-columns:1fr}.docs{grid-template-columns:1fr}}
+
+/* Employee portal: Upcoming birthdays */
+.bdays .card-h h2{display:flex;align-items:center;gap:8px}
+.bdays .card-h h2 .ico{color:var(--red);width:18px;height:18px}
+.bday-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+.bday-list li{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;background:var(--card)}
+.bday-list li.today{border-color:var(--ok);background:var(--ok-bg)}
+.bday-date{display:flex;flex-direction:column;align-items:center;min-width:56px;padding:4px 6px;border-radius:8px;background:var(--red-soft);color:var(--red);line-height:1.15}
+.bday-date b{font:800 14px var(--font-head)}
+.bday-date small{font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+.bday-name{flex:1;min-width:0}
+
+/* Suggestion box */
+.box-thread{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.box-thread li{border-left:3px solid var(--red);padding:6px 0 6px 12px}
+.box-thread .bt-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.box-thread p{margin:6px 0 0}
+tr.unread td{font-weight:600}

@@ -6,10 +6,12 @@ import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
 import { NO_BALANCE, completeness, fmtDays, getProfile, leaveBalances } from '../employees/model.js';
 import { leavePill, shortFlag } from './leave.js';
 import { listDocs } from '../employees/documents.js';
+import { BIRTHDAY_DAYS, dayMonth, upcomingBirthdays, weekday, whenText } from '../employees/birthdays.js';
 import { LIST_SELECT, datesText as otDates, daysCountText, fmtHours, projectText, reference as otRef, type OvertimeRow } from '../overtime/model.js';
 
-// Employee portal: each signed-in employee's own forms (leave, overtime, personal information).
-// Everything here is the signed-in person's own: nobody else's requests are listed.
+// Employee portal: each signed-in employee's own forms (leave, overtime, suggestion box, personal information).
+// Everything here is the signed-in person's own: nobody else's requests are listed. The one shared card is
+// Upcoming birthdays: colleagues' names and day/month only (never the year or age).
 
 export default async function portalRoutes(app: FastifyInstance) {
   app.get('/admin/portal', async (req, reply) => {
@@ -48,6 +50,10 @@ export default async function portalRoutes(app: FastifyInstance) {
     const done = profile?.info_updated_at ? completeness(profile.info) : null;
     const bal = (await leaveBalances([user.id], BALANCE_TYPES)).get(user.id) ?? NO_BALANCE;
     const left = bal.left;
+    const bdays = await upcomingBirthdays(todaySA());
+    const myBox = (await query<{ n: number; replies: number }>(
+      `SELECT count(*)::int AS n, (SELECT count(*)::int FROM box_comments c JOIN box_suggestions b ON b.id = c.suggestion_id WHERE b.user_id = $1 AND c.body <> '') AS replies
+         FROM box_suggestions WHERE user_id = $1`, [user.id])).rows[0];
 
     const body = html`
       <p class="hint">Your own forms. What you submit here is only seen by you${manager ? html` and <b>${manager.name}</b> (manager)` : ' and the manager'}.</p>
@@ -62,6 +68,12 @@ export default async function portalRoutes(app: FastifyInstance) {
           <span><b>Request overtime</b><small>Claim overtime you worked, or ask ahead for planned overtime: project or job, dates and hours.</small></span>
           <span class="btn btn-primary">${icon('plus')}Request</span>
         </a>
+        <a class="pcard" href="/admin/portal/suggestion-box">
+          <span class="pcard-ico">${icon('box')}</span>
+          <span><b>Suggestion box</b><small>An idea or a concern? Only ${manager?.name ?? 'the manager'} reads it, and you can send it anonymously.
+            ${myBox.n ? html`<span class="pill">${myBox.n} sent</span>` : ''}${myBox.replies ? html` <span class="pill wait">${myBox.replies} comment${myBox.replies === 1 ? '' : 's'} back</span>` : ''}</small></span>
+          <span class="btn btn-primary">${icon('plus')}Suggest</span>
+        </a>
         <a class="pcard" href="/admin/portal/documents">
           <span class="pcard-ico">${icon('docs')}</span>
           <span><b>My documents</b><small>Upload your CV. See your employment contract and any official warnings.
@@ -75,6 +87,21 @@ export default async function portalRoutes(app: FastifyInstance) {
           <span class="btn btn-ghost">${done ? 'Update' : 'Fill in'}</span>
         </a>
       </div>
+
+      <section class="card bdays">
+        <div class="card-h"><h2>${icon('cake')} Upcoming birthdays</h2><span class="right muted">next ${BIRTHDAY_DAYS} days</span></div>
+        ${
+          bdays.length
+            ? html`<ul class="bday-list">${bdays.map(
+                (b) => html`<li class="${b.inDays === 0 ? 'today' : ''}">
+                  <span class="bday-date"><b>${dayMonth(b.date)}</b><small>${weekday(b.date)}</small></span>
+                  <span class="bday-name"><b>${b.name}</b>${b.userId === user.id ? html` <span class="pill">You</span>` : ''}${b.technician ? html` <span class="pill">Subcontractor</span>` : ''}</span>
+                  <span class="pill ${b.inDays === 0 ? 'ok' : b.inDays <= 7 ? 'wait' : ''}">${whenText(b.inDays)}</span></li>`,
+              )}</ul>`
+            : html`<p class="muted">No birthdays in the next ${BIRTHDAY_DAYS} days.</p>`
+        }
+        <p class="hint">From the date of birth each person fills in under Personal information. Only the day and month are shown.</p>
+      </section>
 
       <section class="card">
         <div class="card-h"><h2>My leave</h2></div>

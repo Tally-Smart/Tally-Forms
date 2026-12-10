@@ -23,6 +23,8 @@ const ICON: Record<string, string> = {
   portal: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/>',
   employees: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2.5"/><path d="M5.5 17c.5-2 1.9-3 3.5-3s3 1 3.5 3"/><path d="M15 9h3M15 13h3"/>',
   profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6.5 8-6.5s7.2 2.5 8 6.5"/>',
+  box: '<path d="M4 9h16v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M3 5h18v4H3z"/><path d="M10 13h4"/><path d="M12 3v4"/>',
+  cake: '<path d="M4 21V13a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8"/><path d="M4 16c1.3 1 2.7 1 4 0s2.7-1 4 0 2.7 1 4 0 2.7-1 4 0"/><path d="M3 21h18M12 11V8"/><path d="M12 3.5c.8 1 1 1.8 0 3-1-1.2-.8-2 0-3z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -38,12 +40,12 @@ const NAV = [
   { id: 'submissions', href: '/admin/submissions', label: 'Submissions' },
   { id: 'callouts', href: '/admin/callouts', label: 'Callouts' },
   { id: 'forms', href: '/admin/forms', label: 'Forms & links' },
-  { id: 'suggestions', href: '/admin/suggestions', label: 'Suggestions' },
+  { id: 'suggestions', href: '/admin/suggestions', label: 'Development suggestions' },
   { id: 'users', href: '/admin/users', label: 'Users' },
-  { id: 'settings', href: '/admin/settings', label: 'Settings' },
-  { id: 'audit', href: '/admin/audit', label: 'Audit log' },
   { id: 'portal', href: '/admin/portal', label: 'Employee portal' },
   { id: 'manager', href: '/admin/manager', label: 'Manager portal' },
+  { id: 'settings', href: '/admin/settings', label: 'Settings' },
+  { id: 'audit', href: '/admin/audit', label: 'Audit log' },
 ];
 
 /** Tabs only the manager sees. Leave, overtime and employees are pages inside the Manager portal. */
