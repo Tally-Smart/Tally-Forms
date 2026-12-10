@@ -4,7 +4,7 @@ import { migrate, one, pool, query, waitForDb } from './db.js';
 import { PASSWORD_MIN_LENGTH, hashPassword } from './lib/crypto.js';
 import { closePdf } from './lib/pdf.js';
 import { ensureDeveloper } from './suggestions/model.js';
-import { processSubmission, refreshExcel, retentionSweep, setLogger } from './lib/submissions.js';
+import { processSubmission, refreshExcel, setLogger } from './lib/submissions.js';
 
 async function ensureInitialAdmin(log: (m: string) => void): Promise<void> {
   const r = await one<{ n: number }>('SELECT count(*)::int AS n FROM users');
@@ -39,10 +39,7 @@ async function main() {
   for (const p of pending.rows) await processSubmission(p.id);
   await refreshExcel();
 
-  // Retention: once at start, then every hour.
-  const sweep = () => retentionSweep().catch((e) => app.log.error(e, 'Retention sweep failed'));
-  await sweep();
-  setInterval(sweep, 3600_000).unref();
+  // Submissions are kept until someone deletes them (Settings > Clear submissions).
 
   const shutdown = async (sig: string) => {
     app.log.info(`${sig} received, shutting down`);

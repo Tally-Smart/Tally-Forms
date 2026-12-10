@@ -33,11 +33,14 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
     The tracker shows each one's status: New, Under review, Planned, In progress, Implemented or Declined, with a
     developer note and the version it was released in. Only the **developer** (one user; `DEVELOPER_EMAIL` the first
     time, then handed over under Users) can change a status. **Excel** downloads every suggestion. Suggestions and their
-    screenshots live in the database and are not removed by the retention setting.
-  - Users, Settings (how long to keep submissions, default 120 days; email status), Audit log
+    screenshots live in the database and are not removed when submissions are cleared.
+  - Users, Settings, Audit log. Settings has **Appearance** (Light, Dark or Same as device; remembered per device)
+    and **Clear submissions**: pick a From and To date, check how many submissions (per form) that is, then enter
+    your password again to delete them with their PDFs and Excel rows. Five wrong passwords sign you out. Each clear
+    is written to the audit log with the references deleted.
   - Signed out automatically after 5 minutes without activity (`SESSION_IDLE_MINUTES`, 0 = never). A countdown
     warning shows for the last minute, and unsaved edits on the page are put back after signing in again.
-- Submissions older than the retention setting are deleted automatically (records, PDFs and Excel rows).
+- Submissions are kept until someone deletes them (one at a time, or by date range under Settings). Nothing is deleted automatically.
 
 ## Stack
 
