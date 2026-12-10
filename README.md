@@ -82,6 +82,13 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
     **Personal information** (same card as employees) and **Certification**: upload PDF certificates (10 MB each, up to 50)
     with an optional expiry date. Only the technician and the manager see them; the manager's **Subcontractors** page lists
     every technician with their details and certificates, flagging expired ones and those expiring within 30 days.
+  - **Tasks** add-on (`/admin/tasks`, office users only, its own tab after Employee portal): private to-dos that nobody
+    else sees (not the manager or developer either) with optional deadline, priority, TALQ ref, original instruction,
+    updates, files and resolution (how and when). Assigning one to a colleague adds a discussion on the card; the creator
+    can invite others. Assigned statuses: New, Acknowledged, In progress, Feedback required, Completed (private: Open,
+    In progress, Done). No emails; a count on the tab shows new tasks and unread messages. All of it lives in
+    `src/addons/tasks/` with its own `tasks_` tables. The developer switches it off under **Settings > Add-ons** (hidden,
+    data kept); `ADDON_TASKS=off` in `.env` leaves it out entirely; `node dist/addons/tasks/remove.js --yes` drops its tables.
   - Users, Settings, Audit log. Settings has **Appearance** (Light, Dark or Same as device; remembered per device)
     and **Clear submissions**: pick a From and To date, check how many submissions (per form) that is, then enter
     your password again to delete them with their PDFs and Excel rows. Five wrong passwords sign you out. Each clear

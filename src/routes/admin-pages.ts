@@ -10,6 +10,7 @@ import { audit } from '../lib/audit.js';
 import { EXCEL_NAME, excelPath } from '../lib/excel.js';
 import { html, raw } from '../lib/html.js';
 import { getRecipients } from '../lib/settings.js';
+import { addonSettingsCard } from '../addons/registry.js';
 import { ensurePdf, getSubmission, pdfFileName, refreshExcel, renderDocument, submissionTitle, technicianEmail } from '../lib/submissions.js';
 import { adminPage, badge, fmtDateTime, icon, loginPage, statCard } from '../views/layout.js';
 import { ownerName } from './site-reports.js';
@@ -637,10 +638,11 @@ export default async function adminPages(app: FastifyInstance) {
           ? html`<b>${span.n}</b> submission${span.n === 1 ? '' : 's'} saved, from <b>${niceDay(span.first)}</b> to <b>${niceDay(span.last)}</b>.`
           : html`No submissions saved yet.`}</p>
       </section>
+      ${addonSettingsCard(user)}
       <section class="card narrow danger-zone">
         <h2>Clear submissions</h2>
         <p class="hint">Permanently delete every submission made between two dates (both days included), with its PDF and Excel row.
-          Suggestions, users and the audit log are not touched. You need to enter your password again before anything is deleted.</p>
+          Suggestions, tasks, users and the audit log are not touched. You need to enter your password again before anything is deleted.</p>
         <form id="clear-form" data-custom class="stack-form wide" autocomplete="off">
           <div class="inline-form">
             <label class="fld"><span>From</span><input name="from" type="date" required max="${today}" value="${span.first ?? today}"></label>

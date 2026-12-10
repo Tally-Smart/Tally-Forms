@@ -7,6 +7,7 @@ import { ensureDeveloper } from './suggestions/model.js';
 import { ensureManager, recountOpenLeave } from './leave/model.js';
 import { processSubmission, refreshExcel, setLogger } from './lib/submissions.js';
 import { processCallout, setCalloutLogger } from './callouts/model.js';
+import { startAddons } from './addons/registry.js';
 
 async function ensureInitialAdmin(log: (m: string) => void): Promise<void> {
   const r = await one<{ n: number }>('SELECT count(*)::int AS n FROM users');
@@ -33,6 +34,7 @@ async function main() {
   const log = (m: string) => app.log.info(m);
   await waitForDb(log);
   await migrate(log);
+  await startAddons(log);
   await ensureInitialAdmin(log);
   await ensureDeveloper(log);
   await ensureManager(log);
