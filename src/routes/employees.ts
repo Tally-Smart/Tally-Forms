@@ -8,7 +8,7 @@ import { html, raw, type Raw } from '../lib/html.js';
 import { NO_BALANCE, SECTIONS, age, since, cleanInfo, completeness, fmtDays, getProfile, leaveBalances, saveInfo, setLeaveDays, type Info, type InfoField } from '../employees/model.js';
 import { BALANCE_TYPES, TYPES, fmtDay, todaySA } from '../leave/model.js';
 import { adminPage, fmtDateTime } from '../views/layout.js';
-import { listDocs } from '../employees/documents.js';
+import { listDocs, passportState } from '../employees/documents.js';
 import { docsBlock } from './employee-docs.js';
 
 // Personal information: each employee fills in their own in the Employee portal.
@@ -126,6 +126,8 @@ export default async function employeeRoutes(app: FastifyInstance) {
       const b = balances.get(e.id) ?? NO_BALANCE;
       const myDocs = docs.get(e.id) ?? [];
       const warnings = myDocs.filter((d) => d.kind === 'warning').length;
+      const passports = myDocs.filter((d) => d.kind === 'passport');
+      const passOk = passports.some((d) => passportState(d.expires_on, todaySA()) !== 'expired');
       const c = completeness(info);
       const status = e.info_updated_at
         ? html`<span class="pill ${c.filled === c.total ? 'ok' : 'warn'}" title="Updated ${fmtDateTime(e.info_updated_at)}">${c.filled === c.total ? 'Complete' : `${c.filled} of ${c.total} filled in`}</span>`
@@ -136,6 +138,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
           <span class="emp-who"><b>${e.name}</b>${e.is_manager ? html` <span class="pill mgr">Manager</span>` : ''}${e.is_developer ? html` <span class="pill dev">Developer</span>` : ''}
             <small class="muted">${e.email}${info.cell ? html` · ${info.cell}` : ''}</small></span>
           <span class="emp-days" title="Leave days left"><b class="${b.left !== null && b.left < 0 ? 'neg' : ''}">${b.left === null ? '—' : fmtDays(b.left)}</b><small>days left</small></span>
+          ${passports.length ? (passOk ? '' : html`<span class="pill bad" title="Passport copy">Passport expired</span>`) : html`<span class="pill" title="Passport copy">No passport</span>`}
           ${warnings ? html`<span class="pill bad" title="Official warnings">${warnings} warning${warnings === 1 ? '' : 's'}</span>` : ''}
           ${status}
           <span class="emp-chev" aria-hidden="true"></span>

@@ -2,7 +2,9 @@
    (JSON, then the optional signed PDF). Needs admin.js first. */
 (function () {
   const TF = window.TF;
-  const MIME = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', doc: 'application/msword' };
+  const MIME = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', doc: 'application/msword', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' };
+  const PASSPORT = ['pdf', 'jpg', 'jpeg', 'png'];
+  const WORD = ['pdf', 'doc', 'docx'];
   const typeOf = f => MIME[(f.name.split('.').pop() || '').toLowerCase()] || f.type || 'application/octet-stream';
 
   async function send(url, file) {
@@ -11,10 +13,11 @@
     if (!r.ok) throw new Error(out.error || `Upload failed (${r.status})`);
     return out;
   }
-  function checkFile(form, f, pdfOnly) {
+  function checkFile(form, f, pdfOnly, passport) {
     const max = Number(form.dataset.max) || 10485760;
     const ext = (f.name.split('.').pop() || '').toLowerCase();
-    if (pdfOnly ? ext !== 'pdf' : !MIME[ext]) return pdfOnly ? 'Only a PDF can be attached.' : 'Only PDF or Word files can be uploaded.';
+    if (passport) { if (!PASSPORT.includes(ext)) return 'Only a PDF, JPG or PNG can be uploaded.'; }
+    else if (pdfOnly ? ext !== 'pdf' : !WORD.includes(ext)) return pdfOnly ? 'Only a PDF can be attached.' : 'Only PDF or Word files can be uploaded.';
     if (f.size > max) return `That file is ${(f.size / 1048576).toFixed(1)} MB. The limit is ${Math.round(max / 1048576)} MB.`;
     return '';
   }
@@ -24,10 +27,13 @@
     const msg = form.querySelector('.form-msg'); msg.textContent = '';
     const f = form.elements.file.files[0];
     if (!f) { msg.textContent = 'Choose a file.'; return; }
-    const bad = checkFile(form, f, false);
+    const passport = form.dataset.kind === 'passport';
+    if (passport && !form.elements.expires.value) { msg.textContent = 'Give the expiry date.'; return; }
+    const bad = checkFile(form, f, false, passport);
     if (bad) { msg.textContent = bad; return; }
     const q = new URLSearchParams({ name: f.name });
     if (form.elements.title) q.set('title', form.elements.title.value.trim());
+    if (form.elements.expires) q.set('expires', form.elements.expires.value);
     const btn = form.querySelector('[type=submit]'); btn.disabled = true;
     try {
       await send(`${form.dataset.url}?${q}`, f);

@@ -2,9 +2,10 @@ import { one, query } from '../db.js';
 import { validIsoDate } from '../leave/model.js';
 
 // Employee documents: the employee's CV (they upload it), the employment contract and official warnings
-// (the manager adds them). Only the employee and the manager see them.
+// (the manager adds them), and passport copies (the employee uploads them, for booking flights).
+// Only the employee and the manager see them.
 
-export type DocKind = 'cv' | 'contract' | 'warning';
+export type DocKind = 'cv' | 'contract' | 'warning' | 'passport';
 
 export const WARNING_LEVELS = {
   verbal: 'Verbal warning',
@@ -20,6 +21,30 @@ export const MAX_DOC_BYTES = 10 * 1024 * 1024;
 export const MAX_DOCS_PER_KIND = 30;
 
 export const DOC_MIMES = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/msword'];
+
+/** Passport copies: a PDF scan or a photo. */
+export const PASSPORT_MIMES = ['application/pdf', 'image/jpeg', 'image/png'];
+export const MAX_PASSPORTS = 5;
+/** Many countries want a passport valid for 6 months after travel, so it is flagged that far ahead. */
+export const PASSPORT_WARN_DAYS = 183;
+
+/** What a passport copy really is: PDF, JPEG or PNG. Null for anything else. */
+export function sniffPassport(b: Buffer): { mime: string; ext: string } | null {
+  if (b.length < 8) return null;
+  if (b.subarray(0, 5).toString('latin1') === '%PDF-') return { mime: 'application/pdf', ext: 'pdf' };
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { mime: 'image/jpeg', ext: 'jpg' };
+  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { mime: 'image/png', ext: 'png' };
+  return null;
+}
+
+/** expired / soon (within about 6 months) / ok / none */
+export function passportState(expires: Date | string | null, today: string): 'expired' | 'soon' | 'ok' | 'none' {
+  if (!expires) return 'none';
+  const e = typeof expires === 'string' ? expires.slice(0, 10) : expires.toISOString().slice(0, 10);
+  if (e < today) return 'expired';
+  const soon = new Date(Date.parse(`${today}T00:00:00Z`) + PASSPORT_WARN_DAYS * 86_400_000).toISOString().slice(0, 10);
+  return e <= soon ? 'soon' : 'ok';
+}
 
 /** What the file really is, from its first bytes: PDF or Word. Null for anything else. */
 export function sniffDoc(b: Buffer): { mime: string; ext: string } | null {
@@ -44,6 +69,7 @@ export interface DocRow {
   title: string;
   level: WarningLevel | null;
   issued_on: Date | null;
+  expires_on: string | null;
   details: string;
   file_name: string | null;
   mime: string | null;
@@ -52,7 +78,7 @@ export interface DocRow {
   created_at: Date;
 }
 
-const COLS = 'id, user_id, kind, title, level, issued_on, details, file_name, mime, size, added_by, created_at';
+const COLS = 'id, user_id, kind, title, level, issued_on, expires_on, details, file_name, mime, size, added_by, created_at';
 
 export async function listDocs(userIds: string[]): Promise<Map<string, DocRow[]>> {
   const rows = (await query<DocRow>(`SELECT ${COLS} FROM employee_documents WHERE user_id = ANY($1::uuid[]) ORDER BY kind, coalesce(issued_on, created_at::date) DESC, created_at DESC`, [userIds])).rows;
@@ -76,6 +102,15 @@ export async function addFileDoc(userId: string, kind: 'cv' | 'contract', title:
   const r = await query<{ id: string }>(
     `INSERT INTO employee_documents (user_id, kind, title, file_name, mime, size, bytes, added_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
     [userId, kind, title, file.name, file.mime, file.bytes.length, file.bytes, by],
+  );
+  return r.rows[0].id;
+}
+
+/** Store a passport copy (the employee can keep several, e.g. two nationalities). */
+export async function addPassport(userId: string, title: string, expires: string | null, file: { name: string; mime: string; bytes: Buffer }, by: string): Promise<string> {
+  const r = await query<{ id: string }>(
+    `INSERT INTO employee_documents (user_id, kind, title, expires_on, file_name, mime, size, bytes, added_by) VALUES ($1, 'passport', $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+    [userId, title, expires, file.name, file.mime, file.bytes.length, file.bytes, by],
   );
   return r.rows[0].id;
 }

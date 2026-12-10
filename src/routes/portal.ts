@@ -44,7 +44,7 @@ export default async function portalRoutes(app: FastifyInstance) {
     ).rows[0];
     const monthName = new Date(`${todaySA().slice(0, 7)}-01T00:00:00Z`).toLocaleDateString('en-ZA', { month: 'long', timeZone: 'UTC' });
     const myDocs = (await listDocs([user.id])).get(user.id) ?? [];
-    const docCount = { cv: myDocs.filter((d) => d.kind === 'cv').length, warning: myDocs.filter((d) => d.kind === 'warning').length };
+    const docCount = { cv: myDocs.filter((d) => d.kind === 'cv').length, warning: myDocs.filter((d) => d.kind === 'warning').length, passport: myDocs.filter((d) => d.kind === 'passport').length };
     const manager = await currentManager();
     const profile = await getProfile(user.id);
     const done = profile?.info_updated_at ? completeness(profile.info) : null;
@@ -76,8 +76,8 @@ export default async function portalRoutes(app: FastifyInstance) {
         </a>
         <a class="pcard" href="/admin/portal/documents">
           <span class="pcard-ico">${icon('docs')}</span>
-          <span><b>My documents</b><small>Upload your CV. See your employment contract and any official warnings.
-            ${docCount.cv ? html`<span class="pill ok">CV uploaded</span>` : html`<span class="pill bad">No CV yet</span>`}${docCount.warning ? html` <span class="pill warn">${docCount.warning} warning${docCount.warning === 1 ? '' : 's'}</span>` : ''}</small></span>
+          <span><b>My documents</b><small>Upload your CV and passport. See your employment contract and any official warnings.
+            ${docCount.cv ? html`<span class="pill ok">CV uploaded</span>` : html`<span class="pill bad">No CV yet</span>`}${docCount.passport ? html` <span class="pill ok">Passport uploaded</span>` : html` <span class="pill bad">No passport yet</span>`}${docCount.warning ? html` <span class="pill warn">${docCount.warning} warning${docCount.warning === 1 ? '' : 's'}</span>` : ''}</small></span>
           <span class="btn btn-ghost">Open</span>
         </a>
         <a class="pcard" href="/admin/portal/profile">
