@@ -1,7 +1,8 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { destroySession, requireDeveloper, requireUser } from '../auth.js';
+import { destroySession, requireDeveloper, requireManager, requireUser } from '../auth.js';
 import { ensureDeveloper, setDeveloper } from '../suggestions/model.js';
+import { ensureManager, setManager } from '../leave/model.js';
 import { one, query } from '../db.js';
 import { getForm } from '../forms/registry.js';
 import { hasTalqNumber } from '../forms/talq.js';
@@ -130,6 +131,7 @@ export default async function adminApi(app: FastifyInstance) {
     await query('INSERT INTO users (name, email, password_hash, role) VALUES ($1, $2, $3, $4)', [body.name, body.email, await hashPassword(body.password), body.role]);
     await audit(req, { action: 'user.create', summary: `Added ${body.role === 'technician' ? 'technician' : 'user'} ${body.name} (${body.email})` });
     await ensureDeveloper(); // the developer's account may be added after the first start
+    await ensureManager(); // likewise the manager's
     return { ok: true };
   });
 
@@ -145,14 +147,27 @@ export default async function adminApi(app: FastifyInstance) {
     return { ok: true };
   });
 
+  // Hand the manager role (accepts or denies leave) to someone else. Only the manager can do this, so there is always exactly one.
+  app.post<{ Params: { id: string } }>('/api/admin/users/:id/manager', async (req) => {
+    const me = requireManager(req);
+    const u = await one<{ id: string; name: string; email: string; role: string }>('SELECT id, name, email, role FROM users WHERE id = $1 AND active', [req.params.id]);
+    if (!u) throw new HttpError(404, 'User not found or disabled');
+    if (u.role === 'technician') throw new HttpError(400, 'A technician cannot be the manager. Make them a normal user first.');
+    if (u.id === me.id) return { ok: true };
+    await setManager(u.id);
+    await audit(req, { action: 'user.manager', summary: `${me.name} made ${u.name} (${u.email}) the manager for leave` });
+    return { ok: true };
+  });
+
   // Technician or normal user. They are signed out so the new access applies straight away.
   app.post<{ Params: { id: string } }>('/api/admin/users/:id/role', async (req) => {
     const me = requireUser(req);
     const body = parse(z.object({ role: z.enum(['user', 'technician']) }), req.body);
     if (req.params.id === me.id) throw new HttpError(400, 'You cannot change your own access');
-    const u = await one<{ name: string; email: string; is_developer: boolean; role: string }>('SELECT name, email, is_developer, role FROM users WHERE id = $1', [req.params.id]);
+    const u = await one<{ name: string; email: string; is_developer: boolean; is_manager: boolean; role: string }>('SELECT name, email, is_developer, is_manager, role FROM users WHERE id = $1', [req.params.id]);
     if (!u) throw new HttpError(404, 'User not found');
     if (u.is_developer && body.role === 'technician') throw new HttpError(400, 'The developer cannot be a technician. Make someone else the developer first.');
+    if (u.is_manager && body.role === 'technician') throw new HttpError(400, 'The manager cannot be a technician. Make someone else the manager first.');
     if (u.role === body.role) return { ok: true };
     await query('UPDATE users SET role = $2, updated_at = now() WHERE id = $1', [req.params.id, body.role]);
     await query('DELETE FROM sessions WHERE user_id = $1', [req.params.id]);
@@ -166,6 +181,9 @@ export default async function adminApi(app: FastifyInstance) {
     if (req.params.id === me.id) throw new HttpError(400, 'You cannot disable your own account');
     if (!body.active && (await one('SELECT 1 FROM users WHERE id = $1 AND is_developer', [req.params.id]))) {
       throw new HttpError(400, 'This user is the developer. Make someone else the developer first.');
+    }
+    if (!body.active && (await one('SELECT 1 FROM users WHERE id = $1 AND is_manager', [req.params.id]))) {
+      throw new HttpError(400, 'This user is the manager. Make someone else the manager first.');
     }
     const u = await one('UPDATE users SET active = $2, updated_at = now() WHERE id = $1 RETURNING name, email', [req.params.id, body.active]);
     if (!u) throw new HttpError(404, 'User not found');

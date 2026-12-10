@@ -47,6 +47,13 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
     developer note and the version it was released in. Only the **developer** (one user; `DEVELOPER_EMAIL` the first
     time, then handed over under Users) can change a status. **Excel** downloads every suggestion. Suggestions and their
     screenshots live in the database and are not removed when submissions are cleared.
+  - Leave (`/admin/leave`, backend only, not for technicians) – staff apply for leave: type (Sick, Vacation, Family
+    Responsibility, Unpaid, Other), from/to dates, working days counted automatically (weekdays only), reason (required
+    for Other) and a signature. Non-sick leave less than 2 days ahead is allowed with a warning and flagged. Requests wait
+    **In review** until the **manager** (one user; `MANAGER_EMAIL` the first time, then handed over under Users > Make
+    manager) accepts or denies them. The manager is emailed each new request and each cancellation; the employee is
+    emailed the decision (PDF attached). Employees can cancel their own request while it is in review. Everyone except
+    technicians sees all requests. **Excel report**: accepted days per person per year by type, and every request.
   - Users, Settings, Audit log. Settings has **Appearance** (Light, Dark or Same as device; remembered per device)
     and **Clear submissions**: pick a From and To date, check how many submissions (per form) that is, then enter
     your password again to delete them with their PDFs and Excel rows. Five wrong passwords sign you out. Each clear

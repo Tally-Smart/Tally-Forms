@@ -1,0 +1,362 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { requireManager, requireStaff, type SessionUser } from '../auth.js';
+import { query } from '../db.js';
+import { audit } from '../lib/audit.js';
+import type { z } from 'zod';
+import { HttpError } from '../lib/errors.js';
+import { html, raw } from '../lib/html.js';
+import { renderPdf } from '../lib/pdf.js';
+import { leaveDocumentHtml, leavePdfName } from '../leave/document.js';
+import {
+  LEAVE_EXCEL_NAME, NOTICE_DAYS, STATUSES, STATUS_TONE, TYPES, cancelLeave, createLeave, currentManager, datesText, daysText, decide, decisionSchema,
+  emailLeave, fmtDay, getLeave, isoOf, leaveEvents, leaveWorkbook, newLeaveSchema, reference, todaySA, type LeaveMailKind, type LeaveRow, type LeaveStatus, type LeaveType,
+} from '../leave/model.js';
+import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
+
+// Leave: the backend-only leave application form, the list everyone (except technicians) can see,
+// and the manager's Accept / Deny.
+
+const PAGE_SIZE = 50;
+const SCRIPTS = ['/assets/leave.js'];
+
+function pageUser(req: FastifyRequest, reply: FastifyReply): SessionUser | null {
+  if (req.user && !req.user.isTechnician) return req.user;
+  if (req.user) {
+    void reply.redirect('/admin/site-reports');
+    return null;
+  }
+  void reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}${req.sessionIdleExpired ? '&idle=1' : ''}`);
+  return null;
+}
+
+function send(reply: FastifyReply, page: string) {
+  return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(page);
+}
+
+export function leavePill(status: LeaveStatus) {
+  return html`<span class="pill ${STATUS_TONE[status]}">${STATUSES[status]}</span>`;
+}
+
+const shortFlag = (l: LeaveRow) => (l.short_notice ? html`<span class="pill warn" title="Asked for less than ${NOTICE_DAYS} days before the first day">Short notice</span>` : '');
+
+const VIEWS = {
+  in_review: { label: 'In review', statuses: ['in_review'] as LeaveStatus[] },
+  accepted: { label: 'Accepted', statuses: ['accepted'] as LeaveStatus[] },
+  denied: { label: 'Denied', statuses: ['denied'] as LeaveStatus[] },
+  cancelled: { label: 'Cancelled', statuses: ['cancelled'] as LeaveStatus[] },
+  all: { label: 'All', statuses: Object.keys(STATUSES) as LeaveStatus[] },
+};
+type View = keyof typeof VIEWS;
+
+/** Like parse(), but the leave messages are whole sentences, so no field name in front. */
+function check<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> {
+  const r = schema.safeParse(body);
+  if (!r.success) throw new HttpError(400, r.error.issues[0].message);
+  return r.data;
+}
+
+async function pdfFor(l: LeaveRow): Promise<Buffer> {
+  return renderPdf(leaveDocumentHtml(l), `${reference(l.number)} · Leave application`);
+}
+
+export default async function leaveRoutes(app: FastifyInstance) {
+  const logError = (e: unknown, m: string) => app.log.error(e, m);
+
+  /** Email with the PDF attached (or without it, if the PDF can't be made). Never throws. */
+  async function notify(l: LeaveRow, kind: LeaveMailKind): Promise<string> {
+    let pdf: { name: string; bytes: Buffer } | null = null;
+    try {
+      pdf = { name: leavePdfName(l), bytes: await pdfFor(l) };
+    } catch (e) {
+      logError(e, `PDF for ${reference(l.number)} failed`);
+    }
+    return emailLeave(l, kind, pdf, logError);
+  }
+
+  const emailNote = (status: string, who: string) =>
+    status === 'sent' ? `Emailed to ${who}.` : status === 'not_configured' ? 'Email is not set up, so nobody was emailed.' : status === 'no_address' ? `No email went out: there is no ${who}.` : `The email to ${who} could not be sent.`;
+
+  // ------------------------------------------------------------------ list
+  app.get<{ Querystring: { view?: string; who?: string; type?: string; q?: string; page?: string } }>('/admin/leave', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    const view: View = (req.query.view ?? '') in VIEWS ? (req.query.view as View) : user.isManager ? 'in_review' : 'all';
+    const who = req.query.who === 'mine' ? 'mine' : '';
+    const type = (req.query.type ?? '') in TYPES ? (req.query.type as LeaveType) : '';
+    const q = (req.query.q ?? '').trim().slice(0, 100);
+    const page = Math.max(1, Number.parseInt(req.query.page ?? '1', 10) || 1);
+
+    const params: unknown[] = [VIEWS[view].statuses];
+    const where = ['l.status = ANY($1::text[])'];
+    if (who) {
+      params.push(user.id);
+      where.push(`l.user_id = $${params.length}`);
+    }
+    if (type) {
+      params.push(type);
+      where.push(`l.leave_type = $${params.length}`);
+    }
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean).map((w) => `%${w.replace(/[\\%_]/g, (c) => '\\' + c)}%`);
+    if (words.length) {
+      params.push(words);
+      where.push(`lower(concat_ws(' ', 'lv-' || lpad(l.number::text, 3, '0'), l.employee_name, l.reason, l.manager_note)) ILIKE ALL ($${params.length}::text[])`);
+    }
+    const w = where.join(' AND ');
+    const total = (await query<{ n: number }>(`SELECT count(*)::int AS n FROM leave_requests l WHERE ${w}`, params)).rows[0].n;
+    const rows = (
+      await query<LeaveRow>(
+        `SELECT l.* FROM leave_requests l WHERE ${w}
+          ORDER BY (l.status = 'in_review') DESC, l.start_date DESC, l.number DESC
+          LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`,
+        params,
+      )
+    ).rows;
+    const year = todaySA().slice(0, 4);
+    const c = (
+      await query<{ total: number; in_review: number; accepted: number; denied: number; cancelled: number; my_days: number; my_review: number; away_today: number }>(
+        `SELECT count(*)::int AS total,
+                count(*) FILTER (WHERE status = 'in_review')::int AS in_review,
+                count(*) FILTER (WHERE status = 'accepted')::int AS accepted,
+                count(*) FILTER (WHERE status = 'denied')::int AS denied,
+                count(*) FILTER (WHERE status = 'cancelled')::int AS cancelled,
+                coalesce(sum(days) FILTER (WHERE status = 'accepted' AND user_id = $1 AND extract(year FROM start_date) = $2), 0)::int AS my_days,
+                count(*) FILTER (WHERE status = 'in_review' AND user_id = $1)::int AS my_review,
+                count(*) FILTER (WHERE status = 'accepted' AND $3::date BETWEEN start_date AND end_date)::int AS away_today
+           FROM leave_requests`,
+        [user.id, Number(year), todaySA()],
+      )
+    ).rows[0];
+    const viewCount: Record<View, number> = { in_review: c.in_review, accepted: c.accepted, denied: c.denied, cancelled: c.cancelled, all: c.total };
+    const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const qs = (o: Record<string, string>) => `?${new URLSearchParams({ view, who, type, q, ...o })}`;
+    const manager = await currentManager();
+
+    const body = html`
+      <div class="stats">
+        ${statCard({ value: c.in_review, label: 'In review', sub: c.in_review ? (user.isManager ? 'waiting for you' : `waiting for ${manager?.name ?? 'the manager'}`) : 'nothing waiting', part: c.in_review, whole: Math.max(c.total, 1), tone: c.in_review ? 'amber' : 'grey' })}
+        ${statCard({ value: c.away_today, label: 'On leave today', sub: c.away_today === 1 ? 'person, accepted leave' : 'people, accepted leave', part: c.away_today, whole: Math.max(c.away_today, 1), tone: 'grey' })}
+        ${statCard({ value: c.my_days, label: 'Your days', sub: `accepted in ${year}`, part: c.my_days, whole: Math.max(c.my_days, 1), tone: 'green' })}
+        ${statCard({ value: c.my_review, label: 'Yours in review', sub: c.my_review ? 'you can still cancel' : 'none waiting', part: c.my_review, whole: Math.max(c.my_review, 1), tone: c.my_review ? 'amber' : 'grey' })}
+      </div>
+      <p class="hint">Apply for leave here. ${manager ? html`<b>${manager.name}</b> (manager) accepts or denies each request` : 'The manager accepts or denies each request'}, and you get an email either way.
+        Days count weekdays only. Leave other than sick leave must be asked for at least ${NOTICE_DAYS} days before the first day.</p>
+      <div class="tabs">${(Object.keys(VIEWS) as View[]).map(
+        (v) => html`<a href="${qs({ view: v, page: '1' })}" class="${v === view ? 'on' : ''}">${VIEWS[v].label}<i>${viewCount[v]}</i></a>`,
+      )}</div>
+      <form class="filters" method="get" action="/admin/leave">
+        <input type="hidden" name="view" value="${view}">
+        <label class="fld grow"><span>Search</span><input name="q" value="${q}" placeholder="Name, reason, LV-001…"></label>
+        <label class="fld"><span>Whose</span><select name="who"><option value="">Everyone</option><option value="mine"${who ? raw(' selected') : ''}>Only mine</option></select></label>
+        <label class="fld"><span>Type</span><select name="type"><option value="">All types</option>${(Object.keys(TYPES) as LeaveType[]).map(
+          (k) => html`<option value="${k}"${k === type ? raw(' selected') : ''}>${TYPES[k]}</option>`,
+        )}</select></label>
+        <button class="btn btn-dark" type="submit">Search</button>
+        ${q || who || type ? html`<a class="btn btn-ghost" href="/admin/leave?view=${view}">Clear</a>` : ''}
+        <span class="right"></span>
+        <a class="btn btn-ghost" href="/admin/leave/excel" title="Leave report: days per person per year, and every request">${icon('download')}Excel report</a>
+        <a class="btn btn-primary" href="/admin/leave/new">${icon('plus')}Apply for leave</a>
+      </form>
+      <p class="muted">${total} ${total === 1 ? 'request' : 'requests'}${q || who || type ? ' match' : ''}</p>
+      <div class="table-wrap"><table class="grid leave">
+        <thead><tr><th>Ref</th><th>Employee</th><th>Type</th><th>Dates</th><th>Days</th><th>Applied</th><th>Status</th></tr></thead>
+        <tbody>${
+          rows.length
+            ? rows.map(
+                (l) => html`<tr data-href="/admin/leave/${l.id}">
+                  <td><a class="ref" href="/admin/leave/${l.id}">${reference(l.number)}</a></td>
+                  <td><b>${l.employee_name}</b>${l.user_id === user.id ? html` <span class="pill">You</span>` : ''}</td>
+                  <td>${TYPES[l.leave_type]}</td>
+                  <td class="nowrap">${datesText(l)}</td>
+                  <td>${l.days}</td>
+                  <td class="nowrap">${fmtDateTime(l.created_at)}</td>
+                  <td class="nowrap">${leavePill(l.status)} ${shortFlag(l)}</td></tr>`,
+              )
+            : html`<tr><td colspan="7" class="empty">No ${view === 'all' ? '' : VIEWS[view].label.toLowerCase() + ' '}leave requests${q || who || type ? ' match your search' : ' yet'}. <a href="/admin/leave/new">Apply for leave</a></td></tr>`
+        }</tbody></table></div>
+      ${pages > 1 ? html`<div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="${qs({ page: String(page - 1) })}">← Previous</a>` : ''}<span>Page ${page} of ${pages}</span>${page < pages ? html`<a class="btn btn-ghost" href="${qs({ page: String(page + 1) })}">Next →</a>` : ''}</div>` : ''}`;
+    return send(reply, adminPage({ title: 'Leave', active: 'leave', user, body, scripts: SCRIPTS }));
+  });
+
+  // ------------------------------------------------------------------ the form
+  app.get('/admin/leave/new', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    const today = todaySA();
+    const manager = await currentManager();
+    const body = html`
+      <div class="toolbar"><a class="btn btn-ghost" href="/admin/leave">← Leave</a></div>
+      <form class="leave-form" data-api="/api/admin/leave" data-custom data-today="${today}" data-notice="${NOTICE_DAYS}" data-done="/admin/leave/{id}">
+        <section class="card">
+          <h2>Leave information</h2>
+          <div class="stack-form wide">
+            <label class="fld"><span>Employee name</span><input value="${user.name}" readonly tabindex="-1" class="ro"></label>
+            <div class="fld"><span>Type of absence requested</span>
+              <div class="leave-types">${(Object.keys(TYPES) as LeaveType[]).map(
+                (t) => html`<label class="ltype"><input type="radio" name="leave_type" value="${t}" required><span>${TYPES[t]}${t === 'other' ? '*' : ''}</span></label>`,
+              )}</div></div>
+            <div class="row2">
+              <label class="fld"><span>Dates of absence: from</span><input type="date" name="start_date" required></label>
+              <label class="fld"><span>To</span><input type="date" name="end_date" required></label>
+            </div>
+            <div class="fld"><span>No. of days</span><div class="days-out" aria-live="polite"><b data-days>—</b> <small class="muted">Counted automatically: weekdays only (Monday to Friday).</small></div></div>
+            <p class="warn-text notice-warn" hidden>Leave other than sick leave must be asked for at least ${NOTICE_DAYS} days before the first day. You can still apply, but ${manager?.name ?? 'the manager'} will see it was short notice.</p>
+            <label class="fld"><span>Reason for absence<b class="reason-req" hidden> (required for Other)</b></span><textarea name="reason" rows="4" maxlength="3000" placeholder="Optional, except for Other"></textarea></label>
+          </div>
+          <p class="hint"><i>You must submit requests for absences, other than sick leave, two days prior to the first day you will be absent.</i></p>
+        </section>
+        <section class="card">
+          <h2>Employee signature</h2>
+          <div class="lsig" data-name="signature">
+            <div class="lsig-tools"><div class="seg"><button type="button" class="on" data-m="draw">Draw</button><button type="button" data-m="type">Type</button></div><button type="button" class="btn btn-ghost btn-sm lsig-clear">Clear</button></div>
+            <div class="lsig-pad"><canvas aria-label="Signature drawing area"></canvas><input class="lsig-typed" type="text" maxlength="120" placeholder="Type your full name" aria-label="Typed signature"><span class="lsig-ph">Sign here with your finger, stylus or mouse</span><span class="lsig-line"></span></div>
+          </div>
+          <p class="muted">Date: <b>${fmtDay(today)}</b></p>
+        </section>
+        <p class="form-msg"></p>
+        <div class="review-actions"><a class="btn btn-ghost" href="/admin/leave">Cancel</a><button class="btn btn-primary" type="submit">Submit leave request</button></div>
+      </form>`;
+    return send(reply, adminPage({ title: 'Apply for leave', kicker: 'Leave', active: 'leave', user, body, scripts: SCRIPTS }));
+  });
+
+  // ------------------------------------------------------------------ Excel report
+  app.get('/admin/leave/excel', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    const buf = Buffer.from(await (await leaveWorkbook()).xlsx.writeBuffer());
+    await audit(req, { action: 'leave.excel', summary: `${user.name} downloaded the leave Excel report` });
+    return reply
+      .type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      .header('content-disposition', `attachment; filename="${LEAVE_EXCEL_NAME}"`)
+      .header('cache-control', 'no-store')
+      .send(buf);
+  });
+
+  // ------------------------------------------------------------------ one request
+  app.get<{ Params: { id: string } }>('/admin/leave/:id', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    const l = await getLeave(req.params.id);
+    if (!l) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/leave">Leave</a></p>');
+    const events = await leaveEvents(l.id);
+    const ref = reference(l.number);
+    const mine = l.user_id === user.id;
+    const manager = await currentManager();
+
+    const decisionCard =
+      user.isManager && l.status !== 'cancelled'
+        ? html`<form data-api="/api/admin/leave/${l.id}/decision" data-done="reload" class="stack-form decision">
+            ${l.status !== 'in_review' ? html`<p class="hint">Already ${STATUSES[l.status].toLowerCase()}. You can change the decision; ${l.employee_name.split(' ')[0]} is emailed again.</p>` : ''}
+            <label class="fld"><span>Note to ${l.employee_name.split(' ')[0]} (optional)</span><textarea name="note" rows="4" maxlength="3000" placeholder="e.g. Enjoy the break, or why it can't be approved">${l.manager_note}</textarea></label>
+            <p class="form-msg"></p>
+            <div class="decide-btns">
+              <button class="btn btn-ok" type="submit" data-api="/api/admin/leave/${l.id}/decision?status=accepted" data-confirm="Accept ${ref} for ${l.employee_name}? They will be emailed." data-done="reload" data-ok="Leave accepted">Accept</button>
+              <button class="btn btn-danger" type="submit" data-api="/api/admin/leave/${l.id}/decision?status=denied" data-confirm="Deny ${ref} for ${l.employee_name}? They will be emailed." data-done="reload" data-ok="Leave denied">Deny</button>
+            </div>
+          </form>`
+        : html`<div class="track-view">
+            <div><span>Status</span>${leavePill(l.status)}</div>
+            ${l.decided_by_name && l.status !== 'cancelled' ? html`<div><span>Decided by</span><b>${l.decided_by_name}</b><small class="muted">${fmtDateTime(l.decided_at)}</small></div>` : ''}
+            ${l.manager_note ? html`<div><span>Manager note</span><p class="pre">${l.manager_note}</p></div>` : ''}
+            <p class="hint">${l.status === 'in_review' ? `Only the manager${manager ? ` (${manager.name})` : ''} can accept or deny leave.` : l.status === 'cancelled' ? 'This request was cancelled.' : 'Only the manager can change this.'}</p>
+          </div>`;
+
+    const sig = l.signature.type === 'drawn' ? html`<img class="sig-img" src="${l.signature.image}" alt="Signature">` : html`<span class="sig-typed">${l.signature.text}</span>`;
+
+    const body = html`
+      <div class="toolbar">
+        <a class="btn btn-ghost" href="/admin/leave">← Leave</a>
+        <span class="grow"></span>
+        <a class="btn btn-ghost" href="/admin/leave/${l.id}/pdf" target="_blank" rel="noopener">${icon('download')}PDF</a>
+        ${mine && l.status === 'in_review' ? html`<button class="btn btn-danger" data-api="/api/admin/leave/${l.id}/cancel" data-confirm="Cancel your leave request ${ref}? ${manager?.name ?? 'The manager'} is told by email." data-done="reload" data-ok="Leave request cancelled">Cancel request</button>` : ''}
+      </div>
+      <div class="sugg-cols">
+        <div>
+          <div class="info">
+            <div><span>Employee</span><b>${l.employee_name}</b><small>${l.employee_email}</small></div>
+            <div><span>Type</span><b>${TYPES[l.leave_type]}</b></div>
+            <div><span>Days</span><b>${daysText(l.days)}</b>${l.short_notice ? html`<small>${shortFlag(l)}</small>` : ''}</div>
+          </div>
+          <section class="card">
+            <h2>Leave information</h2>
+            <dl class="kv">
+              <dt>From</dt><dd>${fmtDay(l.start_date)}</dd>
+              <dt>To</dt><dd>${fmtDay(l.end_date)}</dd>
+              <dt>No. of days</dt><dd>${daysText(l.days)} <small class="muted">(weekdays only)</small></dd>
+              <dt>Reason</dt><dd class="pre">${l.reason || html`<span class="muted">No reason given</span>`}</dd>
+              <dt>Applied</dt><dd>${fmtDateTime(l.created_at)}${l.short_notice ? html` <small class="warn-text">Less than ${NOTICE_DAYS} days before ${fmtDay(isoOf(l.start_date))}</small>` : ''}</dd>
+            </dl>
+          </section>
+          <section class="card">
+            <h2>Employee signature</h2>
+            <div class="sig-view">${sig}</div>
+            <p class="muted">Signed by ${l.employee_name} on ${fmtDay(l.created_at)}</p>
+          </section>
+        </div>
+        <aside>
+          <section class="card tracker">
+            <div class="card-h"><h2>${user.isManager && l.status !== 'cancelled' ? 'Your decision' : 'Decision'}</h2><span class="right">${leavePill(l.status)}</span></div>
+            ${decisionCard}
+          </section>
+          <section class="card">
+            <h2>History</h2>
+            <ol class="history">${events.map(
+              (e) => html`<li><span class="dot tone-${STATUS_TONE[e.status] || 'grey'}"></span><div><b>${e.status === 'in_review' ? 'Applied' : STATUSES[e.status]}</b> <small class="muted">${e.user_name} · ${fmtDateTime(e.at)}</small>
+                ${e.note && e.note !== 'Applied' ? html`<small class="h-note pre">${e.note}</small>` : ''}</div></li>`,
+            )}</ol>
+          </section>
+        </aside>
+      </div>`;
+    return send(reply, adminPage({ title: `${ref} · ${l.employee_name}`, kicker: 'Leave', active: 'leave', user, body, scripts: SCRIPTS }));
+  });
+
+  app.get<{ Params: { id: string } }>('/admin/leave/:id/pdf', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    const l = await getLeave(req.params.id);
+    if (!l) return reply.status(404).send('Not found');
+    const pdf = await pdfFor(l);
+    return reply
+      .type('application/pdf')
+      .header('content-disposition', `inline; filename="${leavePdfName(l)}"`)
+      .header('cache-control', 'no-store')
+      .send(pdf);
+  });
+
+  // ------------------------------------------------------------------ API
+  app.post('/api/admin/leave', async (req) => {
+    const user = requireStaff(req);
+    const body = check(newLeaveSchema, req.body);
+    const l = await createLeave(body, user);
+    const mail = await notify(l, 'new');
+    const manager = await currentManager();
+    await audit(req, {
+      action: 'leave.create',
+      summary: `${user.name} applied for ${TYPES[l.leave_type].toLowerCase()} leave ${reference(l.number)}: ${datesText(l)} (${daysText(l.days)})${l.short_notice ? ', short notice' : ''}. Manager email: ${mail}`,
+    });
+    return { ok: true, id: l.id, reference: reference(l.number), email: mail, message: emailNote(mail, manager ? `${manager.name} (manager)` : 'manager') };
+  });
+
+  app.post<{ Params: { id: string }; Querystring: { status?: string } }>('/api/admin/leave/:id/decision', async (req) => {
+    const user = requireManager(req);
+    const l = await getLeave(req.params.id);
+    if (!l) throw new HttpError(404, 'Leave request not found');
+    if (l.status === 'cancelled') throw new HttpError(400, 'This request was cancelled by the employee');
+    const next = check(decisionSchema, { ...(req.body as object), status: req.query.status ?? (req.body as { status?: string })?.status });
+    const done = await decide(l, next, user.name);
+    const mail = await notify(done, 'decided');
+    await audit(req, { action: 'leave.decision', summary: `${STATUSES[done.status]} leave ${reference(l.number)} for ${l.employee_name} (${datesText(l)}). Employee email: ${mail}` });
+    return { ok: true, status: done.status, email: mail, message: emailNote(mail, l.employee_name) };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/admin/leave/:id/cancel', async (req) => {
+    const user = requireStaff(req);
+    const l = await getLeave(req.params.id);
+    if (!l) throw new HttpError(404, 'Leave request not found');
+    if (l.user_id !== user.id) throw new HttpError(403, 'You can only cancel your own leave requests');
+    if (l.status !== 'in_review') throw new HttpError(400, `This request is already ${STATUSES[l.status].toLowerCase()}, so it can't be cancelled. Ask the manager.`);
+    const done = await cancelLeave(l, user.name);
+    const mail = await notify(done, 'cancelled');
+    await audit(req, { action: 'leave.cancel', summary: `${user.name} cancelled leave request ${reference(l.number)}. Manager email: ${mail}` });
+    return { ok: true };
+  });
+}

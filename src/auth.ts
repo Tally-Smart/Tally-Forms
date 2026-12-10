@@ -12,6 +12,8 @@ export interface SessionUser {
   name: string;
   /** The one user who sets the status of suggestions. */
   isDeveloper: boolean;
+  /** The one user who accepts or denies leave requests. */
+  isManager: boolean;
   /** Technicians only reach Site Reports, and only the reports they started. */
   isTechnician: boolean;
 }
@@ -58,8 +60,8 @@ type Lookup = { user: SessionUser | null; idleExpired: boolean };
 async function userFromToken(token: string | undefined): Promise<Lookup> {
   if (!token) return { user: null, idleExpired: false };
   const hash = sha256(token);
-  const row = await one<{ id: string; email: string; name: string; is_developer: boolean; role: Role; expires_at: Date; idle_seconds: number }>(
-    `SELECT u.id, u.email, u.name, u.is_developer, u.role, s.expires_at, EXTRACT(EPOCH FROM now() - s.last_seen_at)::float8 AS idle_seconds
+  const row = await one<{ id: string; email: string; name: string; is_developer: boolean; is_manager: boolean; role: Role; expires_at: Date; idle_seconds: number }>(
+    `SELECT u.id, u.email, u.name, u.is_developer, u.is_manager, u.role, s.expires_at, EXTRACT(EPOCH FROM now() - s.last_seen_at)::float8 AS idle_seconds
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active`,
     [hash],
@@ -72,7 +74,7 @@ async function userFromToken(token: string | undefined): Promise<Lookup> {
   }
   const newExpiry = Date.now() + config.sessionTtlHours * 3600_000;
   await query('UPDATE sessions SET last_seen_at = now(), expires_at = GREATEST(expires_at, $2) WHERE token_hash = $1', [hash, new Date(newExpiry)]);
-  return { user: { id: row.id, email: row.email, name: row.name, isDeveloper: row.is_developer, isTechnician: row.role === 'technician' }, idleExpired: false };
+  return { user: { id: row.id, email: row.email, name: row.name, isDeveloper: row.is_developer, isManager: row.is_manager, isTechnician: row.role === 'technician' }, idleExpired: false };
 }
 
 export function registerAuth(app: FastifyInstance): void {
@@ -145,5 +147,12 @@ export function idleMinutesText(): string {
 export function requireDeveloper(req: FastifyRequest): SessionUser {
   const u = requireUser(req);
   if (!u.isDeveloper) throw new HttpError(403, 'Only the developer can update the status of a suggestion');
+  return u;
+}
+
+/** Only the manager may accept or deny leave. */
+export function requireManager(req: FastifyRequest): SessionUser {
+  const u = requireStaff(req);
+  if (!u.isManager) throw new HttpError(403, 'Only the manager can accept or deny leave');
   return u;
 }
