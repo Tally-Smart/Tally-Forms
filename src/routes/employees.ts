@@ -8,8 +8,8 @@ import { html, raw, type Raw } from '../lib/html.js';
 import { NO_BALANCE, SECTIONS, age, since, cleanInfo, completeness, fmtDays, getProfile, leaveBalances, saveInfo, setLeaveDays, type Info, type InfoField } from '../employees/model.js';
 import { BALANCE_TYPES, TYPES, fmtDay, todaySA } from '../leave/model.js';
 import { adminPage, fmtDateTime } from '../views/layout.js';
-import { listDocs, passportState } from '../employees/documents.js';
-import { docsBlock } from './employee-docs.js';
+import { OWN_KINDS, docExpiryState, listDocs, passportState } from '../employees/documents.js';
+import { docsBlock, ownSection, ownUploadForm } from './employee-docs.js';
 
 // Personal information: each employee fills in their own in the Employee portal.
 // Employees page (in the Manager portal): the manager sees everyone's (users, not technicians) and keeps their leave days left.
@@ -44,8 +44,10 @@ function shown(f: InfoField, v: string) {
 }
 
 /** The personal information form, for the Employee portal (users) and the Subcontractor portal (technicians). */
-export async function profilePage(user: SessionUser, where: { portal: string; href: string; api: string; active: string }): Promise<string> {
+export async function profilePage(user: SessionUser, where: { portal: string; href: string; api: string; active: string; medicals?: boolean }): Promise<string> {
   const p = await getProfile(user.id);
+  const docs = where.medicals ? ((await listDocs([user.id])).get(user.id) ?? []) : [];
+  const medicals = docs.filter((d) => d.kind === 'medical').length;
   const info: Info = p?.info ?? {};
   const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="${where.href}">← ${where.portal}</a></div>
@@ -62,8 +64,16 @@ export async function profilePage(user: SessionUser, where: { portal: string; hr
         )}
         <p class="form-msg"></p>
         <div class="review-actions"><a class="btn btn-ghost" href="${where.href}">Cancel</a><button class="btn btn-primary" type="submit">Save personal information</button></div>
-      </form>`;
-  return adminPage({ title: 'Personal information', kicker: where.portal, active: where.active, user, body });
+      </form>
+      ${where.medicals
+        ? html`<section class="card" id="medicals">
+            <div class="card-h"><h2>Medicals</h2><span class="right muted">${medicals} of ${OWN_KINDS.medical.max}</span></div>
+            ${ownUploadForm('medical', medicals)}
+            <p class="hint">Uploads are saved straight away; you don't need to press Save personal information.</p>
+            ${ownSection('medical', user.id, user.name.split(' ')[0], docs, { manage: false, own: true, where: '' })}
+          </section>`
+        : ''}`;
+  return adminPage({ title: 'Personal information', kicker: where.portal, active: where.active, user, body, scripts: where.medicals ? ['/assets/employee-docs.js'] : undefined });
 }
 
 /** A person's details, laid out in boxes: used on the Employees and Subcontractors pages. */
@@ -82,7 +92,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
   app.get('/admin/portal/profile', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
-    return send(reply, await profilePage(user, { portal: 'Employee portal', href: '/admin/portal', api: '/api/admin/portal/profile', active: 'portal' }));
+    return send(reply, await profilePage(user, { portal: 'Employee portal', href: '/admin/portal', api: '/api/admin/portal/profile', active: 'portal', medicals: true }));
   });
 
   app.post('/api/admin/portal/profile', async (req) => {
@@ -128,6 +138,8 @@ export default async function employeeRoutes(app: FastifyInstance) {
       const warnings = myDocs.filter((d) => d.kind === 'warning').length;
       const passports = myDocs.filter((d) => d.kind === 'passport');
       const passOk = passports.some((d) => passportState(d.expires_on, todaySA()) !== 'expired');
+      const meds = myDocs.filter((d) => d.kind === 'medical');
+      const medExpired = meds.length > 0 && meds.every((d) => docExpiryState(d.expires_on, todaySA(), OWN_KINDS.medical.warnDays) === 'expired');
       const c = completeness(info);
       const status = e.info_updated_at
         ? html`<span class="pill ${c.filled === c.total ? 'ok' : 'warn'}" title="Updated ${fmtDateTime(e.info_updated_at)}">${c.filled === c.total ? 'Complete' : `${c.filled} of ${c.total} filled in`}</span>`
@@ -139,6 +151,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
             <small class="muted">${e.email}${info.cell ? html` · ${info.cell}` : ''}</small></span>
           <span class="emp-days" title="Leave days left"><b class="${b.left !== null && b.left < 0 ? 'neg' : ''}">${b.left === null ? '—' : fmtDays(b.left)}</b><small>days left</small></span>
           ${passports.length ? (passOk ? '' : html`<span class="pill bad" title="Passport copy">Passport expired</span>`) : html`<span class="pill" title="Passport copy">No passport</span>`}
+          ${medExpired ? html`<span class="pill bad" title="Medicals">Medical expired</span>` : ''}
           ${warnings ? html`<span class="pill bad" title="Official warnings">${warnings} warning${warnings === 1 ? '' : 's'}</span>` : ''}
           ${status}
           <span class="emp-chev" aria-hidden="true"></span>
@@ -166,7 +179,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
     const filled = rows.filter((r) => r.info_updated_at).length;
     const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/manager">← Manager portal</a></div>
-      <p class="hint">Everyone with a user login (technicians are under <a href="/admin/subcontractors">Subcontractors</a>). Each person fills in their own personal information in the Employee portal; only you (the manager) see it here.
+      <p class="hint">Every Tally Employee login (subcontractors are under <a href="/admin/subcontractors">Subcontractors</a>). Each person fills in their own personal information in the Employee portal; only you (the manager) see it here.
         Click an employee to see their details. Set each employee's <b>Leave days left</b> once: it then counts down by itself when you accept their ${counted} leave, and they see it in their portal. Saving a new number starts the count again from that number.</p>
       <div class="filters emp-tools">
         <label class="fld grow"><span>Find an employee</span><input type="search" class="emp-find" placeholder="Name or email"></label>

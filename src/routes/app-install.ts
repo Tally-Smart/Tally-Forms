@@ -29,9 +29,9 @@ const COMMON = {
 export const MANIFEST = {
   ...COMMON,
   id: '/',
-  name: 'Tally Forms',
-  short_name: 'Tally Forms',
-  description: 'Tally Solutions field forms (Sign-off & Handover, Training Register) and the backend for project managers.',
+  name: 'Tally Portal',
+  short_name: 'Tally Portal',
+  description: 'Tally Portal: Tally Solutions staff and subcontractor portal, and the field forms.',
   // Opens on "Choose a form". Opening a form or Backend sign-in stays in the same app window.
   start_url: '/',
   scope: '/',
@@ -82,7 +82,7 @@ self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch (err) { data = { body: event.data ? event.data.text() : '' }; }
   const url = typeof data.url === 'string' && data.url.startsWith('/') && !data.url.startsWith('//') ? data.url : '/admin';
-  event.waitUntil(self.registration.showNotification(data.title || 'Tally Forms', {
+  event.waitUntil(self.registration.showNotification(data.title || 'Tally Portal', {
     body: data.body || 'You have a new notification',
     icon: '/assets/app/icon-192.png',
     badge: '/assets/app/icon-192.png',
@@ -109,7 +109,7 @@ self.addEventListener('notificationclick', (event) => {
 
 const OFFLINE_PAGE = () => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Offline – Tally Forms</title>
+<title>Offline – Tally Portal</title>
 <meta name="theme-color" content="#141416">
 <style>
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:#F1F1F3;font:15px/1.5 Inter,Arial,sans-serif;color:#18181B}
@@ -122,7 +122,7 @@ button:hover{background:#B80000}
 <div class="box">
   ${ICON_SVG}
   <h1>You're offline</h1>
-  <p>Tally Forms needs an internet connection. A form you were filling in keeps its saved draft on this device, so you can carry on once you are back online.</p>
+  <p>Tally Portal needs an internet connection. A form you were filling in keeps its saved draft on this device, so you can carry on once you are back online.</p>
   <button type="button" onclick="location.reload()">Try again</button>
 </div>
 <script>addEventListener('online', () => location.reload());</script>

@@ -82,7 +82,7 @@ export default async function portalRoutes(app: FastifyInstance) {
         </a>
         <a class="pcard" href="/admin/portal/profile">
           <span class="pcard-ico">${icon('profile')}</span>
-          <span><b>Personal information</b><small>Contact details, date of birth, medical aid and next of kin.
+          <span><b>Personal information</b><small>Contact details, date of birth, medical aid, next of kin and your medicals.
             ${done ? html`<span class="pill ${done.filled === done.total ? 'ok' : 'warn'}">${done.filled === done.total ? 'Complete' : `${done.filled} of ${done.total} filled in`}</span>` : html`<span class="pill bad">Not filled in yet</span>`}</small></span>
           <span class="btn btn-ghost">${done ? 'Update' : 'Fill in'}</span>
         </a>

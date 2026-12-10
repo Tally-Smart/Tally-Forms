@@ -1,5 +1,5 @@
 /* Tally Forms backend: employee documents. CV and contract uploads (raw PDF/Word body), and adding a warning
-   (JSON, then the optional signed PDF). Needs admin.js first. */
+   (JSON, then the optional signed PDF). Passport copies and medicals take a PDF, JPG or PNG. Needs admin.js first. */
 (function () {
   const TF = window.TF;
   const MIME = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', doc: 'application/msword', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' };
@@ -28,8 +28,9 @@
     const f = form.elements.file.files[0];
     if (!f) { msg.textContent = 'Choose a file.'; return; }
     const passport = form.dataset.kind === 'passport';
+    const photoOk = passport || form.dataset.kind === 'medical';
     if (passport && !form.elements.expires.value) { msg.textContent = 'Give the expiry date.'; return; }
-    const bad = checkFile(form, f, false, passport);
+    const bad = checkFile(form, f, false, photoOk);
     if (bad) { msg.textContent = bad; return; }
     const q = new URLSearchParams({ name: f.name });
     if (form.elements.title) q.set('title', form.elements.title.value.trim());

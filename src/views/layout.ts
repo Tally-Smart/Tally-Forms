@@ -95,7 +95,7 @@ const THEME_SCRIPT = raw(
 const HEAD = (title: string) => html`<meta charset="utf-8">
 ${THEME_SCRIPT}
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title} – Tally Forms</title>
+<title>${title} – Tally Portal</title>
 <link rel="icon" href="/assets/tally-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141416">
@@ -109,16 +109,16 @@ export function adminPage(opts: { title: string; active: string; user: SessionUs
   // data-idle-minutes switches on the idle sign-out in admin.js (warning first, then sign out).
   return html`<!DOCTYPE html><html lang="en"><head>${HEAD(opts.title)}</head><body data-idle-minutes="${config.sessionIdleMinutes}">
 <header class="bar-top">
-  <a class="logo" href="${opts.user.isTechnician ? '/admin/site-reports' : '/admin'}"><img src="/assets/tally-icon.png" alt=""><span><b>Tally</b> Forms</span></a>
+  <a class="logo" href="${opts.user.isTechnician ? '/admin/site-reports' : '/admin'}"><img src="/assets/tally-icon.png" alt=""><span><b>Tally</b> Portal</span></a>
   <nav class="nav">${navFor(opts.user).map((n) => html`<a href="${n.href}" class="${n.id === opts.active ? 'on' : ''}">${n.svg ? addonIcon(n.svg) : icon(n.id)}${n.label}</a>`)}</nav>
   <div class="me">
-    <a class="who" href="/admin/account" title="Your account"><span class="av">${opts.user.name.trim().charAt(0).toUpperCase()}</span>${opts.user.name}${opts.user.isTechnician ? html` <span class="pill tech">Technician</span>` : ''}</a>
-    <button type="button" class="btn btn-quiet sm" data-install hidden title="Install Tally Forms as an app on this computer">Install app</button>
+    <a class="who" href="/admin/account" title="Your account"><span class="av">${opts.user.name.trim().charAt(0).toUpperCase()}</span>${opts.user.name}${opts.user.isTechnician ? html` <span class="pill tech">Subcontractor</span>` : ''}</a>
+    <button type="button" class="btn btn-quiet sm" data-install hidden title="Install Tally Portal as an app on this computer">Install app</button>
     <button type="button" class="btn btn-quiet sm" data-api="/api/auth/logout" data-done="/admin/login">Sign out</button>
   </div>
 </header>
 <main class="main">
-  <div class="page-h"><span class="kicker">${opts.kicker ?? 'Tally Forms'}</span><h1>${opts.title}</h1></div>
+  <div class="page-h"><span class="kicker">${opts.kicker ?? 'Tally Portal'}</span><h1>${opts.title}</h1></div>
   ${opts.body}
 </main>
 <div class="toast" id="toast"></div>
@@ -130,7 +130,7 @@ ${[...addonTabsFor(opts.user).flatMap((t) => t.scripts), ...(opts.scripts ?? [])
 export function loginPage(next: string, notice = ''): string {
   return html`<!DOCTYPE html><html lang="en"><head>${HEAD('Sign in')}</head><body class="login-body">
 <div class="login">
-  <div class="login-head"><img src="/assets/tally-logo-light.png" alt="Tally Solutions"><h1><b>Tally</b> Forms</h1><span>Backend sign-in</span></div>
+  <div class="login-head"><img src="/assets/tally-logo-light.png" alt="Tally Solutions"><h1><b>Tally</b> Portal</h1><span>Sign in</span></div>
   <form class="login-form" data-api="/api/auth/login" data-done="${next}">
     <label class="fld"><span>Email</span><input name="email" type="email" autocomplete="username" required autofocus></label>
     <label class="fld"><span>Password</span><input name="password" type="password" autocomplete="current-password" required></label>

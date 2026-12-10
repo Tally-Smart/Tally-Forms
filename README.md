@@ -70,6 +70,9 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
     Passport copies: the employee uploads a scan or photo (PDF, JPG or PNG) of each passport they travel on (up to 5),
     with its expiry date, so management can book flights. The manager sees them on the Employees page (expiry flagged
     6 months ahead; "No passport" pill). Only the employee and the manager/developer can open them.
+    Medicals: employees upload theirs under Personal information (`/admin/portal/profile`), shown to the manager on the
+    Employees page. In the backend the role names are **Tally Employee** (internal role `user`) and **Subcontractor**
+    (internal role `technician`), and the staff side is branded **Tally Portal** (client forms, PDFs and emails keep Tally Forms).
   - Users: only the manager and the developer add users or change access. Each user has an **Edit** page (`/admin/users/<id>/edit`):
     name, email (login), job title, hard password reset (no old password needed), access, disable and delete. Users change
     their own password under their name, which needs their current password. Others see the list only.
@@ -89,6 +92,8 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
     **Personal information** (same card as employees) and **Certification**: upload PDF certificates (10 MB each, up to 50)
     with an optional expiry date. Only the technician and the manager see them; the manager's **Subcontractors** page lists
     every technician with their details and certificates, flagging expired ones and those expiring within 30 days.
+    Subcontractors also upload **Passport** copies (same as employees) and **Medicals** (separate card: PDF, JPG or PNG,
+    optional valid-until date flagged 30 days ahead, up to 10); the manager sees both on the Subcontractors page.
   - **Tasks** add-on (`/admin/tasks`, office users only, its own tab after Employee portal): private to-dos that nobody
     else sees (not the manager or developer either) with optional deadline, priority, TALQ ref, original instruction,
     updates, files and resolution (how and when). Assigning one to a colleague adds a discussion on the card; the creator

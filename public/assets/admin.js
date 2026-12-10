@@ -243,7 +243,7 @@
       const s = Math.max(0, Math.ceil(msLeft / 1000));
       const left = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
       $('.idle-left', box).textContent = left;
-      document.title = '(' + left + ') Signing out – Tally Forms';
+      document.title = '(' + left + ') Signing out – Tally Portal';
     };
 
     const tick = () => {

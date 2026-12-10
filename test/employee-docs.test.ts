@@ -49,10 +49,14 @@ test('only the manager and the developer manage users', () => {
   assert.equal(canManageUsers(user({ isTechnician: true, isManager: true })), false);
 });
 
-test('technicians cannot reach employee documents', () => {
+test('technicians cannot reach employee documents, only their own passport copies and medicals', () => {
   assert.equal(technicianMay('GET', '/admin/portal/documents'), false);
-  assert.equal(technicianMay('GET', '/admin/documents/0f8fad5b-d9cb-469f-a165-70867728950e'), false);
   assert.equal(technicianMay('POST', '/api/admin/portal/cv'), false);
+  assert.equal(technicianMay('POST', '/api/admin/employees/0f8fad5b-d9cb-469f-a165-70867728950e/contract'), false);
+  // The file route itself only serves a subcontractor their own passport copies and medicals.
+  assert.equal(technicianMay('GET', '/admin/documents/0f8fad5b-d9cb-469f-a165-70867728950e'), true);
+  assert.equal(technicianMay('POST', '/api/admin/portal/passports'), true);
+  assert.equal(technicianMay('DELETE', '/api/admin/portal/medicals/0f8fad5b-d9cb-469f-a165-70867728950e'), true);
 });
 
 import { passportState, sniffPassport } from '../src/employees/documents.js';
@@ -70,4 +74,13 @@ test('passport expiry: expired, under 6 months, fine, or none', () => {
   assert.equal(passportState('2027-03-01', '2026-12-10'), 'soon');
   assert.equal(passportState('2030-01-01', '2026-12-10'), 'ok');
   assert.equal(passportState(null, '2026-12-10'), 'none');
+});
+
+import { docExpiryState } from '../src/employees/documents.js';
+
+test('medicals are flagged 30 days ahead; no date means no expiry', () => {
+  assert.equal(docExpiryState('2027-01-05', '2026-12-10', 30), 'soon');
+  assert.equal(docExpiryState('2027-02-01', '2026-12-10', 30), 'ok');
+  assert.equal(docExpiryState('2026-12-09', '2026-12-10', 30), 'expired');
+  assert.equal(docExpiryState(null, '2026-12-10', 30), 'none');
 });

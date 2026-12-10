@@ -2,10 +2,13 @@ import { one, query } from '../db.js';
 import { validIsoDate } from '../leave/model.js';
 
 // Employee documents: the employee's CV (they upload it), the employment contract and official warnings
-// (the manager adds them), and passport copies (the employee uploads them, for booking flights).
-// Only the employee and the manager see them.
+// (the manager adds them), passport copies (for booking flights) and medicals. Employees and subcontractors upload
+// their own passport copies and medicals. Only the person and the manager see them.
 
-export type DocKind = 'cv' | 'contract' | 'warning' | 'passport';
+export type DocKind = 'cv' | 'contract' | 'warning' | 'passport' | 'medical';
+
+/** The documents a person uploads for themselves, whether employee or subcontractor. */
+export type OwnKind = 'passport' | 'medical';
 
 export const WARNING_LEVELS = {
   verbal: 'Verbal warning',
@@ -28,6 +31,15 @@ export const MAX_PASSPORTS = 5;
 /** Many countries want a passport valid for 6 months after travel, so it is flagged that far ahead. */
 export const PASSPORT_WARN_DAYS = 183;
 
+/** Medicals: a PDF or photo, an optional valid-until date (flagged 30 days ahead, like certificates). */
+export const MAX_MEDICALS = 10;
+export const MEDICAL_WARN_DAYS = 30;
+
+export const OWN_KINDS: Record<OwnKind, { max: number; warnDays: number; expiryRequired: boolean; one: string; many: string; copy: string }> = {
+  passport: { max: MAX_PASSPORTS, warnDays: PASSPORT_WARN_DAYS, expiryRequired: true, one: 'Passport', many: 'Passports', copy: 'passport copy' },
+  medical: { max: MAX_MEDICALS, warnDays: MEDICAL_WARN_DAYS, expiryRequired: false, one: 'Medical', many: 'Medicals', copy: 'medical document' },
+};
+
 /** What a passport copy really is: PDF, JPEG or PNG. Null for anything else. */
 export function sniffPassport(b: Buffer): { mime: string; ext: string } | null {
   if (b.length < 8) return null;
@@ -37,13 +49,18 @@ export function sniffPassport(b: Buffer): { mime: string; ext: string } | null {
   return null;
 }
 
-/** expired / soon (within about 6 months) / ok / none */
-export function passportState(expires: Date | string | null, today: string): 'expired' | 'soon' | 'ok' | 'none' {
+/** expired / soon (within `warnDays`) / ok / none */
+export function docExpiryState(expires: Date | string | null, today: string, warnDays: number): 'expired' | 'soon' | 'ok' | 'none' {
   if (!expires) return 'none';
   const e = typeof expires === 'string' ? expires.slice(0, 10) : expires.toISOString().slice(0, 10);
   if (e < today) return 'expired';
-  const soon = new Date(Date.parse(`${today}T00:00:00Z`) + PASSPORT_WARN_DAYS * 86_400_000).toISOString().slice(0, 10);
+  const soon = new Date(Date.parse(`${today}T00:00:00Z`) + warnDays * 86_400_000).toISOString().slice(0, 10);
   return e <= soon ? 'soon' : 'ok';
+}
+
+/** expired / soon (within about 6 months) / ok / none */
+export function passportState(expires: Date | string | null, today: string): 'expired' | 'soon' | 'ok' | 'none' {
+  return docExpiryState(expires, today, PASSPORT_WARN_DAYS);
 }
 
 /** What the file really is, from its first bytes: PDF or Word. Null for anything else. */
@@ -106,11 +123,11 @@ export async function addFileDoc(userId: string, kind: 'cv' | 'contract', title:
   return r.rows[0].id;
 }
 
-/** Store a passport copy (the employee can keep several, e.g. two nationalities). */
-export async function addPassport(userId: string, title: string, expires: string | null, file: { name: string; mime: string; bytes: Buffer }, by: string): Promise<string> {
+/** Store a passport copy or a medical (a person can keep several, e.g. two nationalities). */
+export async function addOwnDoc(userId: string, kind: OwnKind, title: string, expires: string | null, file: { name: string; mime: string; bytes: Buffer }, by: string): Promise<string> {
   const r = await query<{ id: string }>(
-    `INSERT INTO employee_documents (user_id, kind, title, expires_on, file_name, mime, size, bytes, added_by) VALUES ($1, 'passport', $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-    [userId, title, expires, file.name, file.mime, file.bytes.length, file.bytes, by],
+    `INSERT INTO employee_documents (user_id, kind, title, expires_on, file_name, mime, size, bytes, added_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+    [userId, kind, title, expires, file.name, file.mime, file.bytes.length, file.bytes, by],
   );
   return r.rows[0].id;
 }

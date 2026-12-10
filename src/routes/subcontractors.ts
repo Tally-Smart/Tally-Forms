@@ -10,9 +10,13 @@ import {
   EXPIRY_WARN_DAYS, MAX_CERTS, MAX_CERT_BYTES, addCert, cleanCertMeta, countCerts, deleteCert, expiryState, fmtSize, getCert, isPdf, listCerts, type CertRow,
 } from '../subcontractors/model.js';
 import { adminPage, fmtDateTime, icon } from '../views/layout.js';
+import { OWN_KINDS, docExpiryState, listDocs, type DocRow, type OwnKind } from '../employees/documents.js';
+import { todaySA } from '../leave/model.js';
+import { ownSection, ownUploadForm } from './employee-docs.js';
 import { infoSections, profilePage } from './employees.js';
 
-// Subcontractor portal: technicians' own Personal information and Certification (PDF certificates).
+// Subcontractor portal: technicians' own Personal information, Certification (PDF certificates), passport copies
+// and medicals (stored with the employee documents, same upload API as employees).
 // Subcontractors page (in the Manager portal): the manager sees every technician's details and certificates.
 
 const send = (reply: FastifyReply, page: string) => reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(page);
@@ -32,7 +36,7 @@ function techUser(req: FastifyRequest, reply: FastifyReply): SessionUser | null 
 
 function requireTech(req: FastifyRequest): SessionUser {
   const u = requireUser(req);
-  if (!u.isTechnician) throw new HttpError(403, 'The Subcontractor portal is for technicians');
+  if (!u.isTechnician) throw new HttpError(403, 'The Subcontractor portal is for subcontractors');
   return u;
 }
 
@@ -68,13 +72,22 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
   app.get('/admin/subcontractor', async (req, reply) => {
     const user = techUser(req, reply);
     if (!user) return;
-    const [p, certs, mgr] = await Promise.all([getProfile(user.id), listCerts(user.id), query<{ name: string }>('SELECT name FROM users WHERE is_manager AND active')]);
+    const [p, certs, mgr, docMap] = await Promise.all([getProfile(user.id), listCerts(user.id), query<{ name: string }>('SELECT name FROM users WHERE is_manager AND active'), listDocs([user.id])]);
+    const docs = docMap.get(user.id) ?? [];
+    const own = (k: OwnKind) => docs.filter((d) => d.kind === k);
+    const ownPills = (k: OwnKind) => {
+      const list = own(k);
+      const exp = list.filter((d) => docExpiryState(d.expires_on, todaySA(), OWN_KINDS[k].warnDays) === 'expired').length;
+      const soon = list.filter((d) => docExpiryState(d.expires_on, todaySA(), OWN_KINDS[k].warnDays) === 'soon').length;
+      return html`<span class="pill ${list.length ? 'ok' : 'bad'}">${list.length} uploaded</span>${exp ? html` <span class="pill bad">${exp} expired</span>` : ''}${soon ? html` <span class="pill warn">${soon} expiring soon</span>` : ''}`;
+    };
+    const first = user.name.split(' ')[0];
     const manager = mgr.rows[0]?.name;
     const done = p?.info_updated_at ? completeness(p.info) : null;
     const expired = certs.filter((c) => expiryState(c.expires_on) === 'expired').length;
     const soon = certs.filter((c) => expiryState(c.expires_on) === 'soon').length;
     const body = html`
-      <p class="hint">Your own details and certificates. They are only seen by you${manager ? html` and <b>${manager}</b> (manager)` : ' and the manager'}.</p>
+      <p class="hint">Your own details, certificates, passport and medicals. They are only seen by you${manager ? html` and <b>${manager}</b> (manager)` : ' and the manager'}.</p>
       <div class="portal-forms">
         <a class="pcard" href="/admin/subcontractor/profile">
           <span class="pcard-ico">${icon('profile')}</span>
@@ -86,6 +99,16 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
           <span class="pcard-ico">${icon('cert')}</span>
           <span><b>Certification</b><small>Upload your certificates as PDF files.
             <span class="pill ${certs.length ? 'ok' : 'bad'}">${certs.length} uploaded</span>${expired ? html` <span class="pill bad">${expired} expired</span>` : ''}${soon ? html` <span class="pill warn">${soon} expiring soon</span>` : ''}</small></span>
+          <span class="btn btn-primary">${icon('plus')}Upload</span>
+        </a>
+        <a class="pcard" href="#passport">
+          <span class="pcard-ico">${icon('profile')}</span>
+          <span><b>Passport</b><small>A copy of your passport, so management can book flights. ${ownPills('passport')}</small></span>
+          <span class="btn btn-primary">${icon('plus')}Upload</span>
+        </a>
+        <a class="pcard" href="#medicals">
+          <span class="pcard-ico">${icon('cert')}</span>
+          <span><b>Medicals</b><small>Your medical certificate or fitness report. ${ownPills('medical')}</small></span>
           <span class="btn btn-primary">${icon('plus')}Upload</span>
         </a>
       </div>
@@ -101,8 +124,20 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
         </form>
         <p class="hint">PDF only, up to ${MAX_CERT_BYTES / 1024 / 1024} MB each. Add the expiry date if the certificate has one: it is flagged ${EXPIRY_WARN_DAYS} days before it runs out.</p>
         ${certTable(certs, true, 'No certificates uploaded yet.')}
+      </section>
+
+      <section class="card" id="passport">
+        <div class="card-h"><h2>Passport</h2><span class="right muted">${own('passport').length} of ${OWN_KINDS.passport.max}</span></div>
+        ${ownUploadForm('passport', own('passport').length)}
+        ${ownSection('passport', user.id, first, docs, { manage: false, own: true, where: '' })}
+      </section>
+
+      <section class="card" id="medicals">
+        <div class="card-h"><h2>Medicals</h2><span class="right muted">${own('medical').length} of ${OWN_KINDS.medical.max}</span></div>
+        ${ownUploadForm('medical', own('medical').length)}
+        ${ownSection('medical', user.id, first, docs, { manage: false, own: true, where: '' })}
       </section>`;
-    return send(reply, adminPage({ title: 'Subcontractor portal', active: 'subcontractor', user, body, scripts: ['/assets/subcontractor.js'] }));
+    return send(reply, adminPage({ title: 'Subcontractor portal', active: 'subcontractor', user, body, scripts: ['/assets/subcontractor.js', '/assets/employee-docs.js'] }));
   });
 
   app.get('/admin/subcontractor/profile', async (req, reply) => {
@@ -171,6 +206,7 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
           WHERE u.role = 'technician' AND u.active ORDER BY u.name`,
       )
     ).rows;
+    const docsBy = await listDocs(rows.map((r) => r.id));
     const certsBy = new Map<string, CertRow[]>();
     for (const c of (await query<CertRow>(`SELECT id, user_id, title, expires_on, file_name, size, created_at FROM certificates WHERE user_id = ANY($1::uuid[]) ORDER BY expires_on NULLS LAST, title`, [rows.map((r) => r.id)])).rows) {
       certsBy.set(c.user_id, [...(certsBy.get(c.user_id) ?? []), c]);
@@ -183,20 +219,31 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
       const expired = certs.filter((x) => expiryState(x.expires_on) === 'expired').length;
       const soon = certs.filter((x) => expiryState(x.expires_on) === 'soon').length;
       const first = t.name.split(' ')[0];
+      const docs: DocRow[] = docsBy.get(t.id) ?? [];
+      const passports = docs.filter((d) => d.kind === 'passport');
+      const passOk = passports.some((d) => docExpiryState(d.expires_on, todaySA(), OWN_KINDS.passport.warnDays) !== 'expired');
+      const meds = docs.filter((d) => d.kind === 'medical');
+      const medExpired = meds.length > 0 && meds.every((d) => docExpiryState(d.expires_on, todaySA(), OWN_KINDS.medical.warnDays) === 'expired');
       const status = t.info_updated_at
         ? html`<span class="pill ${c.filled === c.total ? 'ok' : 'warn'}" title="Updated ${fmtDateTime(t.info_updated_at)}">${c.filled === c.total ? 'Complete' : `${c.filled} of ${c.total} filled in`}</span>`
         : html`<span class="pill bad">Not filled in yet</span>`;
       return html`<details class="card emp" data-name="${t.name.toLowerCase()} ${t.email}">
         <summary class="emp-h">
           <span class="av big">${t.name.trim().charAt(0).toUpperCase()}</span>
-          <span class="emp-who"><b>${t.name}</b> <span class="pill tech">Technician</span>
+          <span class="emp-who"><b>${t.name}</b> <span class="pill tech">Subcontractor</span>
             <small class="muted">${t.email}${info.cell ? html` · ${info.cell}` : ''}</small></span>
           <span class="emp-days" title="Certificates"><b>${certs.length}</b><small>certificate${certs.length === 1 ? '' : 's'}</small></span>
+          ${passports.length ? (passOk ? '' : html`<span class="pill bad" title="Passport copy">Passport expired</span>`) : html`<span class="pill" title="Passport copy">No passport</span>`}
+          ${medExpired ? html`<span class="pill bad" title="Medicals">Medical expired</span>` : meds.length ? '' : html`<span class="pill" title="Medicals">No medicals</span>`}
           ${expired ? html`<span class="pill bad">${expired} expired</span>` : soon ? html`<span class="pill warn">${soon} expiring</span>` : status}
           <span class="emp-chev" aria-hidden="true"></span>
         </summary>
         <div class="emp-body">
           <section class="emp-sec emp-certs"><h3>Certification</h3>${certTable(certs, false, `${first} hasn't uploaded any certificates yet.`)}</section>
+          <div class="docs">
+            ${ownSection('passport', t.id, first, docs, { manage: true, own: false, where: 'Subcontractor portal' })}
+            ${ownSection('medical', t.id, first, docs, { manage: true, own: false, where: 'Subcontractor portal' })}
+          </div>
           ${t.info_updated_at
             ? html`${infoSections(info)}<p class="muted emp-upd">Updated by ${first} on ${fmtDateTime(t.info_updated_at)}</p>`
             : html`<p class="muted">${first} hasn't filled in their personal information yet. They do this under Subcontractor portal &gt; Personal information.</p>`}
@@ -209,14 +256,14 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
     const soonAll = allCerts.filter((x) => expiryState(x.expires_on) === 'soon').length;
     const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/manager">← Manager portal</a></div>
-      <p class="hint">Every technician (subcontractor) login. Each one fills in their personal information and uploads their certificates in the Subcontractor portal; only you (the manager) see them here.
+      <p class="hint">Every subcontractor login. Each one fills in their personal information and uploads their certificates, passport and medicals in the Subcontractor portal; only you (the manager) see them here.
         Certificates are flagged when they have expired or expire within ${EXPIRY_WARN_DAYS} days.</p>
       <div class="filters emp-tools">
         <label class="fld grow"><span>Find a subcontractor</span><input type="search" class="emp-find" placeholder="Name or email"></label>
-        <span class="muted">${rows.length} technician${rows.length === 1 ? '' : 's'} · ${allCerts.length} certificate${allCerts.length === 1 ? '' : 's'}${expiredAll ? ` · ${expiredAll} expired` : ''}${soonAll ? ` · ${soonAll} expiring soon` : ''}</span>
+        <span class="muted">${rows.length} subcontractor${rows.length === 1 ? '' : 's'} · ${allCerts.length} certificate${allCerts.length === 1 ? '' : 's'}${expiredAll ? ` · ${expiredAll} expired` : ''}${soonAll ? ` · ${soonAll} expiring soon` : ''}</span>
         <button type="button" class="btn btn-ghost emp-all" data-open="1">Open all</button>
       </div>
-      <div class="emp-list">${rows.length ? rows.map(card) : html`<p class="muted">No technician logins yet. Add one under Users.</p>`}</div>
+      <div class="emp-list">${rows.length ? rows.map(card) : html`<p class="muted">No subcontractor logins yet. Add one under Users.</p>`}</div>
       <script>${raw(`(function(){var i=document.querySelector('.emp-find'),b=document.querySelector('.emp-all');if(!i)return;
 i.addEventListener('input',function(){var q=i.value.trim().toLowerCase();document.querySelectorAll('.emp').forEach(function(c){c.hidden=q&&c.dataset.name.indexOf(q)<0})});
 b.addEventListener('click',function(){var o=b.dataset.open==='1';document.querySelectorAll('.emp').forEach(function(c){c.open=o});b.dataset.open=o?'0':'1';b.textContent=o?'Close all':'Open all'})})()`)}</script>`;
