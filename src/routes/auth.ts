@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { SESSION_COOKIE, createSession, destroySession, idleMinutesText, requireUser } from '../auth.js';
+import { SESSION_COOKIE, createSession, destroySession, hasManagerRights, idleMinutesText, requireUser } from '../auth.js';
 import { config } from '../config.js';
 import { one, query } from '../db.js';
 import { audit } from '../lib/audit.js';
@@ -32,7 +32,7 @@ export default async function authRoutes(app: FastifyInstance) {
     failures.delete(req.ip);
     await createSession(req, reply, user.id);
     await query('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
-    req.user = { id: user.id, email: body.email, name: user.name, isDeveloper: user.is_developer, isManager: user.is_manager, isTechnician: user.role === 'technician' };
+    req.user = { id: user.id, email: body.email, name: user.name, isDeveloper: user.is_developer, isManager: hasManagerRights(user), isTechnician: user.role === 'technician' };
     await audit(req, { action: 'auth.login', summary: `${user.name} signed in` });
     return { ok: true };
   });

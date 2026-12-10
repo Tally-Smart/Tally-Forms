@@ -119,3 +119,10 @@ test('technicians cannot reach the employee portal or the Employees tab', () => 
   assert.equal(technicianMay('GET', '/admin/employees'), false);
   assert.equal(technicianMay('POST', '/api/admin/portal/profile'), false);
 });
+
+test('for now the developer has manager rights too', async () => {
+  const { hasManagerRights } = await import('../src/auth.js');
+  assert.equal(hasManagerRights({ is_manager: true, is_developer: false }), true);
+  assert.equal(hasManagerRights({ is_manager: false, is_developer: true }), true);
+  assert.equal(hasManagerRights({ is_manager: false, is_developer: false }), false);
+});
