@@ -1,4 +1,4 @@
-import type { FieldDef, FormDef } from './types.js';
+import type { FormDef } from './types.js';
 import { signoffHandover } from './signoff-handover.js';
 import { trainingRegister } from './training-register.js';
 import { siteReport } from './site-report.js';
@@ -15,8 +15,4 @@ export function getForm(slug: string): FormDef | undefined {
 export function columnLabel(def: FormDef, name: string): string {
   if (def.repeat?.name === name) return def.repeat.label;
   return def.fields.find((f) => f.name === name)?.label ?? def.computed?.find((c) => c.name === name)?.label ?? name;
-}
-
-export function fieldByName(def: FormDef, name: string): FieldDef | undefined {
-  return def.fields.find((f) => f.name === name);
 }

@@ -296,9 +296,6 @@ export const typeLabel = (l: Pick<LeaveRow, 'leave_type'>) => TYPES[l.leave_type
 /** The days off, e.g. "Mon 21 Dec 2026 to Fri 8 Jan 2027". */
 export const datesText = (l: Pick<LeaveRow, 'off_start' | 'off_end'>) =>
   isoOf(l.off_start) === isoOf(l.off_end) ? fmtDay(l.off_start) : `${fmtDay(l.off_start)} to ${fmtDay(l.off_end)}`;
-/** "Last day at work Fri 18 Dec 2026, back at work Mon 11 Jan 2027" (requests from v0.1.30). */
-export const workDatesText = (l: Pick<LeaveRow, 'date_rule' | 'start_date' | 'end_date'>) =>
-  l.date_rule === 'between' ? `Last day at work ${fmtDay(l.start_date)}, back at work ${fmtDay(l.end_date)}` : '';
 export const daysText = (n: number) => `${n} working day${n === 1 ? '' : 's'}`;
 
 export type LeaveMailKind = 'new' | 'decided' | 'cancelled';

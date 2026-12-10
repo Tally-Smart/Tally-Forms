@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { requireStaff, type SessionUser } from '../../auth.js';
 import { one, query } from '../../db.js';
 import { HttpError } from '../../lib/errors.js';
@@ -13,24 +13,14 @@ import {
   permissions, reference, resolutionSchema, setStatus, staff, statusChoices, statusSchema, todaySA, uninvite, userPick, viewCounts, type Entry, type ListRow, type Me,
   type Sort, type Status, type TaskRow, type View,
 } from './model.js';
+import { sendPage, staffPageUser } from '../../lib/pages.js';
 
 const ASSET_VERSION = '3';
 const CSS_LINK = html`<link rel="stylesheet" href="/addons/tasks/tasks.css?v=${ASSET_VERSION}">`;
 
-const send = (reply: FastifyReply, page: string) => reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(page);
 const me = (u: SessionUser): Me => ({ id: u.id, name: u.name });
 
 /** Office users only. Technicians are sent to their reports; nobody signed in goes to sign in. */
-function pageUser(req: FastifyRequest, reply: FastifyReply): SessionUser | null {
-  if (req.user && !req.user.isTechnician) return req.user;
-  if (req.user) {
-    void reply.redirect('/admin/site-reports');
-    return null;
-  }
-  void reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}${req.sessionIdleExpired ? '&idle=1' : ''}`);
-  return null;
-}
-
 const pill = (s: Status) => html`<span class="pill ${STATUS_TONE[s]}">${ALL_STATUSES[s]}</span>`;
 const initial = (name: string | null) => (name ?? '?').trim().charAt(0).toUpperCase() || '?';
 const av = (name: string | null, cls = '') => html`<span class="tk-av ${cls}" aria-hidden="true">${initial(name)}</span>`;
@@ -65,7 +55,7 @@ function personOptions(people: { id: string; name: string }[], skip: Set<string>
 }
 
 export default async function tasksRoutes(app: FastifyInstance) {
-  await pushRoutes(app, pageUser, send);
+  await pushRoutes(app, staffPageUser, sendPage);
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: MAX_FILE_BYTES }, (_req, body, done) => done(null, body));
 
   // ------------------------------------------------------------------ assets (kept inside the add-on folder)
@@ -74,7 +64,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
 
   // ------------------------------------------------------------------ list
   app.get<{ Querystring: { view?: string; sort?: string; q?: string } }>('/admin/tasks', async (req, reply) => {
-    const user = pageUser(req, reply);
+    const user = staffPageUser(req, reply);
     if (!user) return;
     const view: View = (req.query.view ?? '') in VIEWS ? (req.query.view as View) : 'open';
     const sort: Sort = (req.query.sort ?? '') in SORTS ? (req.query.sort as Sort) : view === 'closed' ? 'updated' : 'deadline';
@@ -117,12 +107,12 @@ export default async function tasksRoutes(app: FastifyInstance) {
               })
             : html`<tr><td colspan="7" class="empty">${q ? 'Nothing matches that search.' : view === 'closed' ? 'Nothing completed yet.' : view === 'open' ? 'No open tasks. Add a to-do above.' : 'Nothing here.'}</td></tr>`
         }</tbody></table></div>`;
-    return send(reply, adminPage({ title: 'Tasks', kicker: 'My work', active: 'tasks', user, body }));
+    return sendPage(reply, adminPage({ title: 'Tasks', kicker: 'My work', active: 'tasks', user, body }));
   });
 
   // ------------------------------------------------------------------ new task
   app.get('/admin/tasks/new', async (req, reply) => {
-    const user = pageUser(req, reply);
+    const user = staffPageUser(req, reply);
     if (!user) return;
     const people = await staff();
     const body = html`${CSS_LINK}
@@ -146,12 +136,12 @@ export default async function tasksRoutes(app: FastifyInstance) {
           <div class="review-actions"><a class="btn btn-ghost" href="/admin/tasks">Cancel</a><button class="btn btn-primary" type="submit">Save task</button></div>
         </div>
       </form>`;
-    return send(reply, adminPage({ title: 'New task', kicker: 'Tasks', active: 'tasks', user, body }));
+    return sendPage(reply, adminPage({ title: 'New task', kicker: 'Tasks', active: 'tasks', user, body }));
   });
 
   // ------------------------------------------------------------------ task card
   app.get<{ Params: { id: string } }>('/admin/tasks/:id', async (req, reply) => {
-    const user = pageUser(req, reply);
+    const user = staffPageUser(req, reply);
     if (!user) return;
     const t = await mustGetTask(req.params.id, user.id).catch(() => null);
     if (!t) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/tasks">Tasks</a></p>');
@@ -273,7 +263,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
         </section>
         <aside class="tk-side">${side}</aside>
       </div>`;
-    return send(reply, adminPage({ title: reference(t.number), kicker: 'Tasks', active: 'tasks', user, body}));
+    return sendPage(reply, adminPage({ title: reference(t.number), kicker: 'Tasks', active: 'tasks', user, body}));
   });
 
   function msg(e: Entry, meId: string): Raw {
@@ -284,7 +274,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
 
   // ------------------------------------------------------------------ files
   app.get<{ Params: { fid: string } }>('/admin/tasks/files/:fid', async (req, reply) => {
-    const user = pageUser(req, reply);
+    const user = staffPageUser(req, reply);
     if (!user) return;
     const f = /^[0-9a-f-]{36}$/i.test(req.params.fid)
       ? await one<{ file_name: string; mime: string; bytes: Buffer }>(

@@ -71,7 +71,6 @@ body{margin:0;font-family:var(--font-body);font-size:15px;line-height:1.45;color
 textarea.input{min-height:96px;resize:vertical}
 textarea.input.tall{min-height:120px}
 select.input{cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%2371717A' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:34px}
-.stack{display:grid;gap:8px}
 .with-unit{position:relative}
 .with-unit .input{padding-right:44px}
 .with-unit .unit{position:absolute;right:12px;top:50%;transform:translateY(-50%);font:800 11px var(--font-head);color:var(--label);pointer-events:none}

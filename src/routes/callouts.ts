@@ -1,5 +1,5 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { requireUser, type SessionUser } from '../auth.js';
+import type { FastifyInstance } from 'fastify';
+import { requireUser } from '../auth.js';
 import { one, query } from '../db.js';
 import { callout, URGENCIES } from '../forms/callout.js';
 import { displayValue } from '../forms/validate.js';
@@ -14,22 +14,13 @@ import {
   type CalloutRow, type Status,
 } from '../callouts/model.js';
 import { adminPage, badge, fmtDateTime, icon, statCard } from '../views/layout.js';
+import { pageUser, sendPage } from '../lib/pages.js';
 
 // Callouts tracker in the backend: the list of service tickets clients logged, and one ticket
 // with its details, photos, tracker (status, schedule, technician) and history.
 
 const PAGE_SIZE = 50;
 const SCRIPTS = ['/assets/callouts.js'];
-
-function pageUser(req: FastifyRequest, reply: FastifyReply): SessionUser | null {
-  if (req.user) return req.user;
-  void reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}${req.sessionIdleExpired ? '&idle=1' : ''}`);
-  return null;
-}
-
-function send(reply: FastifyReply, page: string) {
-  return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(page);
-}
 
 export function calloutStatusPill(status: Status) {
   return html`<span class="pill ${STATUS_TONE[status]}">${STATUSES[status]}</span>`;
@@ -155,7 +146,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
             : html`<tr><td colspan="7" class="empty">No ${view === 'all' ? '' : VIEWS[view].label.toLowerCase() + ' '}callouts${q || urgency ? ' match your search' : ' yet'}.</td></tr>`
         }</tbody></table></div>
       ${pages > 1 ? html`<div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="${qs({ page: String(page - 1) })}">← Previous</a>` : ''}<span>Page ${page} of ${pages}</span>${page < pages ? html`<a class="btn btn-ghost" href="${qs({ page: String(page + 1) })}">Next →</a>` : ''}</div>` : ''}`;
-    return send(reply, adminPage({ title: 'Callouts', active: 'callouts', user, body, scripts: SCRIPTS }));
+    return sendPage(reply, adminPage({ title: 'Callouts', active: 'callouts', user, body, scripts: SCRIPTS }));
   });
 
   // ------------------------------------------------------------------ one callout
@@ -261,7 +252,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
           </section>
         </aside>
       </div>`;
-    return send(reply, adminPage({ title: `${sub.reference} · ${v('company')}`, kicker: 'Callouts', active: 'callouts', user, body, scripts: SCRIPTS }));
+    return sendPage(reply, adminPage({ title: `${sub.reference} · ${v('company')}`, kicker: 'Callouts', active: 'callouts', user, body, scripts: SCRIPTS }));
   });
 
   app.get<{ Params: { id: string; fid: string } }>('/admin/callouts/:id/photos/:fid', async (req, reply) => {

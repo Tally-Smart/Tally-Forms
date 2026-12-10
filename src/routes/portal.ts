@@ -8,6 +8,7 @@ import { leavePill, shortFlag } from './leave.js';
 import { listDocs } from '../employees/documents.js';
 import { BIRTHDAY_DAYS, dayMonth, upcomingBirthdays, weekday, whenText } from '../employees/birthdays.js';
 import { LIST_SELECT, datesText as otDates, daysCountText, fmtHours, projectText, reference as otRef, type OvertimeRow } from '../overtime/model.js';
+import { toLogin } from '../lib/pages.js';
 
 // Employee portal: each signed-in employee's own forms (leave, overtime, suggestion box, personal information).
 // Everything here is the signed-in person's own: nobody else's requests are listed. The one shared card is
@@ -16,7 +17,7 @@ import { LIST_SELECT, datesText as otDates, daysCountText, fmtHours, projectText
 export default async function portalRoutes(app: FastifyInstance) {
   app.get('/admin/portal', async (req, reply) => {
     const user = req.user;
-    if (!user) return reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}${req.sessionIdleExpired ? '&idle=1' : ''}`);
+    if (!user) return toLogin(req, reply);
     if (user.isTechnician) return reply.redirect('/admin/site-reports');
 
     const year = todaySA().slice(0, 4);

@@ -8,6 +8,7 @@ import { ensureManager, recountOpenLeave } from './leave/model.js';
 import { processSubmission, refreshExcel, setLogger } from './lib/submissions.js';
 import { processCallout, setCalloutLogger } from './callouts/model.js';
 import { startAddons } from './addons/registry.js';
+import { pruneSessions } from './auth.js';
 
 async function ensureInitialAdmin(log: (m: string) => void): Promise<void> {
   const r = await one<{ n: number }>('SELECT count(*)::int AS n FROM users');
@@ -47,6 +48,11 @@ async function main() {
   await refreshExcel();
 
   // Submissions are kept until someone deletes them (Settings > Clear submissions).
+
+  // Clear out sign-ins that have ended (expired or idle) now and every 6 hours.
+  const prune = () => pruneSessions().catch((e) => app.log.error(e, 'Session clean-up failed'));
+  await prune();
+  setInterval(prune, 6 * 3600_000).unref();
 
   const shutdown = async (sig: string) => {
     app.log.info(`${sig} received, shutting down`);

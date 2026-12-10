@@ -8,11 +8,12 @@ import { getForm } from '../forms/registry.js';
 import { hasTalqNumber } from '../forms/talq.js';
 import { changedFields, mergeEdits } from '../forms/validate.js';
 import { audit } from '../lib/audit.js';
+import { SlidingWindow } from '../lib/rate-limit.js';
 import { PASSWORD_MIN_LENGTH, hashPassword, verifyPassword } from '../lib/crypto.js';
 import { HttpError, parse } from '../lib/errors.js';
 import { parseEmailList } from '../lib/mailer.js';
 import { getRecipients, setRecipients } from '../lib/settings.js';
-import { deleteSubmission, emailSubmission, emailTechnician, technicianEmail, finaliseSubmission, getSubmission, updateDraft, refreshExcel, countSubmissionsBetween, deleteSubmissionsBetween, type SubmissionRow } from '../lib/submissions.js';
+import { deleteSubmission, emailSubmission, emailTechnician, technicianEmail, finaliseSubmission, getSubmission, updateDraft, refreshExcel, countSubmissionsBetween, deleteSubmissionsBetween } from '../lib/submissions.js';
 
 const password = z.string().min(PASSWORD_MIN_LENGTH, `must be at least ${PASSWORD_MIN_LENGTH} characters`).max(200);
 
@@ -256,7 +257,7 @@ export default async function adminApi(app: FastifyInstance) {
   });
 
   // Wrong passwords per user; 5 in 15 minutes signs them out.
-  const clearFailures = new Map<string, number[]>();
+  const clearFailures = new SlidingWindow(15 * 60_000);
   app.post('/api/admin/settings/clear', async (req, reply) => {
     const u = requireUser(req);
     const body = parse(
@@ -268,19 +269,16 @@ export default async function adminApi(app: FastifyInstance) {
     );
     const row = await one<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = $1', [u.id]);
     if (!row || !(await verifyPassword(body.password, row.password_hash))) {
-      const now = Date.now();
-      const list = (clearFailures.get(u.id) ?? []).filter((t) => now - t < 15 * 60_000);
-      list.push(now);
-      clearFailures.set(u.id, list);
+      const failed = clearFailures.hit(u.id);
       await audit(req, { action: 'settings.clear_failed', summary: `Wrong password when clearing submissions from ${body.from} to ${body.to}` });
-      if (list.length >= 5) {
-        clearFailures.delete(u.id);
+      if (failed >= 5) {
+        clearFailures.reset(u.id);
         await destroySession(req, reply);
         throw new HttpError(401, 'Too many wrong passwords. You have been signed out.');
       }
       throw new HttpError(400, 'Incorrect password. Nothing was deleted.');
     }
-    clearFailures.delete(u.id);
+    clearFailures.reset(u.id);
     const { total } = await countSubmissionsBetween(body.from, body.to);
     if (total !== body.expected) {
       throw new HttpError(409, `There are now ${total} submission(s) in this range, not ${body.expected}. Nothing was deleted. Check again.`);

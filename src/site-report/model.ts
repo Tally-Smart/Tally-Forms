@@ -3,7 +3,7 @@ import { one, query, tx } from '../db.js';
 import { siteReport } from '../forms/site-report.js';
 import { normalizeSubmission, searchText } from '../forms/validate.js';
 import type { FormData, FormDef } from '../forms/types.js';
-import { draftReference, getSubmission, nextReference, withUniqueRetry, type SubmissionRow } from '../lib/submissions.js';
+import { dataWithoutSignatureImages, draftReference, getSubmission, nextReference, withUniqueRetry, type SubmissionRow } from '../lib/submissions.js';
 import type { ImageInfo } from './image.js';
 
 // Site Report drafts: started in the backend by a technician or a project manager (the owner).
@@ -135,7 +135,7 @@ export interface OwnReport {
 export async function listOwnReports(ownerId: string): Promise<OwnReport[]> {
   return (
     await query<OwnReport>(
-      `SELECT id, reference, status, data, created_at, finalised_at
+      `SELECT id, reference, status, ${dataWithoutSignatureImages()} AS data, created_at, finalised_at
          FROM submissions
         WHERE owner_id = $1 AND form_slug = $2
         ORDER BY (status = 'final'), created_at DESC

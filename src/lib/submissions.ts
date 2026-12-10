@@ -206,12 +206,19 @@ export function pdfFileName(def: FormDef, sub: SubmissionRow): string {
   return `${sub.reference} - ${def.title.replace(/&/g, 'and')} - ${title}.pdf`;
 }
 
+/**
+ * SQL for a submission's `data` with each drawn signature's picture swapped for an empty data: URL.
+ * Lists and the Excel workbook only need to know a signature is there ("Signed"), and the pictures are
+ * most of the size (up to 20 attendee signatures on a training register).
+ */
+export const dataWithoutSignatureImages = (col = 'data') => `regexp_replace(${col}::text, '"image": "data:[^"]*"', '"image": "data:,"', 'g')::jsonb`;
+
 export async function refreshExcel(): Promise<void> {
   await rebuildExcel(
     async () =>
       (
         await query<ExcelRow>(
-          `SELECT s.id, s.form_slug, s.reference, s.created_at, s.data, s.email_status,
+          `SELECT s.id, s.form_slug, s.reference, s.created_at, ${dataWithoutSignatureImages('s.data')} AS data, s.email_status,
                   c.status AS callout_status, to_char(c.scheduled_date, 'YYYY-MM-DD') AS scheduled_date, c.scheduled_time, c.technician
              FROM submissions s LEFT JOIN callouts c ON c.submission_id = s.id
             WHERE s.status = 'final' ORDER BY s.created_at`,
@@ -356,7 +363,7 @@ export async function processSubmission(id: string): Promise<void> {
   await refreshExcel();
 }
 
-export async function deleteSubmission(sub: SubmissionRow): Promise<void> {
+export async function deleteSubmission(sub: Pick<SubmissionRow, 'id' | 'pdf_file'>): Promise<void> {
   await query('DELETE FROM submissions WHERE id = $1', [sub.id]);
   if (sub.pdf_file) await fs.rm(path.join(pdfDir(), sub.pdf_file), { force: true });
 }
@@ -380,7 +387,8 @@ export async function countSubmissionsBetween(from: string, to: string): Promise
 }
 
 export async function deleteSubmissionsBetween(from: string, to: string): Promise<string[]> {
-  const rows = (await query<SubmissionRow>(`SELECT * FROM submissions WHERE ${RANGE_SQL} ORDER BY created_at`, [from, to])).rows;
+  // Only what deleting needs: the form data (with its signatures) can be large.
+  const rows = (await query<Pick<SubmissionRow, 'id' | 'reference' | 'pdf_file'>>(`SELECT id, reference, pdf_file FROM submissions WHERE ${RANGE_SQL} ORDER BY created_at`, [from, to])).rows;
   for (const s of rows) await deleteSubmission(s);
   if (rows.length) await refreshExcel();
   return rows.map((r) => r.reference);

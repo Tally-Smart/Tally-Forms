@@ -1,6 +1,6 @@
 import fs from 'node:fs';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { canManageUsers, idleMinutesText, type SessionUser } from '../auth.js';
+import type { FastifyInstance } from 'fastify';
+import { canManageUsers, idleMinutesText } from '../auth.js';
 import { config } from '../config.js';
 import { one, query } from '../db.js';
 import { FORMS, columnLabel, getForm } from '../forms/registry.js';
@@ -11,9 +11,10 @@ import { EXCEL_NAME, excelPath } from '../lib/excel.js';
 import { html, raw } from '../lib/html.js';
 import { getRecipients } from '../lib/settings.js';
 import { addonSettingsCard } from '../addons/registry.js';
-import { ensurePdf, getSubmission, pdfFileName, refreshExcel, renderDocument, submissionTitle, technicianEmail } from '../lib/submissions.js';
+import { dataWithoutSignatureImages, ensurePdf, getSubmission, pdfFileName, refreshExcel, renderDocument, submissionTitle, technicianEmail } from '../lib/submissions.js';
 import { adminPage, badge, fmtDateTime, icon, loginPage, statCard } from '../views/layout.js';
 import { ownerName } from './site-reports.js';
+import { pageUser, sendPage } from '../lib/pages.js';
 
 const PAGE_SIZE = 50;
 
@@ -72,16 +73,6 @@ function sortOptions(slug: string): { key: string; label: string; sql: string }[
 }
 
 /** Signed-in user, or send them to the sign-in page. */
-function pageUser(req: FastifyRequest, reply: FastifyReply): SessionUser | null {
-  if (req.user) return req.user;
-  void reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}${req.sessionIdleExpired ? '&idle=1' : ''}`);
-  return null;
-}
-
-function send(reply: FastifyReply, page: string) {
-  return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(page);
-}
-
 function safeNext(n: unknown): string {
   return typeof n === 'string' && n.startsWith('/admin') && !n.startsWith('//') ? n : '/admin/submissions';
 }
@@ -142,7 +133,7 @@ export default async function adminPages(app: FastifyInstance) {
   app.get<{ Querystring: { next?: string; idle?: string } }>('/admin/login', async (req, reply) => {
     if (req.user) return reply.redirect(safeNext(req.query.next));
     const notice = req.query.idle ? `You were signed out after ${idleMinutesText()} without activity. Sign in again to carry on.` : '';
-    return send(reply, loginPage(safeNext(req.query.next), notice));
+    return sendPage(reply, loginPage(safeNext(req.query.next), notice));
   });
 
   // ------------------------------------------------------------------ submissions
@@ -188,7 +179,7 @@ export default async function adminPages(app: FastifyInstance) {
     const w = where.join(' AND ');
     const total = (await query<{ n: number }>(`SELECT count(*)::int AS n FROM submissions WHERE ${w}`, params)).rows[0].n;
     const rows = (
-      await query(`SELECT id, reference, created_at, data, email_status, status FROM submissions WHERE ${w} ORDER BY ${sort.sql} LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`, params)
+      await query(`SELECT id, reference, created_at, ${dataWithoutSignatureImages()} AS data, email_status, status FROM submissions WHERE ${w} ORDER BY ${sort.sql} LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`, params)
     ).rows;
     const counts = new Map((await query<{ form_slug: string; n: number }>('SELECT form_slug, count(*)::int AS n FROM submissions GROUP BY form_slug')).rows.map((r) => [r.form_slug, r.n]));
     const s = (
@@ -289,7 +280,7 @@ export default async function adminPages(app: FastifyInstance) {
             : html`<tr><td colspan="${def.listColumns.length + 4}" class="empty">No submissions${filtered ? ' match your search and filters' : ' yet'}.</td></tr>`
         }</tbody></table></div>
       ${pages > 1 ? html`<div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="${qs(page - 1)}">← Newer</a>` : ''}<span>Page ${page} of ${pages}</span>${page < pages ? html`<a class="btn btn-ghost" href="${qs(page + 1)}">Older →</a>` : ''}</div>` : ''}`;
-    return send(reply, adminPage({ title: 'Submissions', active: 'submissions', user, body }));
+    return sendPage(reply, adminPage({ title: 'Submissions', active: 'submissions', user, body }));
   });
 
   app.get<{ Params: { id: string } }>('/admin/submissions/:id', async (req, reply) => {
@@ -358,7 +349,7 @@ export default async function adminPages(app: FastifyInstance) {
         ${techBox}
       </div>
       <iframe class="docframe" src="/admin/submissions/${sub.id}/document" title="${def.title} ${sub.reference}"></iframe>`;
-    return send(reply, adminPage({ title: `${sub.reference} · ${submissionTitle(def, sub.data)}`, kicker: def.title, active: 'submissions', user, body }));
+    return sendPage(reply, adminPage({ title: `${sub.reference} · ${submissionTitle(def, sub.data)}`, kicker: def.title, active: 'submissions', user, body }));
   });
 
   app.get<{ Params: { id: string } }>('/admin/submissions/:id/edit', async (req, reply) => {
@@ -386,7 +377,7 @@ export default async function adminPages(app: FastifyInstance) {
             data-confirm="Make the final submit? The reference is fixed, the PDF is made and the form can no longer be edited.">Final submit</button>
         </div>
       </form>`;
-    return send(reply, adminPage({ title: `Review ${sub.reference} · ${submissionTitle(def, sub.data)}`, kicker: def.title, active: 'submissions', user, body }));
+    return sendPage(reply, adminPage({ title: `Review ${sub.reference} · ${submissionTitle(def, sub.data)}`, kicker: def.title, active: 'submissions', user, body }));
   });
 
   app.get<{ Params: { id: string } }>('/admin/submissions/:id/document', async (req, reply) => {
@@ -478,7 +469,7 @@ export default async function adminPages(app: FastifyInstance) {
         </section>`;
       }),
     );
-    return send(reply, adminPage({ title: 'Forms & links', active: 'forms', user, body: html`${cards}<p class="muted">New form types are added by the developer. Each one appears here automatically.</p>` }));
+    return sendPage(reply, adminPage({ title: 'Forms & links', active: 'forms', user, body: html`${cards}<p class="muted">New form types are added by the developer. Each one appears here automatically.</p>` }));
   });
 
   // ------------------------------------------------------------------ users
@@ -536,7 +527,7 @@ export default async function adminPages(app: FastifyInstance) {
           <button class="btn btn-primary" type="submit">Add user</button>
         </form>
       </section>` : ''}`;
-    return send(reply, adminPage({ title: 'Users', active: 'users', user, body }));
+    return sendPage(reply, adminPage({ title: 'Users', active: 'users', user, body }));
   });
 
   // ------------------------------------------------------------------ edit a user (manager and developer only)
@@ -608,7 +599,7 @@ export default async function adminPages(app: FastifyInstance) {
               <button class="btn btn-danger" data-api="/api/admin/users/${u.id}" data-method="DELETE" data-confirm="Delete ${u.name.replace(/"/g, '')} (${u.email}) for good? Their personal information, documents and certificates are deleted too. This cannot be undone." data-done="/admin/users" data-ok="User deleted">Delete ${first}</button>
             </section>`}
       </div>`;
-    return send(reply, adminPage({ title: `Edit ${u.name}`, kicker: 'Users', active: 'users', user, body }));
+    return sendPage(reply, adminPage({ title: `Edit ${u.name}`, kicker: 'Users', active: 'users', user, body }));
   });
 
   // ------------------------------------------------------------------ settings
@@ -666,7 +657,7 @@ export default async function adminPages(app: FastifyInstance) {
           </form>
         </div>
       </section>`;
-    return send(reply, adminPage({ title: 'Settings', active: 'settings', user, body, scripts: ['/assets/settings.js'] }));
+    return sendPage(reply, adminPage({ title: 'Settings', active: 'settings', user, body, scripts: ['/assets/settings.js'] }));
   });
 
   // ------------------------------------------------------------------ audit
@@ -680,7 +671,7 @@ export default async function adminPages(app: FastifyInstance) {
       <thead><tr><th>When</th><th>Who</th><th>What</th><th>IP address</th></tr></thead>
       <tbody>${rows.slice(0, 100).map((r) => html`<tr><td class="nowrap">${fmtDateTime(r.at)}</td><td>${r.user_name}</td><td>${r.summary}</td><td class="muted">${r.ip ?? ''}</td></tr>`)}</tbody></table></div>
       <div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="?page=${page - 1}">← Newer</a>` : ''}${more ? html`<a class="btn btn-ghost" href="?page=${page + 1}">Older →</a>` : ''}</div>`;
-    return send(reply, adminPage({ title: 'Audit log', active: 'audit', user, body }));
+    return sendPage(reply, adminPage({ title: 'Audit log', active: 'audit', user, body }));
   });
 
   // ------------------------------------------------------------------ account
@@ -698,6 +689,6 @@ export default async function adminPages(app: FastifyInstance) {
         <p class="form-msg"></p>
         <button class="btn btn-primary" type="submit">Change password</button>
       </form></section>`;
-    return send(reply, adminPage({ title: 'Your account', active: '', user, body }));
+    return sendPage(reply, adminPage({ title: 'Your account', active: '', user, body }));
   });
 }

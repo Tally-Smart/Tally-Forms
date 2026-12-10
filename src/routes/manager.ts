@@ -7,6 +7,7 @@ import { adminPage, icon } from '../views/layout.js';
 import { subcontractorCounts } from './subcontractors.js';
 import { boxCounts } from '../suggestion-box/model.js';
 import { projectCounts } from '../projects/model.js';
+import { toLogin } from '../lib/pages.js';
 
 // Manager portal: the manager's own tab (the developer has it too, for now). Cards open the
 // Employees and Subcontractors pages, the Leave and Overtime requests (accept or deny)
@@ -15,7 +16,7 @@ import { projectCounts } from '../projects/model.js';
 export default async function managerRoutes(app: FastifyInstance) {
   app.get('/admin/manager', async (req, reply) => {
     const user = req.user;
-    if (!user) return reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}${req.sessionIdleExpired ? '&idle=1' : ''}`);
+    if (!user) return toLogin(req, reply);
     if (user.isTechnician) return reply.redirect('/admin/site-reports');
     if (!user.isManager) return reply.redirect('/admin/portal');
 

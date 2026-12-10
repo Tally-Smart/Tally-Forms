@@ -6,30 +6,25 @@ import { one, query } from '../db.js';
 import { audit } from '../lib/audit.js';
 import { DUMMY_HASH, PASSWORD_MIN_LENGTH, hashPassword, sha256, verifyPassword } from '../lib/crypto.js';
 import { HttpError, parse } from '../lib/errors.js';
+import { SlidingWindow } from '../lib/rate-limit.js';
 
 // Too many failures from one IP -> wait 15 minutes.
 const FAIL_WINDOW_MS = 15 * 60_000;
 const FAIL_LIMIT = 10;
-const failures = new Map<string, number[]>();
-function recentFailures(ip: string): number[] {
-  const now = Date.now();
-  const list = (failures.get(ip) ?? []).filter((t) => now - t < FAIL_WINDOW_MS);
-  failures.set(ip, list);
-  return list;
-}
+const failures = new SlidingWindow(FAIL_WINDOW_MS);
 
 export default async function authRoutes(app: FastifyInstance) {
   app.post('/api/auth/login', async (req, reply) => {
     const body = parse(z.object({ email: z.string().trim().toLowerCase().min(1), password: z.string().min(1) }), req.body);
-    if (recentFailures(req.ip).length >= FAIL_LIMIT) throw new HttpError(429, 'Too many failed sign-in attempts. Wait 15 minutes and try again.');
+    if (failures.count(req.ip) >= FAIL_LIMIT) throw new HttpError(429, 'Too many failed sign-in attempts. Wait 15 minutes and try again.');
     const user = await one('SELECT id, name, password_hash, active, is_developer, is_manager, role FROM users WHERE email = $1', [body.email]);
     const ok = await verifyPassword(body.password, user?.password_hash ?? DUMMY_HASH);
     if (!user || !ok || !user.active) {
-      recentFailures(req.ip).push(Date.now());
+      failures.hit(req.ip);
       await audit(req, { action: 'auth.login_failed', summary: `Failed sign-in for ${body.email}${user && !user.active ? ' (account disabled)' : ''}` });
       throw new HttpError(401, 'Incorrect email or password');
     }
-    failures.delete(req.ip);
+    failures.reset(req.ip);
     await createSession(req, reply, user.id);
     await query('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
     req.user = { id: user.id, email: body.email, name: user.name, isDeveloper: user.is_developer, isManager: hasManagerRights(user), isTechnician: user.role === 'technician' };

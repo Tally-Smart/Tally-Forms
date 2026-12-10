@@ -87,6 +87,11 @@ server {
 
     client_max_body_size 15m;          # signatures from up to 20 attendees
 
+    # Compress pages, scripts and styles (much less data on phones in the field).
+    gzip on;
+    gzip_proxied any;
+    gzip_types text/css application/javascript application/json application/manifest+json image/svg+xml;
+
     location / {
         proxy_pass http://127.0.0.1:8090;
         proxy_set_header Host $host;

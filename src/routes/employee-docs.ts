@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { requireManager, requireStaff, requireUser, type SessionUser } from '../auth.js';
 import { one } from '../db.js';
 import { audit } from '../lib/audit.js';
@@ -11,11 +11,10 @@ import {
   cleanWarning, countDocs, deleteDoc, docExpiryState, getDoc, listDocs, sniffDoc, sniffPassport, type DocRow, type OwnKind,
 } from '../employees/documents.js';
 import { adminPage, fmtDateTime, icon } from '../views/layout.js';
+import { sendPage, toLogin } from '../lib/pages.js';
 
 // Employee documents: CV, passport copies and medicals (employee), employment contract and official warnings (manager).
 // Subcontractors use the same passport and medical uploads from their own portal.
-
-const send = (reply: FastifyReply, page: string) => reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(page);
 
 const docLink = (d: DocRow, label?: string | Raw): Raw =>
   d.file_name ? html`<a class="ref" href="/admin/documents/${d.id}" target="_blank" rel="noopener">${icon('download')} ${label ?? d.title ?? d.file_name}</a>` : html`<b>${label ?? d.title}</b>`;
@@ -155,7 +154,7 @@ export default async function employeeDocRoutes(app: FastifyInstance) {
   // ------------------------------------------------------------------ the employee's own page
   app.get('/admin/portal/documents', async (req, reply) => {
     const user = req.user;
-    if (!user) return reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}${req.sessionIdleExpired ? '&idle=1' : ''}`);
+    if (!user) return toLogin(req, reply);
     if (user.isTechnician) return reply.redirect('/admin/subcontractor');
     const docs = (await listDocs([user.id])).get(user.id) ?? [];
     const shown = EMPLOYEE_SEES_OWN ? docs : docs.filter((d) => d.kind === 'cv');
@@ -178,7 +177,7 @@ export default async function employeeDocRoutes(app: FastifyInstance) {
         ${ownUploadForm('passport', passports)}
       </section>
       <section class="card">${docsBlock(user.id, user.name.split(' ')[0], shown, false, true)}</section>`;
-    return send(reply, adminPage({ title: 'My documents', kicker: 'Employee portal', active: 'portal', user, body, scripts: ['/assets/employee-docs.js'] }));
+    return sendPage(reply, adminPage({ title: 'My documents', kicker: 'Employee portal', active: 'portal', user, body, scripts: ['/assets/employee-docs.js'] }));
   });
 
   app.post<{ Querystring: { name?: string } }>('/api/admin/portal/cv', async (req, reply) => {
@@ -266,7 +265,7 @@ export default async function employeeDocRoutes(app: FastifyInstance) {
   // ------------------------------------------------------------------ open a file
   app.get<{ Params: { id: string } }>('/admin/documents/:id', async (req, reply) => {
     const user: SessionUser | null | undefined = req.user;
-    if (!user) return reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}`);
+    if (!user) return toLogin(req, reply);
     const d = await getDoc(req.params.id);
     const own = d && d.user_id === user.id && (d.kind in OWN_KINDS || (!user.isTechnician && (d.kind === 'cv' || EMPLOYEE_SEES_OWN)));
     if (!d || !d.bytes || !(own || (user.isManager && !user.isTechnician))) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1>');

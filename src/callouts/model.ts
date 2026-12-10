@@ -33,9 +33,6 @@ export const STATUS_TONE: Record<Status, string> = {
   cancelled: 'bad',
 };
 
-/** The client is emailed when a callout reaches these statuses. */
-export const CLIENT_EMAIL_STATUSES: Status[] = ['scheduled', 'completed'];
-
 export const MAX_PHOTOS = 6;
 export const MAX_PHOTO_BYTES = 4_000_000;
 

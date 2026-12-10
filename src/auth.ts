@@ -54,6 +54,19 @@ export function idleLimitSeconds(): number {
   return config.sessionIdleMinutes > 0 ? config.sessionIdleMinutes * 60 + IDLE_GRACE_SECONDS : 0;
 }
 
+/**
+ * Delete sessions that can never be used again (past their expiry, or left idle past the limit). They are
+ * otherwise only removed when their cookie comes back, so closed browsers would leave them forever.
+ */
+export async function pruneSessions(): Promise<number> {
+  const limit = idleLimitSeconds();
+  const r = await query(
+    `DELETE FROM sessions WHERE expires_at <= now() OR ($1::int > 0 AND last_seen_at < now() - make_interval(secs => $1::int))`,
+    [limit],
+  );
+  return r.rowCount ?? 0;
+}
+
 type Lookup = { user: SessionUser | null; idleExpired: boolean };
 
 /**

@@ -14,17 +14,16 @@ import { OWN_KINDS, docExpiryState, listDocs, type DocRow, type OwnKind } from '
 import { todaySA } from '../leave/model.js';
 import { ownSection, ownUploadForm } from './employee-docs.js';
 import { infoSections, profilePage } from './employees.js';
+import { sendPage, toLogin } from '../lib/pages.js';
 
 // Subcontractor portal: technicians' own Personal information, Certification (PDF certificates), passport copies
 // and medicals (stored with the employee documents, same upload API as employees).
 // Subcontractors page (in the Manager portal): the manager sees every technician's details and certificates.
 
-const send = (reply: FastifyReply, page: string) => reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(page);
-
 /** The subcontractor portal is for technicians. Normal users have the Employee portal instead. */
 function techUser(req: FastifyRequest, reply: FastifyReply): SessionUser | null {
   if (!req.user) {
-    void reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}${req.sessionIdleExpired ? '&idle=1' : ''}`);
+    void toLogin(req, reply);
     return null;
   }
   if (!req.user.isTechnician) {
@@ -137,13 +136,13 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
         ${ownUploadForm('medical', own('medical').length)}
         ${ownSection('medical', user.id, first, docs, { manage: false, own: true, where: '' })}
       </section>`;
-    return send(reply, adminPage({ title: 'Subcontractor portal', active: 'subcontractor', user, body, scripts: ['/assets/subcontractor.js', '/assets/employee-docs.js'] }));
+    return sendPage(reply, adminPage({ title: 'Subcontractor portal', active: 'subcontractor', user, body, scripts: ['/assets/subcontractor.js', '/assets/employee-docs.js'] }));
   });
 
   app.get('/admin/subcontractor/profile', async (req, reply) => {
     const user = techUser(req, reply);
     if (!user) return;
-    return send(reply, await profilePage(user, { portal: 'Subcontractor portal', href: '/admin/subcontractor', api: '/api/admin/subcontractor/profile', active: 'subcontractor' }));
+    return sendPage(reply, await profilePage(user, { portal: 'Subcontractor portal', href: '/admin/subcontractor', api: '/api/admin/subcontractor/profile', active: 'subcontractor' }));
   });
 
   app.post('/api/admin/subcontractor/profile', async (req) => {
@@ -182,7 +181,7 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
   /** Open a certificate: the technician who uploaded it, or the manager. */
   app.get<{ Params: { id: string } }>('/admin/certificates/:id', async (req, reply) => {
     const user = req.user;
-    if (!user) return reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}`);
+    if (!user) return toLogin(req, reply);
     const c = await getCert(req.params.id);
     if (!c || !(c.user_id === user.id || (user.isManager && !user.isTechnician))) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1>');
     return reply
@@ -195,7 +194,7 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
   // ------------------------------------------------------------------ manager: every technician
   app.get('/admin/subcontractors', async (req, reply) => {
     const user = req.user;
-    if (!user) return reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}${req.sessionIdleExpired ? '&idle=1' : ''}`);
+    if (!user) return toLogin(req, reply);
     if (user.isTechnician) return reply.redirect('/admin/site-reports');
     if (!user.isManager) return reply.redirect('/admin/portal');
 
@@ -267,7 +266,7 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
       <script>${raw(`(function(){var i=document.querySelector('.emp-find'),b=document.querySelector('.emp-all');if(!i)return;
 i.addEventListener('input',function(){var q=i.value.trim().toLowerCase();document.querySelectorAll('.emp').forEach(function(c){c.hidden=q&&c.dataset.name.indexOf(q)<0})});
 b.addEventListener('click',function(){var o=b.dataset.open==='1';document.querySelectorAll('.emp').forEach(function(c){c.open=o});b.dataset.open=o?'0':'1';b.textContent=o?'Close all':'Open all'})})()`)}</script>`;
-    return send(reply, adminPage({ title: 'Subcontractors', kicker: 'Manager portal', active: 'manager', user, body }));
+    return sendPage(reply, adminPage({ title: 'Subcontractors', kicker: 'Manager portal', active: 'manager', user, body }));
   });
 }
 
