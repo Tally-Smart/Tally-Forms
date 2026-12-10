@@ -4,7 +4,7 @@ import { requireManager, requireStaff, type SessionUser } from '../auth.js';
 import { query } from '../db.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
-import { html, raw } from '../lib/html.js';
+import { html, raw, type Raw } from '../lib/html.js';
 import { SECTIONS, age, cleanInfo, completeness, fmtDays, getProfile, saveInfo, setLeaveDays, type Info, type InfoField } from '../employees/model.js';
 import { fmtDay, todaySA } from '../leave/model.js';
 import { adminPage, fmtDateTime } from '../views/layout.js';
@@ -41,18 +41,13 @@ function shown(f: InfoField, v: string) {
   return html`<span class="pre">${v}</span>`;
 }
 
-const leaveDaysSchema = z.object({ days: z.union([z.string(), z.number()]).optional() });
-
-export default async function employeeRoutes(app: FastifyInstance) {
-  // ------------------------------------------------------------------ the employee's own form
-  app.get('/admin/portal/profile', async (req, reply) => {
-    const user = pageUser(req, reply);
-    if (!user) return;
-    const p = await getProfile(user.id);
-    const info: Info = p?.info ?? {};
-    const body = html`
-      <div class="toolbar"><a class="btn btn-ghost" href="/admin/portal">← Employee portal</a></div>
-      <form class="profile-form" data-api="/api/admin/portal/profile" data-ok="Personal information saved" data-done="/admin/portal">
+/** The personal information form, for the Employee portal (users) and the Subcontractor portal (technicians). */
+export async function profilePage(user: SessionUser, where: { portal: string; href: string; api: string; active: string }): Promise<string> {
+  const p = await getProfile(user.id);
+  const info: Info = p?.info ?? {};
+  const body = html`
+      <div class="toolbar"><a class="btn btn-ghost" href="${where.href}">← ${where.portal}</a></div>
+      <form class="profile-form" data-api="${where.api}" data-ok="Personal information saved" data-done="${where.href}">
         <p class="hint">Only you and the manager can see this. Keep it up to date so we can reach you, and your family, when it matters.
           ${p?.info_updated_at ? html`Last saved ${fmtDateTime(p.info_updated_at)}.` : ''}</p>
         ${SECTIONS.map(
@@ -63,9 +58,28 @@ export default async function employeeRoutes(app: FastifyInstance) {
           </section>`,
         )}
         <p class="form-msg"></p>
-        <div class="review-actions"><a class="btn btn-ghost" href="/admin/portal">Cancel</a><button class="btn btn-primary" type="submit">Save personal information</button></div>
+        <div class="review-actions"><a class="btn btn-ghost" href="${where.href}">Cancel</a><button class="btn btn-primary" type="submit">Save personal information</button></div>
       </form>`;
-    return send(reply, adminPage({ title: 'Personal information', kicker: 'Employee portal', active: 'portal', user, body }));
+  return adminPage({ title: 'Personal information', kicker: where.portal, active: where.active, user, body });
+}
+
+/** A person's details, laid out in boxes: used on the Employees and Subcontractors pages. */
+export function infoSections(info: Info): Raw {
+  return html`<div class="emp-secs">${SECTIONS.map(
+    (s) => html`<section class="emp-sec"><h3>${s.title}</h3><div class="emp-fields">${s.fields.map(
+      (f) => html`<div class="emp-f ${f.type === 'textarea' ? 'wide' : ''}"><span>${f.label}</span><div>${shown(f, info[f.name] ?? '')}</div></div>`,
+    )}</div></section>`,
+  )}</div>`;
+}
+
+const leaveDaysSchema = z.object({ days: z.union([z.string(), z.number()]).optional() });
+
+export default async function employeeRoutes(app: FastifyInstance) {
+  // ------------------------------------------------------------------ the employee's own form
+  app.get('/admin/portal/profile', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    return send(reply, await profilePage(user, { portal: 'Employee portal', href: '/admin/portal', api: '/api/admin/portal/profile', active: 'portal' }));
   });
 
   app.post('/api/admin/portal/profile', async (req) => {
@@ -126,11 +140,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
             </div>
           </form>
           ${e.info_updated_at
-            ? html`<div class="emp-secs">${SECTIONS.map(
-                (s) => html`<section class="emp-sec"><h3>${s.title}</h3><div class="emp-fields">${s.fields.map(
-                  (f) => html`<div class="emp-f ${f.type === 'textarea' ? 'wide' : ''}"><span>${f.label}</span><div>${shown(f, info[f.name] ?? '')}</div></div>`,
-                )}</div></section>`,
-              )}</div>
+            ? html`${infoSections(info)}
               <p class="muted emp-upd">Updated by ${e.name.split(' ')[0]} on ${fmtDateTime(e.info_updated_at)}</p>`
             : html`<p class="muted">${e.name.split(' ')[0]} hasn't filled in their personal information yet. They do this under Employee portal &gt; Personal information.</p>`}
         </div>
@@ -140,7 +150,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
     const filled = rows.filter((r) => r.info_updated_at).length;
     const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/manager">← Manager portal</a></div>
-      <p class="hint">Everyone with a user login (technicians are not listed). Each person fills in their own personal information in the Employee portal; only you (the manager) see it here.
+      <p class="hint">Everyone with a user login (technicians are under <a href="/admin/subcontractors">Subcontractors</a>). Each person fills in their own personal information in the Employee portal; only you (the manager) see it here.
         Click an employee to see their details. Set <b>Leave days left</b> for each employee: they see this number in their portal. It is not lowered automatically when leave is accepted.</p>
       <div class="filters emp-tools">
         <label class="fld grow"><span>Find an employee</span><input type="search" class="emp-find" placeholder="Name or email"></label>
