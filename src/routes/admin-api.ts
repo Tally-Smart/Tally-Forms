@@ -124,12 +124,12 @@ export default async function adminApi(app: FastifyInstance) {
   app.post('/api/admin/users', async (req) => {
     requireUserAdmin(req);
     const body = parse(
-      z.object({ name: z.string().trim().min(1).max(100), email: z.string().trim().toLowerCase().email(), password, role: z.enum(['user', 'technician']).default('user') }),
+      z.object({ name: z.string().trim().min(1).max(100), email: z.string().trim().toLowerCase().email(), job_title: z.string().trim().max(100).default(''), password, role: z.enum(['user', 'technician']).default('user') }),
       req.body,
     );
     const exists = await one('SELECT 1 FROM users WHERE email = $1', [body.email]);
     if (exists) throw new HttpError(409, 'A user with that email already exists');
-    await query('INSERT INTO users (name, email, password_hash, role) VALUES ($1, $2, $3, $4)', [body.name, body.email, await hashPassword(body.password), body.role]);
+    await query('INSERT INTO users (name, email, password_hash, role, job_title) VALUES ($1, $2, $3, $4, $5)', [body.name, body.email, await hashPassword(body.password), body.role, body.job_title]);
     await audit(req, { action: 'user.create', summary: `Added ${body.role === 'technician' ? 'technician' : 'user'} ${body.name} (${body.email})` });
     await ensureDeveloper(); // the developer's account may be added after the first start
     await ensureManager(); // likewise the manager's
@@ -193,8 +193,46 @@ export default async function adminApi(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.post<{ Params: { id: string } }>('/api/admin/users/:id/password', async (req) => {
+  // Edit a user's details: name, email (their login) and job title. Manager and developer only.
+  app.post<{ Params: { id: string } }>('/api/admin/users/:id/details', async (req) => {
     requireUserAdmin(req);
+    const body = parse(
+      z.object({ name: z.string().trim().min(1).max(100), email: z.string().trim().toLowerCase().email(), job_title: z.string().trim().max(100).default('') }),
+      req.body,
+    );
+    const u = await one<{ name: string; email: string; job_title: string }>('SELECT name, email, job_title FROM users WHERE id = $1', [req.params.id]);
+    if (!u) throw new HttpError(404, 'User not found');
+    if (body.email !== u.email && (await one('SELECT 1 FROM users WHERE email = $1 AND id <> $2', [body.email, req.params.id]))) {
+      throw new HttpError(409, 'Another user already signs in with that email');
+    }
+    await query('UPDATE users SET name = $2, email = $3, job_title = $4, updated_at = now() WHERE id = $1', [req.params.id, body.name, body.email, body.job_title]);
+    const changes = [
+      body.name !== u.name ? `name "${u.name}" → "${body.name}"` : '',
+      body.email !== u.email ? `email ${u.email} → ${body.email}` : '',
+      body.job_title !== u.job_title ? `job title "${u.job_title || '—'}" → "${body.job_title || '—'}"` : '',
+    ].filter(Boolean);
+    if (changes.length) await audit(req, { action: 'user.edit', summary: `Edited user ${body.name}: ${changes.join(', ')}` });
+    return { ok: true };
+  });
+
+  // Delete a user for good. Their personal information, documents and certificates go with them; leave, overtime,
+  // submissions and suggestions they made are kept (with their name on them). Not yourself, the developer or the manager.
+  app.delete<{ Params: { id: string } }>('/api/admin/users/:id', async (req) => {
+    const me = requireUserAdmin(req);
+    if (req.params.id === me.id) throw new HttpError(400, 'You cannot delete your own account');
+    const u = await one<{ name: string; email: string; is_developer: boolean; is_manager: boolean }>('SELECT name, email, is_developer, is_manager FROM users WHERE id = $1', [req.params.id]);
+    if (!u) throw new HttpError(404, 'User not found');
+    if (u.is_developer) throw new HttpError(400, 'This user is the developer. Make someone else the developer first.');
+    if (u.is_manager) throw new HttpError(400, 'This user is the manager. Make someone else the manager first.');
+    await query('DELETE FROM users WHERE id = $1', [req.params.id]);
+    await audit(req, { action: 'user.delete', summary: `Deleted user ${u.name} (${u.email})` });
+    return { ok: true };
+  });
+
+  // Hard reset: the manager or developer sets a new password without the old one. Your own needs your current password.
+  app.post<{ Params: { id: string } }>('/api/admin/users/:id/password', async (req) => {
+    const me = requireUserAdmin(req);
+    if (req.params.id === me.id) throw new HttpError(400, 'Change your own password under your name (you need your current password)');
     const body = parse(z.object({ password }), req.body);
     const u = await one('UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1 RETURNING name', [req.params.id, await hashPassword(body.password)]);
     if (!u) throw new HttpError(404, 'User not found');

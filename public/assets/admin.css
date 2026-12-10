@@ -495,3 +495,41 @@ td.roles .pill+.pill{margin-left:6px}
 .box-thread .bt-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .box-thread p{margin:6px 0 0}
 tr.unread td{font-weight:600}
+
+/* Users: Edit button per row, and the Edit user page */
+.user-box td.user-acts{text-align:right;white-space:nowrap}
+.user-acts .btn{margin:0 0 0 6px;display:inline-flex;align-items:center;gap:6px}
+.user-acts .ico{width:14px;height:14px}
+.user-box td small.job{display:block;color:var(--muted);font-size:12px;font-weight:500;margin-top:2px}
+.edit-user{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.edit-user .card{margin:0}
+.edit-user h2{display:flex;align-items:center;gap:8px}
+.edit-user h2 .ico{color:var(--red);width:18px;height:18px}
+.btn-row{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}
+@media (max-width:900px){.edit-user{grid-template-columns:1fr}}
+.user-link{color:inherit;text-decoration:none}
+.user-link:hover b{color:var(--red);text-decoration:underline}
+@media (max-width:700px){
+  .user-box .hide-sm{display:none}
+  .user-acts .btn{margin:4px 0 0 4px}
+
+}
+.stack-form{grid-template-columns:minmax(0,1fr)}
+.stack-form select{max-width:100%}
+@media (max-width:700px){
+  .user-box td.user-acts{white-space:normal}
+  .user-acts .btn{margin:2px 0 2px 4px}
+  .user-acts .btn-ghost .ico{margin:0}
+  .user-box .user-acts .btn .pw-text{display:none!important}
+}
+@media (max-width:700px){
+  .user-box .grid th,.user-box .grid td{padding:10px 8px}
+  .user-box td.roles{white-space:normal}
+  .user-box td.roles .pill{margin:0 4px 4px 0}
+  .user-box td.roles .pill+.pill{margin-left:0}
+}
+.show-sm{display:none}
+@media (max-width:700px){
+  .user-box .show-sm{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+  .user-box .show-sm .pill{margin:0!important}
+}

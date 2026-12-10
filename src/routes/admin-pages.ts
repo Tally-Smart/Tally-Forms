@@ -484,47 +484,39 @@ export default async function adminPages(app: FastifyInstance) {
   app.get('/admin/users', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
-    const users = (await query(`SELECT id, name, email, active, is_developer, is_manager, role, last_login_at, created_at FROM users ORDER BY active DESC, (role = 'technician'), name`)).rows;
+    const users = (await query(`SELECT id, name, email, job_title, active, is_developer, is_manager, role, last_login_at, created_at FROM users ORDER BY active DESC, (role = 'technician'), name`)).rows;
     // Only the manager and the developer add users or change access; everyone else sees the list only.
     const admin = canManageUsers(user);
     // Two boxes: users (with any extra roles, e.g. developer or manager) and technicians.
     const staff = users.filter((u) => u.role !== 'technician');
     const techs = users.filter((u) => u.role === 'technician');
-    const row = (u: (typeof users)[number]) => html`<tr class="${u.active ? '' : 'dim'}"><td><b>${u.name}</b>${u.id === user.id ? html` <span class="pill">You</span>` : ''}</td><td>${u.email}</td>
-            <td class="roles">${u.role === 'technician'
-              ? html`<span class="pill tech">Technician</span>`
-              : u.is_developer || u.is_manager
-                ? html`${u.is_manager ? html`<span class="pill mgr">Manager</span>` : ''}${u.is_developer ? html`<span class="pill dev">Developer</span>` : ''}`
-                : html`<span class="pill">User</span>`}</td>
-            <td>${u.active ? html`<span class="pill ok">Active</span>` : html`<span class="pill">Disabled</span>`}</td><td class="nowrap">${fmtDateTime(u.last_login_at)}</td>
-            <td class="nowrap actions">${
-              u.id === user.id
-                ? html`<a href="/admin/account">Change password</a>`
-                : !admin
-                  ? ''
-                : html`<button class="link" data-api="/api/admin/users/${u.id}/password" data-prompt="New password for ${u.name}" data-prompt-type="password" data-prompt-key="password" data-ok="Password reset">Reset password</button>
-                   ${u.is_developer || u.is_manager ? '' : u.role === 'technician'
-                     ? html`<button class="link" data-api="/api/admin/users/${u.id}/role" data-body='${raw(JSON.stringify({ role: 'user' }))}' data-confirm="Make ${u.name} a normal user? They will see everything in the backend." data-done="reload" data-ok="Access changed">Make user</button>`
-                     : html`<button class="link" data-api="/api/admin/users/${u.id}/role" data-body='${raw(JSON.stringify({ role: 'technician' }))}' data-confirm="Make ${u.name} a technician? They will only see the site reports they started." data-done="reload" data-ok="Access changed">Make technician</button>`}
-                   ${user.isDeveloper && u.active && u.role !== 'technician' ? html`<button class="link" data-api="/api/admin/users/${u.id}/developer" data-confirm="Make ${u.name} the developer? You will no longer be able to update the status of suggestions." data-done="reload" data-ok="Developer changed">Make developer</button>` : ''}
-                   ${user.isManager && u.active && u.role !== 'technician' ? html`<button class="link" data-api="/api/admin/users/${u.id}/manager" data-confirm="Make ${u.name} the manager? They will accept or deny leave and overtime and see the Manager portal${user.isDeveloper && config.developerHasManagerRights ? '. As developer you keep these rights.' : ', and you no longer can.'}" data-done="reload" data-ok="Manager changed">Make manager</button>` : ''}
-                   <button class="link" data-api="/api/admin/users/${u.id}" data-body='${raw(JSON.stringify({ active: !u.active }))}' data-done="reload" ${u.active ? raw(`data-confirm="Disable this user? They are signed out straight away."`) : ''}>${u.active ? 'Disable' : 'Enable'}</button>`
+    const rolePills = (u: (typeof users)[number]) =>
+      u.role === 'technician'
+        ? html`<span class="pill tech">Technician</span>`
+        : u.is_developer || u.is_manager
+          ? html`${u.is_manager ? html`<span class="pill mgr">Manager</span>` : ''}${u.is_developer ? html`<span class="pill dev">Developer</span>` : ''}`
+          : html`<span class="pill">User</span>`;
+    const row = (u: (typeof users)[number]) => html`<tr class="${u.active ? '' : 'dim'}"><td>${admin ? html`<a class="user-link" href="/admin/users/${u.id}/edit"><b>${u.name}</b></a>` : html`<b>${u.name}</b>`}${u.id === user.id ? html` <span class="pill">You</span>` : ''}${u.job_title ? html`<small class="job">${u.job_title}</small>` : ''}<span class="show-sm roles">${rolePills(u)}</span></td><td class="hide-sm">${u.email}</td>
+            <td class="roles hide-sm">${rolePills(u)}</td>
+            <td class="hide-sm">${u.active ? html`<span class="pill ok">Active</span>` : html`<span class="pill">Disabled</span>`}</td><td class="nowrap hide-sm">${fmtDateTime(u.last_login_at)}</td>
+            <td class="nowrap user-acts">${u.id === user.id ? html`<a class="btn btn-ghost btn-sm" href="/admin/account" title="Change password" aria-label="Change password">${icon('key')}<span class="pw-text">Change password</span></a>` : ''}${
+              admin ? html`<a class="btn btn-dark btn-sm" href="/admin/users/${u.id}/edit">${icon('edit')}Edit</a>` : ''
             }</td></tr>`;
     const body = html`
       ${admin ? '' : html`<p class="hint">Only the manager and the developer can add users or change their access. Ask them if someone needs a login, a new password or different access.</p>`}
       <section class="card user-box">
         <div class="card-h"><h2>Users</h2><span class="pill">${staff.length}</span></div>
-        <p class="hint">Project managers and office staff. They can do everything in the backend, except that only the <b>developer</b> updates the status of suggestions
+        <p class="hint">Project managers and office staff. They can do everything in the backend, except that only the <b>developer</b> updates the status of development suggestions,
           only the <b>manager</b> accepts or denies leave and overtime${config.developerHasManagerRights ? ' (for now the developer can do this too)' : ''}, and only those two add users or change anyone's access. There is one of each, and both stay normal users.</p>
         <div class="table-wrap"><table class="grid">
-          <thead><tr><th>Name</th><th>Email</th><th>Roles</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
+          <thead><tr><th>Name</th><th class="hide-sm">Email</th><th class="hide-sm">Roles</th><th class="hide-sm">Status</th><th class="hide-sm">Last sign-in</th><th></th></tr></thead>
           <tbody>${staff.length ? staff.map(row) : html`<tr><td colspan="6" class="empty">No users yet.</td></tr>`}</tbody></table></div>
       </section>
       <section class="card user-box">
         <div class="card-h"><h2>Technicians</h2><span class="pill tech">${techs.length}</span></div>
         <p class="hint">Technicians only see Site Reports, and only the reports they started themselves: they save as they go, Submit when done, and a user makes the final submit.</p>
         <div class="table-wrap"><table class="grid">
-          <thead><tr><th>Name</th><th>Email</th><th>Access</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
+          <thead><tr><th>Name</th><th class="hide-sm">Email</th><th class="hide-sm">Access</th><th class="hide-sm">Status</th><th class="hide-sm">Last sign-in</th><th></th></tr></thead>
           <tbody>${techs.length ? techs.map(row) : html`<tr><td colspan="6" class="empty">No technicians yet. Add one below and choose Technician.</td></tr>`}</tbody></table></div>
       </section>
       ${admin ? html`<section class="card narrow">
@@ -532,6 +524,7 @@ export default async function adminPages(app: FastifyInstance) {
         <form data-api="/api/admin/users" data-done="reload" data-ok="User added" class="stack-form">
           <label class="fld"><span>Name</span><input name="name" required maxlength="100"></label>
           <label class="fld"><span>Email</span><input name="email" type="email" required></label>
+          <label class="fld"><span>Job title <small class="muted">(optional)</small></span><input name="job_title" maxlength="100" placeholder="e.g. Project manager"></label>
           <label class="fld"><span>Access</span><select name="role">
             <option value="user">User (project manager): everything in the backend</option>
             <option value="technician">Technician: only their own site reports</option></select></label>
@@ -543,6 +536,78 @@ export default async function adminPages(app: FastifyInstance) {
         </form>
       </section>` : ''}`;
     return send(reply, adminPage({ title: 'Users', active: 'users', user, body }));
+  });
+
+  // ------------------------------------------------------------------ edit a user (manager and developer only)
+  app.get<{ Params: { id: string } }>('/admin/users/:id/edit', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    if (!canManageUsers(user)) return reply.redirect('/admin/users');
+    const u = /^[0-9a-f-]{36}$/i.test(req.params.id)
+      ? await one<{ id: string; name: string; email: string; job_title: string; active: boolean; is_developer: boolean; is_manager: boolean; role: string; last_login_at: Date | null; created_at: Date }>(
+          'SELECT id, name, email, job_title, active, is_developer, is_manager, role, last_login_at, created_at FROM users WHERE id = $1',
+          [req.params.id],
+        )
+      : null;
+    if (!u) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/users">Users</a></p>');
+    const me = u.id === user.id;
+    const first = u.name.split(' ')[0];
+    const special = u.is_developer || u.is_manager;
+    const roleText = u.role === 'technician' ? 'Technician: only their own site reports and the Subcontractor portal.' : 'User: everything in the backend, and the Employee portal.';
+    const body = html`
+      <div class="toolbar"><a class="btn btn-ghost" href="/admin/users">← Users</a></div>
+      <div class="edit-user">
+        <section class="card">
+          <h2>${icon('profile')} Details</h2>
+          <form data-api="/api/admin/users/${u.id}/details" data-done="reload" data-ok="Saved" class="stack-form">
+            <label class="fld"><span>Name</span><input name="name" value="${u.name}" required maxlength="100"></label>
+            <label class="fld"><span>Email (signs in with this)</span><input name="email" type="email" value="${u.email}" required></label>
+            <label class="fld"><span>Job title</span><input name="job_title" value="${u.job_title}" maxlength="100" placeholder="e.g. Project manager, Technician, Accountant"></label>
+            <p class="hint">If you change the email, ${me ? 'you sign' : `${first} signs`} in with the new one from now on.</p>
+            <p class="form-msg"></p>
+            <button class="btn btn-primary" type="submit">Save details</button>
+          </form>
+        </section>
+
+        <section class="card">
+          <h2>${icon('key')} Password</h2>
+          ${me
+            ? html`<p class="hint">To change your own password you need your current one.</p><a class="btn btn-ghost" href="/admin/account">Change my password</a>`
+            : html`<form data-api="/api/admin/users/${u.id}/password" data-ok="Password reset" data-reset class="stack-form">
+                <p class="hint">Set a new password for ${first} without knowing the old one. ${first} is signed out everywhere and signs in with this one. Tell them what it is; they can change it later.</p>
+                <label class="fld"><span>New password</span><input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
+                <label class="fld"><span>Confirm new password</span><input type="password" data-match="password" required autocomplete="new-password"></label>
+                <p class="form-msg"></p>
+                <button class="btn btn-primary" type="submit">Reset password</button>
+              </form>`}
+        </section>
+
+        <section class="card">
+          <h2>${icon('manager')} Access</h2>
+          <p><b>${u.role === 'technician' ? 'Technician' : 'User'}</b>${u.is_manager ? html` <span class="pill mgr">Manager</span>` : ''}${u.is_developer ? html` <span class="pill dev">Developer</span>` : ''} ${u.active ? html`<span class="pill ok">Active</span>` : html`<span class="pill">Disabled</span>`}</p>
+          <p class="hint">${roleText} Last sign-in: ${fmtDateTime(u.last_login_at) || 'never'}. Added ${fmtDateTime(u.created_at)}.</p>
+          ${me
+            ? html`<p class="hint">You can't change your own access.</p>`
+            : html`<div class="btn-row">
+                ${special ? '' : u.role === 'technician'
+                  ? html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/role" data-body='${raw(JSON.stringify({ role: 'user' }))}' data-confirm="Make ${u.name} a normal user? They will see everything in the backend." data-done="reload" data-ok="Access changed">Make user</button>`
+                  : html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/role" data-body='${raw(JSON.stringify({ role: 'technician' }))}' data-confirm="Make ${u.name} a technician? They will only see the site reports they started." data-done="reload" data-ok="Access changed">Make technician</button>`}
+                ${user.isManager && u.active && u.role !== 'technician' && !u.is_manager ? html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/manager" data-confirm="Make ${u.name} the manager? They will accept or deny leave and overtime and see the Manager portal${user.isDeveloper && config.developerHasManagerRights ? '. As developer you keep these rights.' : ', and you no longer can.'}" data-done="reload" data-ok="Manager changed">Make manager</button>` : ''}
+                ${user.isDeveloper && u.active && u.role !== 'technician' && !u.is_developer ? html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/developer" data-confirm="Make ${u.name} the developer? You will no longer be able to update the status of development suggestions." data-done="reload" data-ok="Developer changed">Make developer</button>` : ''}
+                ${special && u.active ? '' : html`<button class="btn ${u.active ? 'btn-danger' : 'btn-ghost'}" data-api="/api/admin/users/${u.id}" data-body='${raw(JSON.stringify({ active: !u.active }))}' data-done="reload" data-ok="${u.active ? 'User disabled' : 'User enabled'}" ${u.active ? raw(`data-confirm="Disable ${u.name.replace(/"/g, '')}? They are signed out straight away and can't sign in until you enable them again."`) : ''}>${u.active ? 'Disable' : 'Enable'}</button>`}
+              </div>
+              ${special ? html`<p class="hint">${first} is the ${u.is_manager ? 'manager' : 'developer'}${u.is_manager && u.is_developer ? ' and the developer' : ''}. Hand that role to someone else before you can disable, delete or make them a technician.</p>` : ''}`}
+        </section>
+
+        ${me || special
+          ? ''
+          : html`<section class="card danger-zone">
+              <h2>${icon('trash')} Delete user</h2>
+              <p class="hint">Removes ${first}'s login for good, with their personal information, documents and certificates. Leave, overtime, submissions and suggestions they made are kept, with their name on them. To stop them signing in for now, use <b>Disable</b> instead.</p>
+              <button class="btn btn-danger" data-api="/api/admin/users/${u.id}" data-method="DELETE" data-confirm="Delete ${u.name.replace(/"/g, '')} (${u.email}) for good? Their personal information, documents and certificates are deleted too. This cannot be undone." data-done="/admin/users" data-ok="User deleted">Delete ${first}</button>
+            </section>`}
+      </div>`;
+    return send(reply, adminPage({ title: `Edit ${u.name}`, kicker: 'Users', active: 'users', user, body }));
   });
 
   // ------------------------------------------------------------------ settings
