@@ -129,6 +129,112 @@
     return skipped;
   }
 
+  /* ---------- When and where a photo was taken ---------- */
+  // From the photo's own EXIF data where it has it (cameras, Android). iPhones and most browsers
+  // strip the location from photos picked in a web page, so then the phone's own GPS is used, but
+  // only for a photo just taken: an old photo from the gallery gets no location rather than a wrong one.
+  async function readExif(file) {
+    try {
+      const v = new DataView(await file.slice(0, 256 * 1024).arrayBuffer());
+      if (v.getUint16(0) !== 0xFFD8) return null; // JPEG only
+      let off = 2;
+      while (off + 10 < v.byteLength) {
+        const marker = v.getUint16(off);
+        if ((marker & 0xFF00) !== 0xFF00 || marker === 0xFFDA) return null;
+        const len = v.getUint16(off + 2);
+        if (marker === 0xFFE1 && v.getUint32(off + 4) === 0x45786966) return parseTiff(v, off + 10);
+        off += 2 + len;
+      }
+    } catch (e) { /* not readable: no stamp from the photo */ }
+    return null;
+  }
+  function parseTiff(v, t) {
+    const le = v.getUint16(t) === 0x4949;
+    const u16 = o => v.getUint16(t + o, le), u32 = o => v.getUint32(t + o, le);
+    const SIZE = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 };
+    const ifd = o => {
+      const tags = {}, n = u16(o);
+      for (let i = 0; i < n; i++) {
+        const e = o + 2 + i * 12, type = u16(e + 2), count = u32(e + 4);
+        tags[u16(e)] = { type, count, at: (SIZE[type] || 1) * count > 4 ? u32(e + 8) : e + 8 };
+      }
+      return tags;
+    };
+    const text = tag => { if (!tag) return ''; let s = ''; for (let i = 0; i < tag.count; i++) { const c = v.getUint8(t + tag.at + i); if (!c) break; s += String.fromCharCode(c); } return s; };
+    const rat = o => { const d = u32(o + 4); return d ? u32(o) / d : NaN; };
+    const out = {};
+    const ifd0 = ifd(u32(4));
+    const exif = ifd0[0x8769] ? ifd(u32(ifd0[0x8769].at)) : {};
+    const when = text(exif[0x9003]) || text(exif[0x9004]) || text(ifd0[0x0132]);
+    const m = /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec(when);
+    if (m && m[1] !== '0000') {
+      const zone = text(exif[0x9011]) || text(exif[0x9010]);
+      const d = /^[+-]\d\d:\d\d$/.test(zone)
+        ? new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}${zone}`)
+        : new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]); // no zone: the phone's own time
+      if (!isNaN(d)) out.time = d;
+    }
+    if (ifd0[0x8825]) {
+      const g = ifd(u32(ifd0[0x8825].at));
+      const dms = tag => tag && tag.count >= 3 ? rat(tag.at) + rat(tag.at + 8) / 60 + rat(tag.at + 16) / 3600 : NaN;
+      let lat = dms(g[2]), lng = dms(g[4]);
+      if (text(g[1]) === 'S') lat = -lat;
+      if (text(g[3]) === 'W') lng = -lng;
+      if (isFinite(lat) && isFinite(lng) && !(lat === 0 && lng === 0)) { out.lat = lat; out.lng = lng; }
+    }
+    return out;
+  }
+
+  let geoP = null, geoAt = 0;
+  // Ask for the position as soon as they reach for the camera, so it is ready when the photo is.
+  function startGeo() {
+    if (!navigator.geolocation || (geoP && Date.now() - geoAt < 30000)) return;
+    geoAt = Date.now();
+    geoP = new Promise(res => navigator.geolocation.getCurrentPosition(
+      p => res({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }),
+      () => res(null),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }));
+  }
+  function devicePosition() {
+    startGeo();
+    if (!geoP) return Promise.resolve(null);
+    return Promise.race([geoP, new Promise(r => setTimeout(() => r(null), 16000))]);
+  }
+  // fresh: taken with "Take photo", or a gallery file made in the last 30 minutes.
+  async function stampFor(file, camera, addedAt) {
+    const ex = (await readExif(file)) || {};
+    const fresh = camera || (file.lastModified && addedAt - file.lastModified < 30 * 60000);
+    const st = {};
+    if (ex.time) { st.taken_at = ex.time.toISOString(); st.taken_src = 'photo'; }
+    else if (fresh) { st.taken_at = new Date(camera ? addedAt : (file.lastModified || addedAt)).toISOString(); st.taken_src = 'device'; }
+    else if (file.lastModified) { st.taken_at = new Date(file.lastModified).toISOString(); st.taken_src = 'file'; }
+    if (ex.lat !== undefined) { st.lat = ex.lat.toFixed(6); st.lng = ex.lng.toFixed(6); st.geo_src = 'photo'; }
+    else if (fresh) {
+      const pos = await devicePosition();
+      if (pos) { st.lat = pos.lat.toFixed(6); st.lng = pos.lng.toFixed(6); st.acc = Math.round(pos.acc); st.geo_src = 'device'; }
+    }
+    return st;
+  }
+  // As the server keeps it, for showing on the card before the upload is done.
+  const asStamp = st => ({
+    taken_at: st.taken_at || null, taken_source: st.taken_src || null,
+    lat: st.lat !== undefined ? +st.lat : null, lng: st.lng !== undefined ? +st.lng : null,
+    accuracy: st.acc !== undefined ? +st.acc : null, geo_source: st.geo_src || null,
+  });
+  const fmtTaken = iso => new Date(iso).toLocaleString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Africa/Johannesburg' });
+  function stampLine(p, box) {
+    box.innerHTML = '';
+    const s = p.stamp;
+    if (!s) { box.append(el('span', 'muted', 'Getting time and location…')); return; }
+    box.append(el('span', '', s.taken_at ? `🕒 ${fmtTaken(s.taken_at)}` : '🕒 Time not available'));
+    if (s.lat !== null && s.lng !== null) {
+      const a = el('a', '', `📍 ${s.lat.toFixed(5)}, ${s.lng.toFixed(5)}${s.accuracy !== null ? ` ±${Math.round(s.accuracy)} m` : ''}`);
+      a.href = `https://www.google.com/maps?q=${s.lat},${s.lng}`; a.target = '_blank'; a.rel = 'noopener';
+      a.title = s.geo_source === 'photo' ? 'Location from the photo' : "The phone's location when the photo was added";
+      box.append(a);
+    } else box.append(el('span', 'none', '📍 Location not available'));
+  }
+
   /* ---------- State ---------- */
   const S = { id: null, reference: '', status: 'draft', editable: true, drawings: [], photos: [], limits: { drawings: 12, photos: 80 } };
   let nextKey = 1;
@@ -195,8 +301,11 @@
         if (p.id || !p.blob) continue;
         p.state = 'uploading'; updatePhotoCard(p); showState();
         try {
-          const out = await api('POST', `${base()}/files?kind=photo&name=${encodeURIComponent(p.name || '')}`, p.blob, 'image/jpeg');
+          const st = await p.stampP; // time and place travel with the photo
+          const q = new URLSearchParams({ kind: 'photo', name: p.name || '', ...st });
+          const out = await api('POST', `${base()}/files?${q}`, p.blob, 'image/jpeg');
           p.id = out.id; p.blob = null; p.state = 'done'; offline = false;
+          if (out.stamp) p.stamp = out.stamp;
           if (p.description || p.pin) markDirty();
         } catch (e) {
           p.state = 'failed'; p.error = e.message;
@@ -220,10 +329,14 @@
     if (!room) return toast(`No more than ${S.limits.photos} photos per report`);
     if (files.length > room) toast(`Only ${room} more photo${room === 1 ? '' : 's'} can be added`);
     let last = null;
+    const addedAt = Date.now();
     for (const f of files.slice(0, room)) {
       try {
+        // Read the time and place before shrinking: the smaller copy loses the photo's EXIF data.
+        const stampP = stampFor(f, !!pinAfter, addedAt).catch(() => ({}));
         const { blob, width, height } = await shrink(f, PHOTO_MAX, 0.82);
-        const p = { key: nextKey++, id: null, blob, url: URL.createObjectURL(blob), width, height, description: '', pin: null, state: 'waiting', name: f.name };
+        const p = { key: nextKey++, id: null, blob, url: URL.createObjectURL(blob), width, height, description: '', pin: null, state: 'waiting', name: f.name, stampP, stamp: null };
+        stampP.then(st => { if (!p.id) { p.stamp = asStamp(st); updatePhotoCard(p); } });
         S.photos.push(p); last = p;
       } catch (e) { toast(`${f.name}: ${e.message}`); }
     }
@@ -335,7 +448,8 @@
       } catch (e) { toast(e.message); }
     });
     where.append(mark, rm);
-    main.append(lab, ta, err, where);
+    const stampBox = el('div', 'ph-stamp');
+    main.append(lab, ta, err, stampBox, where);
     card.append(pic, main);
     card._update = () => {
       const has = S.drawings.some(d => d.id);
@@ -343,6 +457,7 @@
       w.innerHTML = PIN_ICON; w.append(document.createTextNode(whereText(p)));
       mark.textContent = p.pin ? 'Move mark' : 'Mark on drawing';
       mark.hidden = !has;
+      stampLine(p, stampBox);
       const up = $('.ph-up', pic);
       up.hidden = !!p.id;
       up.className = 'ph-up' + (p.state === 'failed' ? ' failed' : '');
@@ -640,6 +755,7 @@
   $('#take-photo input').addEventListener('change', e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) addPhotos(files, { pinAfter: true }); });
   $('#add-photos input').addEventListener('change', e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) addPhotos(files); });
   $('#final-submit').addEventListener('click', finalSubmit);
+  ['#take-photo', '#add-photos'].forEach(id => $(id).addEventListener('click', startGeo));
   $('#keep-editing').addEventListener('click', () => { showEditor(); window.scrollTo({ top: 0 }); });
 
   // Top bar: back to the backend, and who is signed in.

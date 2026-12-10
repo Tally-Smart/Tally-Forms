@@ -14,7 +14,7 @@ import { ensurePdf, getSubmission, pdfFileName, refreshExcel, type SubmissionRow
 import { imageInfo } from '../site-report/image.js';
 import {
   MAX_DRAWINGS, MAX_FILE_BYTES, MAX_PHOTOS, ReportError, addFile, cleanDetails, createReport, deleteFile, finaliseReport,
-  getFile, listFiles, listOwnReports, saveReport, submitForReview,
+  cleanStamp, getFile, listFiles, listOwnReports, saveReport, submitForReview,
 } from '../site-report/model.js';
 import { adminPage, fmtDateTime, icon } from '../views/layout.js';
 
@@ -84,6 +84,7 @@ async function state(sub: SubmissionRow) {
       .filter((f) => f.kind === 'photo')
       .map((f) => ({
         id: f.id, width: f.width, height: f.height, description: f.description,
+        stamp: { taken_at: f.taken_at, taken_source: f.taken_source, lat: f.lat, lng: f.lng, accuracy: f.geo_accuracy, geo_source: f.geo_source },
         pin: f.pin_drawing && f.pin_x !== null && f.pin_y !== null ? { drawing: f.pin_drawing, x: f.pin_x, y: f.pin_y } : null,
       })),
     limits: { drawings: MAX_DRAWINGS, photos: MAX_PHOTOS, bytes: MAX_FILE_BYTES },
@@ -185,7 +186,7 @@ export default async function siteReportRoutes(app: FastifyInstance) {
   });
 
   // ------------------------------------------------------------------ editing
-  type Req<P = object> = FastifyRequest<{ Params: { key: string } & P; Querystring: { kind?: string; name?: string; download?: string } }>;
+  type Req<P = object> = FastifyRequest<{ Params: { key: string } & P; Querystring: { kind?: string; name?: string; download?: string } & Record<string, string | undefined> }>;
   const base = '/api/admin/site-reports/:key';
   const find = async (req: FastifyRequest<{ Params: { key: string } }>) => {
     const sub = await findReport(requireUser(req), req.params.key);
@@ -217,8 +218,11 @@ export default async function siteReportRoutes(app: FastifyInstance) {
     const info = imageInfo(bytes);
     if (!info) throw new HttpError(400, 'That file is not a picture this form can use (JPEG, PNG or WebP).');
     try {
-      const f = await addFile(sub, kind, info, bytes, String(req.query.name ?? ''));
-      return reply.status(201).send({ id: f.id, width: f.width, height: f.height, name: f.name });
+      const f = await addFile(sub, kind, info, bytes, String(req.query.name ?? ''), cleanStamp(req.query));
+      return reply.status(201).send({
+        id: f.id, width: f.width, height: f.height, name: f.name,
+        stamp: { taken_at: f.taken_at, taken_source: f.taken_source, lat: f.lat, lng: f.lng, accuracy: f.geo_accuracy, geo_source: f.geo_source },
+      });
     } catch (e) {
       if (e instanceof ReportError) throw new HttpError(400, e.message);
       throw e;
