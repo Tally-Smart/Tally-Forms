@@ -1,19 +1,36 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { REMOVE_SQL, migrations } from '../src/addons/tasks/migrations.js';
-import { DEFAULT_PREFS, DEADLINE_HOUR, EVENTS, WORDING, payloadFor, prefsSchema, subscriptionSchema, wanted } from '../src/addons/tasks/push.js';
+import { DEFAULT_PREFS, DEADLINE_HOUR, EVENTS, detailed, payloadFor, prefsSchema, subscriptionSchema, wanted } from '../src/addons/tasks/push.js';
 
 const A = '11111111-1111-1111-1111-111111111111';
 const B = '22222222-2222-2222-2222-222222222222';
 const C = '33333333-3333-3333-3333-333333333333';
 
-test('lock-screen wording is generic: no task title or names, and it links to the task', () => {
-  const p = payloadFor('assigned', 'abc-123');
+test('fallback wording without task details: no title or names, and it links to the task', () => {
+  const p = payloadFor('assigned', 'abc-123', { number: 12, title: 'Replace NVR', actor: 'Chris' }).generic;
   assert.equal(p.title, 'Tally Forms');
   assert.equal(p.body, 'You have a new task');
   assert.equal(p.url, '/admin/tasks/abc-123');
   assert.equal(p.tag, 'task-abc-123');
-  for (const w of Object.values(WORDING)) assert.ok(w.length < 70, w);
+  assert.doesNotMatch(JSON.stringify(p), /Chris|NVR|TK-0012/);
+});
+
+test('detailed wording says who, which task, and what they wrote', () => {
+  const c = { number: 12, title: 'Replace NVR at Site X', actor: 'Chris', deadline: '2026-12-12', priority: 'high' };
+  const a = payloadFor('assigned', 't', c).detailed;
+  assert.equal(a.title, 'New task from Chris');
+  assert.equal(a.body, 'TK-0012 · Replace NVR at Site X\nHigh priority · Due Sat 12 Dec');
+  assert.equal(detailed('assigned', { ...c, reassigned: true }).title, 'Chris reassigned a task to you');
+  assert.equal(detailed('invited', c).title, 'Chris invited you to a task');
+  const m = detailed('comment', { ...c, preview: 'On my way,\n  be there at 10' });
+  assert.equal(m.title, 'Chris · TK-0012 Replace NVR at Site X');
+  assert.equal(m.body, 'On my way, be there at 10');
+  assert.ok(detailed('comment', { ...c, preview: 'x'.repeat(500) }).body.length <= 160);
+  assert.equal(detailed('status', { ...c, status: 'completed' }).title, 'Chris set TK-0012 to Completed');
+  assert.equal(detailed('deadline', c).title, 'Due tomorrow: TK-0012');
+  assert.match(detailed('overdue', c).body, /Was due Sat 12 Dec/);
+  assert.equal(detailed('test', { firstName: 'Jandre' }).title, 'Hi Jandre');
 });
 
 test('all five events exist and are on by default; deadline check is at 06:00', () => {
@@ -72,7 +89,7 @@ test('service worker: a push always shows a notification, and tapping it opens o
     handlers[name]!({ ...ev, waitUntil: (x: Promise<unknown>) => { p = x; } });
     await p;
   };
-  await run('push', { data: { json: () => payloadFor('assigned', 't1') } });
+  await run('push', { data: { json: () => payloadFor('assigned', 't1').generic } });
   assert.equal(shown[0].title, 'Tally Forms');
   assert.equal(shown[0].opts.body, 'You have a new task');
   assert.equal(shown[0].opts.tag, 'task-t1');

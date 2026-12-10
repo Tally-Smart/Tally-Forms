@@ -5,7 +5,7 @@ import { html } from '../../lib/html.js';
 import { adminPage, fmtDateTime } from '../../views/layout.js';
 import { parse } from './model.js';
 import {
-  DEADLINE_HOUR, EVENTS, WORDING, devices, endpointSchema, getPrefs, payloadFor, prefsSchema, publicKey, removeSubscription, saveSubscription, savePrefs, sendTo,
+  DEADLINE_HOUR, EVENTS, devices, endpointSchema, getPrefs, payloadFor, prefsSchema, publicKey, removeSubscription, saveSubscription, savePrefs, sendTo,
   subscriptionSchema, type PushEvent,
 } from './push.js';
 
@@ -43,8 +43,8 @@ export default async function pushRoutes(
             <button type="button" class="btn btn-ghost" data-push-test hidden>Send a test</button>
             <button type="button" class="btn btn-ghost" data-push-off hidden>Turn off on this device</button>
           </div>
-          <p class="hint tk-np-note">The lock screen only shows a short line such as “${WORDING.assigned}”, never the task’s title or who sent it.
-            Tap it to open the task. Pressing <b>Sign out</b> turns notifications off on this device; being signed out automatically after a few idle minutes doesn’t.</p>
+          <p class="hint tk-np-note">Notifications show who it’s from and the task, for example “New task from Chris · TK-0012 · Replace NVR at Site X”.
+            Tap a notification to open the task. Pressing <b>Sign out</b> turns notifications off on this device; being signed out automatically after a few idle minutes doesn’t.</p>
         </section>
 
         <form class="card tk-np-prefs" data-api="/api/admin/tasks/push/prefs" data-method="PUT" data-ok="Saved" data-done="reload">
@@ -98,7 +98,7 @@ export default async function pushRoutes(
 
   app.post('/api/admin/tasks/push/test', async (req) => {
     const user = requireStaff(req);
-    const n = await sendTo([user.id], 'test', payloadFor('test'));
+    const n = await sendTo([user.id], 'test', payloadFor('test', undefined, { firstName: user.name.trim().split(/\s+/)[0] }));
     if (!n) throw new HttpError(400, 'No device got it. Turn notifications on for this device first, or check that notifications are allowed for this site.');
     return { ok: true, sent: n };
   });
