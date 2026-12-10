@@ -19,7 +19,14 @@ export interface ExcelRow {
   created_at: Date;
   data: FormData;
   email_status: string;
+  /** Callouts only: the tracker. */
+  callout_status?: string | null;
+  scheduled_date?: string | null;
+  scheduled_time?: string | null;
+  technician?: string | null;
 }
+
+const CALLOUT_STATUS: Record<string, string> = { new: 'New', scheduled: 'Scheduled', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled' };
 
 interface Col {
   header: string;
@@ -58,6 +65,14 @@ function columns(def: FormDef): Col[] {
       cols.push({ header: `${rep.label}: ${f.label}`, width: 40, value: (r) => items(r).map((it) => displayValue(f.type, it[f.name]) || '—').join('; ') });
     }
   }
+  if (def.kind === 'callout') {
+    cols.push(
+      { header: 'Status', width: 13, value: (r) => CALLOUT_STATUS[r.callout_status ?? ''] ?? '' },
+      { header: 'Scheduled for', width: 14, value: (r) => (r.scheduled_date ? new Date(`${r.scheduled_date}T00:00:00Z`) : null) },
+      { header: 'Time', width: 8, value: (r) => r.scheduled_time ?? '' },
+      { header: 'Technician', width: 20, value: (r) => r.technician ?? '' },
+    );
+  }
   cols.push({ header: 'Email', width: 14, value: (r) => r.email_status.replace('_', ' ') });
   return cols;
 }
@@ -90,6 +105,7 @@ export function buildWorkbook(rows: ExcelRow[]): ExcelJS.Workbook {
     }
     cols.forEach((c, i) => {
       if (c.header === 'Submitted') ws.getColumn(i + 1).numFmt = 'yyyy-mm-dd hh:mm';
+      if (c.header === 'Scheduled for') ws.getColumn(i + 1).numFmt = 'yyyy-mm-dd';
     });
     def.fields.forEach((f) => {
       if (f.type === 'date') ws.getColumn(cols.findIndex((c) => c.header === f.label) + 1).numFmt = 'yyyy-mm-dd';

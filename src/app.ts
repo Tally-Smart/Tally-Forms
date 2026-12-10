@@ -12,6 +12,7 @@ import adminApi from './routes/admin-api.js';
 import appInstallRoutes from './routes/app-install.js';
 import suggestionRoutes from './routes/suggestions.js';
 import siteReportRoutes from './routes/site-reports.js';
+import calloutRoutes from './routes/callouts.js';
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -19,7 +20,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     // Exactly one proxy (nginx) in front: trust only its X-Forwarded-For entry, so nobody can
     // fake their IP to get round the sign-in and submission limits (lesson from the Moxa platform).
     trustProxy: (_addr: string, hop: number) => hop === 0,
-    bodyLimit: 12_000_000, // signatures from up to 20 attendees
+    bodyLimit: 12_000_000, // signatures from up to 20 attendees; callout photos (shrunk on the phone)
   });
 
   await app.register(cookie);
@@ -55,6 +56,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(appInstallRoutes);
   await app.register(suggestionRoutes);
   await app.register(siteReportRoutes);
+  await app.register(calloutRoutes);
 
   app.setNotFoundHandler((req, reply) => {
     if (req.method === 'GET' && !req.url.startsWith('/api/')) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/">Tally Forms</a></p>');
