@@ -3,7 +3,7 @@ import { requireUser, type SessionUser } from '../auth.js';
 import { query } from '../db.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
-import { html, type Raw } from '../lib/html.js';
+import { html } from '../lib/html.js';
 import { todaySA } from '../leave/model.js';
 import {
   KINDS, KIND_ONE, SELECT, STATUSES, STATUS_TONE, canSee, deleteProject, fmtDate, getProject, isoDate, myProjects, projectSchema, reference, saveProject,
@@ -12,7 +12,7 @@ import {
 import { adminPage, icon, statCard } from '../views/layout.js';
 
 // Projects and small jobs: the manager's list (Manager portal card), add / edit with the person in charge and
-// contributors, and a read-only page for the people on it. "My projects" in each portal uses projectsBlock().
+// contributors, and the "Projects" tab (/admin/my-projects) where each person sees only what they are on.
 
 const send = (reply: FastifyReply, page: string) => reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(page);
 
@@ -37,40 +37,53 @@ const dueText = (p: Pick<ProjectRow, 'status' | 'due_date'>) =>
 const peopleText = (p: ProjectRow) =>
   p.members.length ? html`${p.members.map((m, i) => html`${i ? ', ' : ''}${m.name}${m.technician ? html` <small class="muted">(sub)</small>` : ''}`)}` : html`<span class="muted">—</span>`;
 
-/** "My projects" card for the Employee and Subcontractor portals. */
-export async function projectsBlock(user: SessionUser): Promise<Raw> {
-  const rows = await myProjects(user.id);
-  const open = rows.filter((r) => r.status !== 'completed');
-  const done = rows.length - open.length;
-  return html`<section class="card my-projects">
-    <div class="card-h"><h2>${icon('projects')} My projects</h2><span class="right muted">${open.length} open${done ? ` · ${done} completed` : ''}</span></div>
-    ${rows.length
-      ? html`<div class="table-wrap"><table class="grid">
-          <thead><tr><th>Ref</th><th>Name</th><th>Type</th><th>Client / site</th><th>Your part</th><th>Due</th><th>Status</th></tr></thead>
-          <tbody>${rows.map(
-            (p) => html`<tr data-href="/admin/projects/${p.id}" class="${p.status === 'completed' ? 'dim' : ''}">
-              <td><a class="ref" href="/admin/projects/${p.id}">${reference(p)}</a></td>
-              <td><b>${p.name}</b>${p.job_ref ? html`<small class="job">${p.job_ref}</small>` : ''}</td>
-              <td>${KIND_ONE[p.kind]}</td>
-              <td>${p.client || html`<span class="muted">—</span>`}${p.site ? html`<small class="job">${p.site}</small>` : ''}</td>
-              <td>${p.role === 'lead' ? html`<span class="pill mgr">In charge</span>` : html`<span class="pill">Contributor</span>`}</td>
-              <td class="nowrap">${dueText(p)}</td>
-              <td>${statusPill(p.status)}</td></tr>`,
-          )}</tbody></table></div>`
-      : html`<p class="muted">You're not on any projects or small jobs yet. The manager assigns them.</p>`}
-  </section>`;
-}
-
 const VIEWS = { open: 'Open', completed: 'Completed', all: 'All' } as const;
 type View = keyof typeof VIEWS;
 
 export default async function projectRoutes(app: FastifyInstance) {
+  // ------------------------------------------------------------------ "Projects" tab: only what you are on
+  app.get('/admin/my-projects', async (req, reply) => {
+    const user = signedIn(req, reply);
+    if (!user) return;
+    const rows = await myProjects(user.id);
+    const open = rows.filter((r) => r.status !== 'completed');
+    const done = rows.filter((r) => r.status === 'completed');
+    const lead = open.filter((r) => r.role === 'lead').length;
+    const table = (list: typeof rows, empty: string) =>
+      list.length
+        ? html`<div class="table-wrap"><table class="grid">
+            <thead><tr><th>Ref</th><th>Name</th><th>Type</th><th>Client / site</th><th>Your part</th><th>In charge</th><th>Due</th><th>Status</th></tr></thead>
+            <tbody>${list.map(
+              (p) => html`<tr data-href="/admin/projects/${p.id}" class="${p.status === 'completed' ? 'dim' : ''}">
+                <td><a class="ref" href="/admin/projects/${p.id}">${reference(p)}</a></td>
+                <td><b>${p.name}</b>${p.job_ref ? html`<small class="job">${p.job_ref}</small>` : ''}</td>
+                <td>${KIND_ONE[p.kind]}</td>
+                <td>${p.client || html`<span class="muted">—</span>`}${p.site ? html`<small class="job">${p.site}</small>` : ''}</td>
+                <td>${p.role === 'lead' ? html`<span class="pill mgr">In charge</span>` : html`<span class="pill">Contributor</span>`}</td>
+                <td>${p.role === 'lead' ? html`<span class="muted">You</span>` : p.lead_name ?? html`<span class="muted">—</span>`}</td>
+                <td class="nowrap">${dueText(p)}</td>
+                <td>${statusPill(p.status)}</td></tr>`,
+            )}</tbody></table></div>`
+        : html`<p class="muted">${empty}</p>`;
+    const body = html`
+      ${user.isManager && !user.isTechnician ? html`<div class="toolbar"><span class="grow"></span><a class="btn btn-ghost" href="/admin/projects">${icon('projects')}All projects &amp; small jobs</a></div>` : ''}
+      <p class="hint">Only the projects and small jobs you are on: in charge of, or added to as a contributor. The manager assigns them.</p>
+      <div class="stats">
+        ${statCard({ value: open.length, label: 'Open', sub: 'projects and small jobs you are on', part: open.length, whole: Math.max(rows.length, 1), tone: open.length ? 'green' : 'grey' })}
+        ${statCard({ value: lead, label: 'In charge', sub: 'open ones you lead', part: lead, whole: Math.max(open.length, 1), tone: 'grey' })}
+        ${statCard({ value: open.filter(overdue).length, label: 'Overdue', sub: 'past the due date', part: open.filter(overdue).length, whole: Math.max(open.length, 1), tone: open.some(overdue) ? 'red' : 'grey' })}
+      </div>
+      <section class="card my-projects"><div class="card-h"><h2>${icon('projects')} Open</h2><span class="right muted">${open.length}</span></div>
+        ${table(open, "You're not on any open projects or small jobs yet.")}</section>
+      ${done.length ? html`<section class="card my-projects"><div class="card-h"><h2>Completed</h2><span class="right muted">${done.length}</span></div>${table(done, '')}</section>` : ''}`;
+    return send(reply, adminPage({ title: user.isTechnician ? 'My projects' : 'Projects', active: 'projects', user, body }));
+  });
+
   // ------------------------------------------------------------------ the manager's list
   app.get<{ Querystring: { kind?: string; view?: string; q?: string } }>('/admin/projects', async (req, reply) => {
     const user = signedIn(req, reply);
     if (!user) return;
-    if (user.isTechnician) return reply.redirect('/admin/subcontractor');
-    if (!user.isManager) return reply.redirect('/admin/portal');
+    if (user.isTechnician || !user.isManager) return reply.redirect('/admin/my-projects');
     const kind: Kind = req.query.kind === 'small_job' ? 'small_job' : 'project';
     const view: View = (req.query.view ?? '') in VIEWS ? (req.query.view as View) : 'open';
     const q = (req.query.q ?? '').trim().slice(0, 100);
@@ -174,10 +187,10 @@ export default async function projectRoutes(app: FastifyInstance) {
           <label class="fld"><span>In charge</span><select name="lead_id"><option value="">Nobody yet</option>${users.map(
             (u) => html`<option value="${u.id}" ${p?.lead_id === u.id ? 'selected' : ''}>${u.name}${u.job_title ? ` – ${u.job_title}` : ''}</option>`,
           )}</select></label>
-          <p class="hint">They see it under My projects in their Employee portal.</p>
+          <p class="hint">They see it under the Projects tab.</p>
           <h3 class="pick-h">Contributors</h3>
           <div class="pick-list">${users.map(tick)}</div>
-          ${techs.length ? html`<h3 class="pick-h">Subcontractors (technicians)</h3><div class="pick-list">${techs.map(tick)}</div><p class="hint">Technicians see it in their Subcontractor portal.</p>` : ''}
+          ${techs.length ? html`<h3 class="pick-h">Subcontractors (technicians)</h3><div class="pick-list">${techs.map(tick)}</div><p class="hint">Technicians see it under their My projects tab.</p>` : ''}
         </section>
       </div>
       <p class="form-msg"></p>
@@ -188,7 +201,7 @@ export default async function projectRoutes(app: FastifyInstance) {
   app.get<{ Querystring: { kind?: string } }>('/admin/projects/new', async (req, reply) => {
     const user = signedIn(req, reply);
     if (!user) return;
-    if (user.isTechnician || !user.isManager) return reply.redirect('/admin/portal');
+    if (user.isTechnician || !user.isManager) return reply.redirect('/admin/my-projects');
     const kind: Kind = req.query.kind === 'small_job' ? 'small_job' : 'project';
     const body = html`<div class="toolbar"><a class="btn btn-ghost" href="/admin/projects?kind=${kind}">← ${KINDS[kind]}</a></div>${editForm(null, kind, await people())}`;
     return send(reply, adminPage({ title: `New ${KIND_ONE[kind].toLowerCase()}`, kicker: 'Projects & small jobs', active: 'manager', user, body }));
@@ -198,7 +211,7 @@ export default async function projectRoutes(app: FastifyInstance) {
     const user = signedIn(req, reply);
     if (!user) return;
     const p = await getProject(req.params.id);
-    if (!p || !canSee(user, p)) return reply.status(404).type('text/html; charset=utf-8').send(`<h1>Not found</h1><p><a href="${user.isTechnician ? '/admin/subcontractor' : '/admin/portal'}">Back</a></p>`);
+    if (!p || !canSee(user, p)) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/my-projects">Projects</a></p>');
     const ref = reference(p);
     if (user.isManager && !user.isTechnician) {
       const body = html`<div class="toolbar"><a class="btn btn-ghost" href="/admin/projects?kind=${p.kind}">← ${KINDS[p.kind]}</a><span class="grow"></span>
@@ -207,7 +220,7 @@ export default async function projectRoutes(app: FastifyInstance) {
         ${editForm(p, p.kind, await people())}`;
       return send(reply, adminPage({ title: `${ref} · ${p.name}`, kicker: KIND_ONE[p.kind], active: 'manager', user, body }));
     }
-    const back = user.isTechnician ? html`<a class="btn btn-ghost" href="/admin/subcontractor">← Subcontractor portal</a>` : html`<a class="btn btn-ghost" href="/admin/portal">← Employee portal</a>`;
+    const back = html`<a class="btn btn-ghost" href="/admin/my-projects">← ${user.isTechnician ? 'My projects' : 'Projects'}</a>`;
     const body = html`<div class="toolbar">${back}</div>
       <div class="info">
         <div><span>Type</span><b>${KIND_ONE[p.kind]}</b><small>${ref}</small></div>
@@ -224,7 +237,7 @@ export default async function projectRoutes(app: FastifyInstance) {
         <p><b>Contributors:</b> ${peopleText(p)}</p></section>
       ${p.notes ? html`<section class="card"><h2>Notes</h2><p class="pre">${p.notes}</p></section>` : ''}
       <p class="hint">Only the manager can change this. Ask them if something is wrong.</p>`;
-    return send(reply, adminPage({ title: `${ref} · ${p.name}`, kicker: user.isTechnician ? 'Subcontractor portal' : 'My projects', active: user.isTechnician ? 'subcontractor' : 'portal', user, body }));
+    return send(reply, adminPage({ title: `${ref} · ${p.name}`, kicker: user.isTechnician ? 'My projects' : 'Projects', active: 'projects', user, body }));
   });
 
   // ------------------------------------------------------------------ API (manager only)

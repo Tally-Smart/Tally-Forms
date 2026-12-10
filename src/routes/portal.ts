@@ -6,7 +6,6 @@ import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
 import { NO_BALANCE, completeness, fmtDays, getProfile, leaveBalances } from '../employees/model.js';
 import { leavePill, shortFlag } from './leave.js';
 import { listDocs } from '../employees/documents.js';
-import { projectsBlock } from './projects.js';
 import { BIRTHDAY_DAYS, dayMonth, upcomingBirthdays, weekday, whenText } from '../employees/birthdays.js';
 import { LIST_SELECT, datesText as otDates, daysCountText, fmtHours, projectText, reference as otRef, type OvertimeRow } from '../overtime/model.js';
 
@@ -52,7 +51,6 @@ export default async function portalRoutes(app: FastifyInstance) {
     const bal = (await leaveBalances([user.id], BALANCE_TYPES)).get(user.id) ?? NO_BALANCE;
     const left = bal.left;
     const bdays = await upcomingBirthdays(todaySA());
-    const projects = await projectsBlock(user);
     const myBox = (await query<{ n: number; replies: number }>(
       `SELECT count(*)::int AS n, (SELECT count(*)::int FROM box_comments c JOIN box_suggestions b ON b.id = c.suggestion_id WHERE b.user_id = $1 AND c.body <> '') AS replies
          FROM box_suggestions WHERE user_id = $1`, [user.id])).rows[0];
@@ -89,8 +87,6 @@ export default async function portalRoutes(app: FastifyInstance) {
           <span class="btn btn-ghost">${done ? 'Update' : 'Fill in'}</span>
         </a>
       </div>
-
-      ${projects}
 
       <section class="card bdays">
         <div class="card-h"><h2>${icon('cake')} Upcoming birthdays</h2><span class="right muted">next ${BIRTHDAY_DAYS} days</span></div>

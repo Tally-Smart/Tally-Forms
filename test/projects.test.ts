@@ -38,5 +38,6 @@ test('who can open a project: the manager, the person in charge and contributors
 test('technicians can open a project page but not the list or the API', () => {
   assert.equal(technicianMay('GET', `/admin/projects/${A}`), true);
   assert.equal(technicianMay('GET', '/admin/projects'), false);
+  assert.equal(technicianMay('GET', '/admin/my-projects'), true);
   assert.equal(technicianMay('POST', '/api/admin/projects'), false);
 });

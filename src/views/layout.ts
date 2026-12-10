@@ -48,6 +48,7 @@ const NAV = [
   { id: 'suggestions', href: '/admin/suggestions', label: 'Development suggestions' },
   { id: 'users', href: '/admin/users', label: 'Users' },
   { id: 'portal', href: '/admin/portal', label: 'Employee portal' },
+  { id: 'projects', href: '/admin/my-projects', label: 'Projects' },
   { id: 'manager', href: '/admin/manager', label: 'Manager portal' },
   { id: 'settings', href: '/admin/settings', label: 'Settings' },
   { id: 'audit', href: '/admin/audit', label: 'Audit log' },
@@ -56,10 +57,11 @@ const NAV = [
 /** Tabs only the manager sees. Leave, overtime and employees are pages inside the Manager portal. */
 const MANAGER_ONLY = new Set(['manager']);
 
-/** Technicians see only their own site reports and their Subcontractor portal. */
+/** Technicians see only their own site reports, their Subcontractor portal and the projects they are on. */
 const TECH_NAV = [
   { id: 'site-reports', href: '/admin/site-reports', label: 'My site reports' },
   { id: 'subcontractor', href: '/admin/subcontractor', label: 'Subcontractor portal' },
+  { id: 'projects', href: '/admin/my-projects', label: 'My projects' },
 ];
 
 type NavItem = { id: string; href: string; label: string; svg?: string };
@@ -69,7 +71,7 @@ function navFor(u: SessionUser): NavItem[] {
   if (u.isTechnician) return TECH_NAV;
   const core: NavItem[] = NAV.filter((n) => !MANAGER_ONLY.has(n.id) || u.isManager);
   const extra: NavItem[] = addonTabsFor(u).map((t) => ({ id: t.id, href: t.href, label: t.label, svg: t.icon }));
-  const at = core.findIndex((n) => n.id === 'portal') + 1 || core.length;
+  const at = core.findIndex((n) => n.id === 'projects') + 1 || core.findIndex((n) => n.id === 'portal') + 1 || core.length;
   return [...core.slice(0, at), ...extra, ...core.slice(at)];
 }
 
