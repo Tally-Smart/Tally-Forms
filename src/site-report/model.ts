@@ -3,12 +3,11 @@ import { one, query, tx } from '../db.js';
 import { siteReport } from '../forms/site-report.js';
 import { normalizeSubmission, searchText } from '../forms/validate.js';
 import type { FormData, FormDef } from '../forms/types.js';
-import { randomToken } from '../lib/crypto.js';
 import { draftReference, getSubmission, nextReference, withUniqueRetry, type SubmissionRow } from '../lib/submissions.js';
 import type { ImageInfo } from './image.js';
 
-// Site Report drafts: created from the public page, edited through a private link
-// (/f/site-report/<token>) until the technician makes the final submit.
+// Site Report drafts: started in the backend by a technician or a project manager (the owner).
+// The owner edits it until a project manager makes the final submit.
 
 export const MAX_DRAWINGS = 12;
 export const MAX_PHOTOS = 80;
@@ -39,15 +38,6 @@ const FILE_COLS = 'id, kind, position, name, mime, width, height, description, p
 /** Same form, but nothing is required yet: a draft can be saved half filled in. */
 const draftDef: FormDef = { ...siteReport, fields: siteReport.fields.map((f) => ({ ...f, required: false })) };
 
-export function isEditToken(t: string): boolean {
-  return /^[A-Za-z0-9_-]{40,64}$/.test(t);
-}
-
-export async function getByToken(token: string): Promise<SubmissionRow | null> {
-  if (!isEditToken(token)) return null;
-  return one<SubmissionRow>(`SELECT * FROM submissions WHERE edit_token = $1 AND form_slug = $2`, [token, siteReport.slug]);
-}
-
 export async function listFiles(submissionId: string, db?: PoolClient): Promise<ReportFile[]> {
   return (await query<ReportFile>(`SELECT ${FILE_COLS} FROM submission_files WHERE submission_id = $1 ORDER BY kind, position`, [submissionId], db)).rows;
 }
@@ -75,17 +65,39 @@ async function refreshCounts(sub: SubmissionRow, data: FormData, c?: PoolClient)
   return out;
 }
 
-/** A technician starts a report. Returns the private edit token. */
-export async function createReport(data: FormData, meta: { ip: string; userAgent: string }): Promise<{ id: string; reference: string; token: string }> {
-  const token = randomToken();
+/** A signed-in technician or project manager starts a report; they are its owner. */
+export async function createReport(data: FormData, meta: { ownerId: string; ip: string; userAgent: string }): Promise<{ id: string; reference: string }> {
   const reference = draftReference(siteReport);
   const full = { ...data, drawing_count: 0, photo_count: 0 };
   const row = await one<{ id: string }>(
-    `INSERT INTO submissions (form_slug, reference, data, search_text, ip, user_agent, status, email_status, edit_token)
+    `INSERT INTO submissions (form_slug, reference, data, search_text, ip, user_agent, status, email_status, owner_id)
      VALUES ($1, $2, $3, $4, $5, $6, 'draft', 'draft', $7) RETURNING id`,
-    [siteReport.slug, reference, JSON.stringify(full), searchText(siteReport, full, reference), meta.ip, meta.userAgent.slice(0, 300), token],
+    [siteReport.slug, reference, JSON.stringify(full), searchText(siteReport, full, reference), meta.ip, meta.userAgent.slice(0, 300), meta.ownerId],
   );
-  return { id: row!.id, reference, token };
+  return { id: row!.id, reference };
+}
+
+export interface OwnReport {
+  id: string;
+  reference: string;
+  status: string;
+  data: FormData;
+  created_at: Date;
+  finalised_at: Date | null;
+}
+
+/** A technician's own reports, those still open first, newest first. */
+export async function listOwnReports(ownerId: string): Promise<OwnReport[]> {
+  return (
+    await query<OwnReport>(
+      `SELECT id, reference, status, data, created_at, finalised_at
+         FROM submissions
+        WHERE owner_id = $1 AND form_slug = $2
+        ORDER BY (status = 'final'), created_at DESC
+        LIMIT 200`,
+      [ownerId, siteReport.slug],
+    )
+  ).rows;
 }
 
 export class ReportError extends Error {
@@ -194,7 +206,7 @@ export function finalProblems(data: FormData, files: ReportFile[]): string[] {
 
 /**
  * The technician's Submit: the report goes to the project managers as a first draft
- * (still SR-DRAFT-…). The technician's link can no longer change it.
+ * (still SR-DRAFT-…). The technician can still change it until the final submit.
  */
 export async function submitForReview(sub: SubmissionRow): Promise<void> {
   const problems = finalProblems(sub.data, await listFiles(sub.id));

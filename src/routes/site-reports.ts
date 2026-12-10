@@ -3,63 +3,74 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import fastifyStatic from '@fastify/static';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { requireUser } from '../auth.js';
+import { requireStaff, requireUser, type SessionUser } from '../auth.js';
 import { config } from '../config.js';
+import { one } from '../db.js';
 import { siteReport } from '../forms/site-report.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
-import { jsonForScript, raw } from '../lib/html.js';
+import { html, jsonForScript, raw } from '../lib/html.js';
 import { ensurePdf, getSubmission, pdfFileName, refreshExcel, type SubmissionRow } from '../lib/submissions.js';
 import { imageInfo } from '../site-report/image.js';
 import {
   MAX_DRAWINGS, MAX_FILE_BYTES, MAX_PHOTOS, ReportError, addFile, cleanDetails, createReport, deleteFile, finaliseReport,
-  getByToken, getFile, listFiles, saveReport, submitForReview,
+  getFile, listFiles, listOwnReports, saveReport, submitForReview,
 } from '../site-report/model.js';
+import { adminPage, fmtDateTime, icon } from '../views/layout.js';
 
-// Site Report.
-// Technician (public): anyone with the form link can start a report; after that it is reached only
-//   through its private link (/f/site-report/<token>). They add drawings and photos, then press Submit:
-//   the report goes to the project managers as a first draft and the link can no longer change it.
-// Project manager (backend, signed in): /admin/site-reports/<id> opens the same editor. They correct
-//   anything (drawings, photos, marks, descriptions) and make the Final submit: reference, PDF, Excel.
+// Site Report. Only in the backend: you must be signed in (v0.1.17; before that it was a public link).
+// Technician: /admin/site-reports lists the reports they started. They add drawings and photos, save
+//   as they go (and carry on another day), then press Submit: the report goes to the project managers
+//   as a first draft. They can keep changing it until a project manager makes the final submit, and
+//   then open its PDF. They never see anyone else's reports.
+// Project manager (normal user): can start a report too, and opens any report at
+//   /admin/site-reports/<id>. They correct anything and make the Final submit: reference, PDF, Excel.
 //   Then Email now on the submission page, as for the other forms.
 
 type Mode = 'tech' | 'pm';
+const modeOf = (u: SessionUser): Mode => (u.isTechnician ? 'tech' : 'pm');
 
-/** Per-IP limits: reports started, and photos/drawings uploaded, per hour. */
+/** Per-user limit on uploads per hour. */
 function limiter(perHour: number) {
   const hits = new Map<string, number[]>();
   setInterval(() => {
     const now = Date.now();
-    for (const [ip, list] of hits) if (!list.some((t) => now - t < 3600_000)) hits.delete(ip);
+    for (const [k, list] of hits) if (!list.some((t) => now - t < 3600_000)) hits.delete(k);
   }, 600_000).unref();
-  return (ip: string) => {
+  return (key: string) => {
     const now = Date.now();
-    const list = (hits.get(ip) ?? []).filter((t) => now - t < 3600_000);
+    const list = (hits.get(key) ?? []).filter((t) => now - t < 3600_000);
     const ok = list.length < perHour;
     if (ok) list.push(now);
-    hits.set(ip, list);
+    hits.set(key, list);
     return ok;
   };
 }
 
-/** Technicians edit only before they submit; project managers until the final submit. */
-function canEdit(sub: SubmissionRow, mode: Mode): boolean {
-  return mode === 'tech' ? sub.status === 'draft' : sub.status === 'draft' || sub.status === 'review';
+/** Anyone who can open the report can change it until the final submit (Jandre, 2026-12-10). */
+function canEdit(sub: SubmissionRow): boolean {
+  return sub.status === 'draft' || sub.status === 'review';
 }
 
-function editable(sub: SubmissionRow, mode: Mode) {
-  if (canEdit(sub, mode)) return;
-  if (sub.status === 'review') throw new HttpError(409, 'This report has been submitted to the project managers and can no longer be changed here.');
+function editable(sub: SubmissionRow) {
+  if (canEdit(sub)) return;
   throw new HttpError(409, `This report had its final submit as ${sub.reference} and can no longer be changed.`);
 }
 
-async function state(sub: SubmissionRow, mode: Mode) {
+/** The report, if this user may open it: technicians only their own, normal users any. */
+async function findReport(user: SessionUser, id: string): Promise<SubmissionRow | null> {
+  const sub = await getSubmission(id);
+  if (!sub || sub.form_slug !== siteReport.slug) return null;
+  if (user.isTechnician && sub.owner_id !== user.id) return null;
+  return sub;
+}
+
+async function state(sub: SubmissionRow) {
   const files = await listFiles(sub.id);
   return {
     reference: sub.reference,
     status: sub.status,
-    editable: canEdit(sub, mode),
+    editable: canEdit(sub),
     created_at: sub.created_at,
     finalised_at: sub.finalised_at,
     details: {
@@ -84,8 +95,13 @@ async function editorPage(cfg: Record<string, unknown>): Promise<string> {
   return page.replace('<!--FORM_CONFIG-->', raw(`<script>window.TALLY_FORM=${jsonForScript(cfg)};</script>`).value);
 }
 
+const STATUS: Record<string, [string, string]> = {
+  draft: ['wait', 'In progress'],
+  review: ['warn', 'Submitted · awaiting PM'],
+  final: ['ok', 'Final'],
+};
+
 export default async function siteReportRoutes(app: FastifyInstance) {
-  const allowStart = limiter(config.submitPerHour);
   const allowUpload = limiter(600);
 
   // pdf.js turns PDF drawings into pictures in the browser. Served from the installed package.
@@ -95,121 +111,139 @@ export default async function siteReportRoutes(app: FastifyInstance) {
   // Pictures arrive as the raw request body.
   app.addContentTypeParser(['image/jpeg', 'image/png', 'image/webp'], { parseAs: 'buffer', bodyLimit: MAX_FILE_BYTES }, (_req, body, done) => done(null, body));
 
+  const toLogin = (req: FastifyRequest, reply: FastifyReply) =>
+    reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}${req.sessionIdleExpired ? '&idle=1' : ''}`);
+  const sendPage = (reply: FastifyReply, out: string) => reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(out);
+
+  // ------------------------------------------------------------------ old public links
+  // The form used to be public. Old links (and the "Choose a form" card) now lead to the sign-in.
+  app.get(`/f/${siteReport.slug}`, async (_req, reply) => reply.redirect('/admin/site-reports/new'));
+  app.get(`/f/${siteReport.slug}/:token`, async (_req, reply) => reply.redirect('/admin/site-reports'));
+
   // ------------------------------------------------------------------ pages
-  app.get<{ Params: { token: string } }>(`/f/${siteReport.slug}/:token`, async (_req, reply) => {
-    const out = await editorPage({ slug: siteReport.slug, title: siteReport.title, prefix: siteReport.prefix, prefill: [], mode: 'tech' });
-    return reply
-      .type('text/html; charset=utf-8')
-      .header('cache-control', 'no-store')
-      // The link is private: keep it out of Referer headers and search engines.
-      .header('referrer-policy', 'no-referrer')
-      .header('x-robots-tag', 'noindex')
-      .send(out);
+  // Technician: their own reports. Project managers find site reports under Submissions.
+  app.get('/admin/site-reports', async (req, reply) => {
+    if (!req.user) return toLogin(req, reply);
+    const user = req.user;
+    if (!user.isTechnician) return reply.redirect(`/admin/submissions?form=${siteReport.slug}`);
+    const rows = await listOwnReports(user.id);
+    const open = rows.filter((r) => r.status !== 'final').length;
+    const body = html`
+      <div class="toolbar">
+        <p class="muted">${rows.length ? `${rows.length} report${rows.length === 1 ? '' : 's'}, ${open} still open` : 'You have not started a site report yet.'}</p>
+        <span class="grow"></span>
+        <a class="btn btn-primary" href="/admin/site-reports/new">${icon('plus')}New site report</a>
+      </div>
+      <p class="hint">Reports save as you go, so you can carry on another day. Press <b>Submit</b> when you are done: the project manager checks it and makes the final submit, which makes the PDF. Until then you can still make changes.</p>
+      <div class="table-wrap"><table class="grid sr-list">
+        <thead><tr><th>Site</th><th>Client</th><th>Report date</th><th>Photos</th><th>Reference</th><th>Status</th><th></th></tr></thead>
+        <tbody>${
+          rows.length
+            ? rows.map((r) => {
+                const [cls, label] = STATUS[r.status] ?? ['warn', r.status];
+                return html`<tr data-href="/admin/site-reports/${r.id}">
+                  <td><b>${String(r.data.site_name ?? '') || '—'}</b><span class="muted">Started ${fmtDateTime(r.created_at)}</span></td>
+                  <td>${String(r.data.client ?? '') || '—'}</td>
+                  <td class="nowrap">${String(r.data.report_date ?? '') || '—'}</td>
+                  <td>${String(r.data.photo_count ?? 0)}</td>
+                  <td class="ref nowrap">${r.reference}</td>
+                  <td><span class="pill ${cls}">${label}</span></td>
+                  <td class="nowrap"><a href="/admin/site-reports/${r.id}">${r.status === 'final' ? 'Open PDF' : 'Continue'}</a></td></tr>`;
+              })
+            : html`<tr><td colspan="7" class="empty">No site reports yet. Press <b>New site report</b> to start one.</td></tr>`
+        }</tbody></table></div>`;
+    return sendPage(reply, adminPage({ title: 'My site reports', active: 'site-reports', user, body }));
+  });
+
+  // Start a report (technician or project manager).
+  app.get('/admin/site-reports/new', async (req, reply) => {
+    if (!req.user) return toLogin(req, reply);
+    const u = req.user;
+    const back = u.isTechnician ? '/admin/site-reports' : `/admin/submissions?form=${siteReport.slug}`;
+    return sendPage(reply, await editorPage({ slug: siteReport.slug, title: siteReport.title, mode: modeOf(u), id: null, user: u.name, email: u.email, technician: u.isTechnician ? u.name : '', back }));
   });
 
   app.get<{ Params: { id: string } }>('/admin/site-reports/:id', async (req, reply) => {
-    if (!req.user) return reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}${req.sessionIdleExpired ? '&idle=1' : ''}`);
-    const sub = await getSubmission(req.params.id);
-    if (!sub || sub.form_slug !== siteReport.slug) return reply.status(404).send('Not found');
-    if (sub.status === 'final') return reply.redirect(`/admin/submissions/${sub.id}`);
-    const out = await editorPage({
-      slug: siteReport.slug, title: siteReport.title, prefix: siteReport.prefix, prefill: [], mode: 'pm',
-      id: sub.id, user: req.user.name, back: `/admin/submissions/${sub.id}`,
-    });
-    return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(out);
+    if (!req.user) return toLogin(req, reply);
+    const u = req.user;
+    const sub = await findReport(u, req.params.id);
+    if (!sub) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin">Back to Tally Forms</a></p>');
+    if (!u.isTechnician && sub.status === 'final') return reply.redirect(`/admin/submissions/${sub.id}`);
+    const back = u.isTechnician ? '/admin/site-reports' : `/admin/submissions/${sub.id}`;
+    return sendPage(reply, await editorPage({ slug: siteReport.slug, title: siteReport.title, mode: modeOf(u), id: sub.id, user: u.name, email: u.email, back }));
   });
 
-  // ------------------------------------------------------------------ technician: start
-  app.post('/api/site-reports', async (req, reply) => {
-    const body = (req.body ?? {}) as { details?: unknown; hp?: unknown };
-    if (typeof body.hp === 'string' && body.hp !== '') throw new HttpError(400, 'The report could not be started. Please try again.');
-    if (!allowStart(req.ip)) throw new HttpError(429, 'Too many reports started from this device. Please try again later.');
+  // ------------------------------------------------------------------ start
+  app.post('/api/admin/site-reports', async (req, reply) => {
+    const u = requireUser(req);
+    const body = (req.body ?? {}) as { details?: unknown };
     const { data, errors } = cleanDetails(body.details, true);
     if (errors.length) throw new HttpError(400, 'Please check the site details', errors);
-    const r = await createReport(data, { ip: req.ip, userAgent: String(req.headers['user-agent'] ?? '') });
-    req.log.info({ reference: r.reference }, 'Site report started');
-    return reply.status(201).send({ token: r.token, reference: r.reference });
+    const r = await createReport(data, { ownerId: u.id, ip: req.ip, userAgent: String(req.headers['user-agent'] ?? '') });
+    req.log.info({ reference: r.reference, by: u.name }, 'Site report started');
+    return reply.status(201).send({ id: r.id, reference: r.reference });
   });
 
-  // ------------------------------------------------------------------ editing, for both
-  // Technician: /api/site-reports/<token>/…   Project manager: /api/admin/site-reports/<id>/…
-  const sides: { mode: Mode; base: string; find: (req: FastifyRequest<{ Params: { key: string } }>) => Promise<SubmissionRow> }[] = [
-    {
-      mode: 'tech',
-      base: '/api/site-reports/:key',
-      find: async (req) => {
-        const sub = await getByToken(req.params.key);
-        if (!sub) throw new HttpError(404, 'This report link is not valid. It may have been deleted.');
-        return sub;
-      },
-    },
-    {
-      mode: 'pm',
-      base: '/api/admin/site-reports/:key',
-      find: async (req) => {
-        requireUser(req);
-        const sub = await getSubmission(req.params.key);
-        if (!sub || sub.form_slug !== siteReport.slug) throw new HttpError(404, 'Report not found');
-        return sub;
-      },
-    },
-  ];
+  // ------------------------------------------------------------------ editing
+  type Req<P = object> = FastifyRequest<{ Params: { key: string } & P; Querystring: { kind?: string; name?: string; download?: string } }>;
+  const base = '/api/admin/site-reports/:key';
+  const find = async (req: FastifyRequest<{ Params: { key: string } }>) => {
+    const sub = await findReport(requireUser(req), req.params.key);
+    if (!sub) throw new HttpError(404, 'Report not found');
+    return sub;
+  };
 
-  for (const { mode, base, find } of sides) {
-    type Req<P = object> = FastifyRequest<{ Params: { key: string } & P; Querystring: { kind?: string; name?: string; download?: string } }>;
+  app.get(base, async (req: Req, reply: FastifyReply) => {
+    const sub = await find(req);
+    return reply.header('cache-control', 'no-store').send(await state(sub));
+  });
 
-    app.get(base, async (req: Req, reply: FastifyReply) => {
-      const sub = await find(req);
-      return reply.header('cache-control', 'no-store').send(await state(sub, mode));
-    });
+  app.put(base, async (req: Req) => {
+    const sub = await find(req);
+    editable(sub);
+    const { errors } = await saveReport(sub, req.body);
+    if (errors.length) throw new HttpError(400, 'Please check the site details', errors);
+    return { ok: true, saved_at: new Date().toISOString() };
+  });
 
-    app.put(base, async (req: Req) => {
-      const sub = await find(req);
-      editable(sub, mode);
-      const { errors } = await saveReport(sub, req.body);
-      if (errors.length) throw new HttpError(400, 'Please check the site details', errors);
-      return { ok: true, saved_at: new Date().toISOString() };
-    });
+  app.post(`${base}/files`, async (req: Req, reply: FastifyReply) => {
+    const sub = await find(req);
+    editable(sub);
+    if (!allowUpload(requireUser(req).id)) throw new HttpError(429, 'Too many uploads in the last hour. Please try again later.');
+    const kind = req.query.kind === 'drawing' ? 'drawing' : req.query.kind === 'photo' ? 'photo' : null;
+    if (!kind) throw new HttpError(400, 'Say whether this is a drawing or a photo');
+    const bytes = req.body;
+    if (!Buffer.isBuffer(bytes) || !bytes.length) throw new HttpError(400, 'Send the picture as a JPEG, PNG or WebP image');
+    const info = imageInfo(bytes);
+    if (!info) throw new HttpError(400, 'That file is not a picture this form can use (JPEG, PNG or WebP).');
+    try {
+      const f = await addFile(sub, kind, info, bytes, String(req.query.name ?? ''));
+      return reply.status(201).send({ id: f.id, width: f.width, height: f.height, name: f.name });
+    } catch (e) {
+      if (e instanceof ReportError) throw new HttpError(400, e.message);
+      throw e;
+    }
+  });
 
-    app.post(`${base}/files`, async (req: Req, reply: FastifyReply) => {
-      const sub = await find(req);
-      editable(sub, mode);
-      if (!allowUpload(req.ip)) throw new HttpError(429, 'Too many uploads from this device. Please try again later.');
-      const kind = req.query.kind === 'drawing' ? 'drawing' : req.query.kind === 'photo' ? 'photo' : null;
-      if (!kind) throw new HttpError(400, 'Say whether this is a drawing or a photo');
-      const bytes = req.body;
-      if (!Buffer.isBuffer(bytes) || !bytes.length) throw new HttpError(400, 'Send the picture as a JPEG, PNG or WebP image');
-      const info = imageInfo(bytes);
-      if (!info) throw new HttpError(400, 'That file is not a picture this form can use (JPEG, PNG or WebP).');
-      try {
-        const f = await addFile(sub, kind, info, bytes, String(req.query.name ?? ''));
-        return reply.status(201).send({ id: f.id, width: f.width, height: f.height, name: f.name });
-      } catch (e) {
-        if (e instanceof ReportError) throw new HttpError(400, e.message);
-        throw e;
-      }
-    });
+  app.get(`${base}/files/:fid`, async (req: Req<{ fid: string }>, reply: FastifyReply) => {
+    const sub = await find(req);
+    const f = await getFile(sub.id, req.params.fid);
+    if (!f) throw new HttpError(404, 'Picture not found');
+    // A file never changes once uploaded, so the browser can keep it.
+    return reply.type(f.mime).header('cache-control', 'private, max-age=604800, immutable').send(f.bytes);
+  });
 
-    app.get(`${base}/files/:fid`, async (req: Req<{ fid: string }>, reply: FastifyReply) => {
-      const sub = await find(req);
-      const f = await getFile(sub.id, req.params.fid);
-      if (!f) throw new HttpError(404, 'Picture not found');
-      // A file never changes once uploaded, so the browser can keep it.
-      return reply.type(f.mime).header('cache-control', 'private, max-age=604800, immutable').send(f.bytes);
-    });
+  app.delete(`${base}/files/:fid`, async (req: Req<{ fid: string }>) => {
+    const sub = await find(req);
+    editable(sub);
+    await deleteFile(sub, req.params.fid);
+    return { ok: true };
+  });
 
-    app.delete(`${base}/files/:fid`, async (req: Req<{ fid: string }>) => {
-      const sub = await find(req);
-      editable(sub, mode);
-      await deleteFile(sub, req.params.fid);
-      return { ok: true };
-    });
-  }
-
-  // ------------------------------------------------------------------ technician: Submit (first draft)
-  app.post<{ Params: { key: string } }>('/api/site-reports/:key/submit', async (req) => {
-    const sub = await sides[0].find(req);
-    editable(sub, 'tech');
+  // ------------------------------------------------------------------ Submit (first draft, to the project managers)
+  app.post<{ Params: { key: string } }>(`${base}/submit`, async (req) => {
+    const sub = await find(req);
+    if (sub.status !== 'draft') throw new HttpError(409, sub.status === 'review' ? 'This report has already been submitted.' : `This report had its final submit as ${sub.reference}.`);
     // Save what is on screen first, then check it is complete.
     if (req.body && typeof req.body === 'object') {
       const { errors } = await saveReport(sub, req.body);
@@ -221,14 +255,16 @@ export default async function siteReportRoutes(app: FastifyInstance) {
       if (e instanceof ReportError) throw new HttpError(400, e.message, e.details);
       throw e;
     }
+    await audit(req, { action: 'submission.submit', summary: `Submitted site report ${sub.reference} for review` });
     req.log.info({ reference: sub.reference }, 'Site report submitted for review');
     return { ok: true, reference: sub.reference };
   });
 
   // ------------------------------------------------------------------ project manager: Final submit
-  app.post<{ Params: { key: string } }>('/api/admin/site-reports/:key/finalise', async (req) => {
-    const sub = await sides[1].find(req);
-    editable(sub, 'pm');
+  app.post<{ Params: { key: string } }>(`${base}/finalise`, async (req) => {
+    const u = requireStaff(req);
+    const sub = await find(req);
+    editable(sub);
     if (req.body && typeof req.body === 'object') {
       const { errors } = await saveReport(sub, req.body);
       if (errors.length) throw new HttpError(400, 'Please check the site details', errors);
@@ -236,7 +272,7 @@ export default async function siteReportRoutes(app: FastifyInstance) {
     const before = sub.reference;
     let done: SubmissionRow;
     try {
-      done = await finaliseReport(sub, requireUser(req).name);
+      done = await finaliseReport(sub, u.name);
     } catch (e) {
       if (e instanceof ReportError) throw new HttpError(409, e.message, e.details);
       throw e;
@@ -251,9 +287,9 @@ export default async function siteReportRoutes(app: FastifyInstance) {
     return { ok: true, id: done.id, reference: done.reference };
   });
 
-  // The technician can open the PDF from their link once the project manager has made the final submit.
-  app.get<{ Params: { key: string }; Querystring: { download?: string } }>('/api/site-reports/:key/pdf', async (req, reply) => {
-    const sub = await sides[0].find(req);
+  // The PDF, once a project manager has made the final submit (technicians open it from here).
+  app.get<{ Params: { key: string }; Querystring: { download?: string } }>(`${base}/pdf`, async (req, reply) => {
+    const sub = await find(req);
     if (sub.status !== 'final') throw new HttpError(400, 'The PDF is made when the project manager makes the final submit.');
     const pdf = await ensurePdf(sub);
     const name = pdfFileName(siteReport, sub).replace(/[^\x20-\x7e]/g, '-').replace(/"/g, '');
@@ -263,4 +299,11 @@ export default async function siteReportRoutes(app: FastifyInstance) {
       .header('content-disposition', `${req.query.download ? 'attachment' : 'inline'}; filename="${name}"`)
       .send(pdf);
   });
+}
+
+/** Name of the user who started a report, for the submission page. */
+export async function ownerName(sub: SubmissionRow): Promise<{ name: string; technician: boolean } | null> {
+  if (!sub.owner_id) return null;
+  const u = await one<{ name: string; role: string }>('SELECT name, role FROM users WHERE id = $1', [sub.owner_id]);
+  return u ? { name: u.name, technician: u.role === 'technician' } : null;
 }

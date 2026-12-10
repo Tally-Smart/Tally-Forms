@@ -121,11 +121,14 @@ export default async function adminApi(app: FastifyInstance) {
 
   // ------------------------------------------------------------ users
   app.post('/api/admin/users', async (req) => {
-    const body = parse(z.object({ name: z.string().trim().min(1).max(100), email: z.string().trim().toLowerCase().email(), password }), req.body);
+    const body = parse(
+      z.object({ name: z.string().trim().min(1).max(100), email: z.string().trim().toLowerCase().email(), password, role: z.enum(['user', 'technician']).default('user') }),
+      req.body,
+    );
     const exists = await one('SELECT 1 FROM users WHERE email = $1', [body.email]);
     if (exists) throw new HttpError(409, 'A user with that email already exists');
-    await query('INSERT INTO users (name, email, password_hash) VALUES ($1, $2, $3)', [body.name, body.email, await hashPassword(body.password)]);
-    await audit(req, { action: 'user.create', summary: `Added user ${body.name} (${body.email})` });
+    await query('INSERT INTO users (name, email, password_hash, role) VALUES ($1, $2, $3, $4)', [body.name, body.email, await hashPassword(body.password), body.role]);
+    await audit(req, { action: 'user.create', summary: `Added ${body.role === 'technician' ? 'technician' : 'user'} ${body.name} (${body.email})` });
     await ensureDeveloper(); // the developer's account may be added after the first start
     return { ok: true };
   });
@@ -133,11 +136,27 @@ export default async function adminApi(app: FastifyInstance) {
   // Hand the developer role to someone else. Only the developer can do this, so there is always exactly one.
   app.post<{ Params: { id: string } }>('/api/admin/users/:id/developer', async (req) => {
     const me = requireDeveloper(req);
-    const u = await one<{ id: string; name: string; email: string }>('SELECT id, name, email FROM users WHERE id = $1 AND active', [req.params.id]);
+    const u = await one<{ id: string; name: string; email: string; role: string }>('SELECT id, name, email, role FROM users WHERE id = $1 AND active', [req.params.id]);
     if (!u) throw new HttpError(404, 'User not found or disabled');
+    if (u.role === 'technician') throw new HttpError(400, 'A technician cannot be the developer. Make them a normal user first.');
     if (u.id === me.id) return { ok: true };
     await setDeveloper(u.id);
     await audit(req, { action: 'user.developer', summary: `${me.name} made ${u.name} (${u.email}) the developer` });
+    return { ok: true };
+  });
+
+  // Technician or normal user. They are signed out so the new access applies straight away.
+  app.post<{ Params: { id: string } }>('/api/admin/users/:id/role', async (req) => {
+    const me = requireUser(req);
+    const body = parse(z.object({ role: z.enum(['user', 'technician']) }), req.body);
+    if (req.params.id === me.id) throw new HttpError(400, 'You cannot change your own access');
+    const u = await one<{ name: string; email: string; is_developer: boolean; role: string }>('SELECT name, email, is_developer, role FROM users WHERE id = $1', [req.params.id]);
+    if (!u) throw new HttpError(404, 'User not found');
+    if (u.is_developer && body.role === 'technician') throw new HttpError(400, 'The developer cannot be a technician. Make someone else the developer first.');
+    if (u.role === body.role) return { ok: true };
+    await query('UPDATE users SET role = $2, updated_at = now() WHERE id = $1', [req.params.id, body.role]);
+    await query('DELETE FROM sessions WHERE user_id = $1', [req.params.id]);
+    await audit(req, { action: 'user.role', summary: `Made ${u.name} (${u.email}) ${body.role === 'technician' ? 'a technician' : 'a normal user'}` });
     return { ok: true };
   });
 

@@ -10,14 +10,6 @@
 #save-state.ok{color:var(--ok)}
 
 /* Reports on this device */
-.mine-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.mine-list li{display:flex;align-items:center;gap:12px;border:1px solid var(--field-line);border-radius:var(--radius-sm);padding:10px 12px}
-.mine-list .m-main{flex:1;min-width:0;text-decoration:none;color:inherit}
-.mine-list b{display:block;font:700 14.5px var(--font-head)}
-.mine-list small{color:var(--label);font-size:12.5px}
-.mine-list .tag{font:800 10.5px var(--font-head);letter-spacing:.05em;text-transform:uppercase;padding:3px 8px;border-radius:6px;background:#FEF3C7;color:#92400E;white-space:nowrap}
-.mine-list .tag.final{background:var(--ok-soft);color:#166534}
-.mine-list .btn{padding:8px 14px;font-size:13px}
 
 /* Drawings */
 .dw-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
@@ -96,3 +88,12 @@
   .pin-bar .grow{display:none}
   .pin-bar [data-pin-save]{flex:1}
 }
+
+/* ---------- Backend only (v0.1.17): submitted note, sign in again ---------- */
+.review-note{background:#FEF3C7;color:#92400E;border-radius:var(--radius-sm);padding:12px 14px;margin:0 0 14px;font-size:14px}
+.auth-wrap{position:fixed;inset:0;z-index:50;background:rgba(20,20,22,.55);display:grid;place-items:center;padding:16px}
+.auth-box{background:var(--card);border-radius:var(--radius);padding:22px;width:min(400px,100%);display:grid;gap:12px;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.auth-box h2{margin:0;font:800 20px var(--font-head)}
+.auth-box p{margin:0;color:var(--muted);font-size:14px}
+.auth-box .field{display:grid;gap:5px}
+.auth-box .field span{font:700 12.5px var(--font-head);color:var(--label)}

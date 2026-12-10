@@ -50,10 +50,14 @@ function landingPage(): string {
   <div class="title"><h1>Choose a form</h1></div>
   <p class="intro">Fill these in on your phone, tablet or computer and get them signed on the spot.</p>
   <div class="choose">${FORMS.map(
-    (f) => html`<a class="choice" href="/f/${f.slug}">
-      <span class="kick">${f.prefix}</span><h2>${f.title}</h2><p>${f.description}</p>
+    (f) => {
+      // Site reports are only in the backend: technicians and project managers sign in first.
+      const signIn = f.kind === 'site-report';
+      return html`<a class="choice" href="${signIn ? '/admin/site-reports/new' : `/f/${f.slug}`}">
+      <span class="kick">${f.prefix}${signIn ? ' · Sign-in needed' : ''}</span><h2>${f.title}</h2><p>${f.description}</p>
       <ul>${f.sections.map((s) => html`<li>${s.title}</li>`)}</ul>
-      <span class="btn btn-primary go">Open form →</span></a>`,
+      <span class="btn btn-primary go">${signIn ? 'Sign in to start →' : 'Open form →'}</span></a>`;
+    },
   )}</div>
   <footer class="foot"><span>Tally Solutions (Pty) Ltd · Irene, Pretoria</span><span>www.tallysolutions.co.za</span></footer>
 </main></body></html>`.value;
@@ -80,7 +84,7 @@ export default async function publicRoutes(app: FastifyInstance) {
 
   app.post<{ Params: { slug: string } }>('/api/forms/:slug/submissions', async (req, reply) => {
     const def = getForm(req.params.slug);
-    if (!def) throw new HttpError(404, 'Form not found');
+    if (!def || def.kind === 'site-report') throw new HttpError(404, 'Form not found');
     const body = (req.body ?? {}) as { data?: unknown; hp?: unknown; ms?: unknown; photos?: unknown };
     // Spam traps: a hidden field people never see, and forms filled in impossibly fast.
     if ((typeof body.hp === 'string' && body.hp !== '') || (typeof body.ms === 'number' && body.ms < 2500)) {
