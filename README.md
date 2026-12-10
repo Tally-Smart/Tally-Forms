@@ -56,7 +56,7 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
     emailed the decision (PDF attached). Employees can cancel their own request while it is in review. Staff apply and see
     only their own requests in the **Employee portal** (`/admin/portal`); **Leave requests** (all requests, Accept/Deny,
     Excel) is in the manager-only **Manager portal**. **Leave days left**: the manager sets a balance per employee under
-    Employees; accepted Vacation leave is taken off it automatically (saving a new number restarts the count). **Excel report**: accepted days per person per year by type, and every request.
+    Employees; accepted Vacation and Other leave is taken off it automatically (saving a new number restarts the count). **Excel report**: accepted days per person per year by type, and every request.
   - Overtime (`/admin/portal/overtime/new`, backend only) – staff ask for overtime, or claim overtime already worked: project
     or job, optional TALQ/job number, work done, one line per day (date, start, end, break; a shift may run past midnight),
     hours counted automatically, and a signature. Each day shows its rate for information (2x on Sundays and SA public

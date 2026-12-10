@@ -112,7 +112,7 @@ export function isShortNotice(type: LeaveType, lastDayAtWork: string, today = to
 }
 
 /** Leave types that come off the Leave days left balance. */
-export const BALANCE_TYPES: LeaveType[] = ['vacation'];
+export const BALANCE_TYPES: LeaveType[] = ['vacation', 'other'];
 
 /** "Fri 25 Jul 2025" */
 export function fmtDay(iso: string | Date): string {

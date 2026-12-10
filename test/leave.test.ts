@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { technicianMay } from '../src/auth.js';
 import { easterSunday, publicHolidays } from '../src/leave/holidays.js';
-import { STATUSES, TYPES, addDays, leaveDays, offRange, workingSpan, decisionSchema, isShortNotice, leaveMail, newLeaveSchema, reference, todaySA, workingDays, workingDaysBetween, type LeaveRow } from '../src/leave/model.js';
+import { BALANCE_TYPES, STATUSES, TYPES, addDays, leaveDays, offRange, workingSpan, decisionSchema, isShortNotice, leaveMail, newLeaveSchema, reference, todaySA, workingDays, workingDaysBetween, type LeaveRow } from '../src/leave/model.js';
 
 const SIG = { type: 'typed', text: 'Chris Scrooby' };
 
@@ -148,4 +148,8 @@ test('for now the developer has manager rights too', async () => {
   assert.equal(hasManagerRights({ is_manager: true, is_developer: false }), true);
   assert.equal(hasManagerRights({ is_manager: false, is_developer: true }), true);
   assert.equal(hasManagerRights({ is_manager: false, is_developer: false }), false);
+});
+
+test('Vacation and Other leave come off Leave days left (Jandre\'s choice); sick, family and unpaid do not', () => {
+  assert.deepEqual([...BALANCE_TYPES].sort(), ['other', 'vacation']);
 });
