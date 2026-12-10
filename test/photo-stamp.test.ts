@@ -31,7 +31,7 @@ test('the report shows when and where, or says it is not available', () => {
   assert.match(out, /09 Dec 2026, 14:22:10/);
   assert.match(out, /-25\.781233, 28\.276533/);
   assert.match(out, /±8 m/);
-  assert.match(out, /google\.com\/maps\?q=-25\.781233,28\.276533/);
+  assert.match(out, /openstreetmap\.org\/\?mlat=-25\.781233&amp;mlon=28\.276533#map=18\/-25\.781233\/28\.276533/);
   const none = stampHtml({ taken_at: null, taken_source: null, lat: null, lng: null, geo_accuracy: null, geo_source: null }).value;
   assert.match(none, /Time not available/);
   assert.match(none, /Location not available/);

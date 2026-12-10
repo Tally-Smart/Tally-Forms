@@ -26,7 +26,7 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
   forms. The technician then sees it as Final and can open the PDF. If the 5-minute idle sign-out hits while a report is open,
   the editor asks for the password again on the spot and nothing on screen is lost.
   **Photo time and location** (v0.1.18): each photo keeps when and where it was taken, shown under it in the editor and
-  the PDF (with a map link). Read from the photo's EXIF data where present; otherwise the phone's clock and GPS when
+  the PDF (the location opens OpenStreetMap with a marker on the spot). Read from the photo's EXIF data where present; otherwise the phone's clock and GPS when
   the photo is added (Take photo, or a gallery photo from the last 30 minutes). Location blocked or no fix: the photo
   is still added and shows "Location not available".
   Drawings and photos are kept in the database (`submission_files`). The backend shows unsubmitted reports as **In progress**.

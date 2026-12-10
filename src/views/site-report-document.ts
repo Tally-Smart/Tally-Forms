@@ -79,6 +79,12 @@ export function fmtTaken(d: Date): string {
   return d.toLocaleString('en-ZA', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Africa/Johannesburg' });
 }
 
+/** OpenStreetMap at street level with a marker on the spot (Jandre's choice, v0.1.20). */
+export function osmUrl(lat: number, lng: number): string {
+  const a = lat.toFixed(6), b = lng.toFixed(6);
+  return `https://www.openstreetmap.org/?mlat=${a}&mlon=${b}#map=18/${a}/${b}`;
+}
+
 /** When and where a photo was taken, under its description. */
 export function stampHtml(p: Pick<ReportFile, 'taken_at' | 'taken_source' | 'lat' | 'lng' | 'geo_accuracy' | 'geo_source'>): Raw {
   const time = p.taken_at
@@ -86,7 +92,7 @@ export function stampHtml(p: Pick<ReportFile, 'taken_at' | 'taken_source' | 'lat
     : html`<div>Time not available</div>`;
   const place =
     p.lat != null && p.lng != null
-      ? html`<div>Location <a href="https://www.google.com/maps?q=${p.lat.toFixed(6)},${p.lng.toFixed(6)}">${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}</a>${p.geo_accuracy != null ? ` ±${Math.round(p.geo_accuracy)} m` : ''} <small>(${SOURCE[p.geo_source ?? 'device']})</small></div>`
+      ? html`<div>Location <a href="${osmUrl(p.lat, p.lng)}" target="_blank" rel="noopener">${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}</a>${p.geo_accuracy != null ? ` ±${Math.round(p.geo_accuracy)} m` : ''} <small>(${SOURCE[p.geo_source ?? 'device']})</small></div>`
       : html`<div>Location not available</div>`;
   return html`<div class="ph-stamp">${time}${place}</div>`;
 }

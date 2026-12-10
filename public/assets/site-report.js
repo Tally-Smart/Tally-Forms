@@ -229,7 +229,7 @@
     box.append(el('span', '', s.taken_at ? `🕒 ${fmtTaken(s.taken_at)}` : '🕒 Time not available'));
     if (s.lat !== null && s.lng !== null) {
       const a = el('a', '', `📍 ${s.lat.toFixed(5)}, ${s.lng.toFixed(5)}${s.accuracy !== null ? ` ±${Math.round(s.accuracy)} m` : ''}`);
-      a.href = `https://www.google.com/maps?q=${s.lat},${s.lng}`; a.target = '_blank'; a.rel = 'noopener';
+      a.href = `https://www.openstreetmap.org/?mlat=${s.lat.toFixed(6)}&mlon=${s.lng.toFixed(6)}#map=18/${s.lat.toFixed(6)}/${s.lng.toFixed(6)}`; a.target = '_blank'; a.rel = 'noopener'; // OpenStreetMap with a marker
       a.title = s.geo_source === 'photo' ? 'Location from the photo' : "The phone's location when the photo was added";
       box.append(a);
     } else box.append(el('span', 'none', '📍 Location not available'));
