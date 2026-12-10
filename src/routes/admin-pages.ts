@@ -380,14 +380,15 @@ export default async function adminPages(app: FastifyInstance) {
     const user = pageUser(req, reply);
     if (!user) return;
     const users = (await query(`SELECT id, name, email, active, is_developer, is_manager, role, last_login_at, created_at FROM users ORDER BY active DESC, (role = 'technician'), name`)).rows;
-    const body = html`
-      <p class="muted"><b>Users</b> (project managers) can do everything in the backend, except that only the <b>developer</b> can update the status of suggestions, and only the <b>manager</b> can accept or deny leave. There is one of each.
-        <b>Technicians</b> only see Site Reports, and only the reports they started themselves: they save as they go, Submit when done, and a user makes the final submit.</p>
-      <div class="table-wrap"><table class="grid">
-        <thead><tr><th>Name</th><th>Email</th><th>Access</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
-        <tbody>${users.map(
-          (u) => html`<tr class="${u.active ? '' : 'dim'}"><td><b>${u.name}</b>${u.id === user.id ? html` <span class="pill">You</span>` : ''}${u.is_developer ? html` <span class="pill dev">Developer</span>` : ''}${u.is_manager ? html` <span class="pill mgr">Manager</span>` : ''}</td><td>${u.email}</td>
-            <td>${u.role === 'technician' ? html`<span class="pill tech">Technician</span>` : html`<span class="pill">User</span>`}</td>
+    // Two boxes: users (with any extra roles, e.g. developer or manager) and technicians.
+    const staff = users.filter((u) => u.role !== 'technician');
+    const techs = users.filter((u) => u.role === 'technician');
+    const row = (u: (typeof users)[number]) => html`<tr class="${u.active ? '' : 'dim'}"><td><b>${u.name}</b>${u.id === user.id ? html` <span class="pill">You</span>` : ''}</td><td>${u.email}</td>
+            <td class="roles">${u.role === 'technician'
+              ? html`<span class="pill tech">Technician</span>`
+              : u.is_developer || u.is_manager
+                ? html`${u.is_manager ? html`<span class="pill mgr">Manager</span>` : ''}${u.is_developer ? html`<span class="pill dev">Developer</span>` : ''}`
+                : html`<span class="pill">User</span>`}</td>
             <td>${u.active ? html`<span class="pill ok">Active</span>` : html`<span class="pill">Disabled</span>`}</td><td class="nowrap">${fmtDateTime(u.last_login_at)}</td>
             <td class="nowrap actions">${
               u.id === user.id
@@ -399,8 +400,23 @@ export default async function adminPages(app: FastifyInstance) {
                    ${user.isDeveloper && u.active && u.role !== 'technician' ? html`<button class="link" data-api="/api/admin/users/${u.id}/developer" data-confirm="Make ${u.name} the developer? You will no longer be able to update the status of suggestions." data-done="reload" data-ok="Developer changed">Make developer</button>` : ''}
                    ${user.isManager && u.active && u.role !== 'technician' ? html`<button class="link" data-api="/api/admin/users/${u.id}/manager" data-confirm="Make ${u.name} the manager? They will accept or deny leave, and you no longer can." data-done="reload" data-ok="Manager changed">Make manager</button>` : ''}
                    <button class="link" data-api="/api/admin/users/${u.id}" data-body='${raw(JSON.stringify({ active: !u.active }))}' data-done="reload" ${u.active ? raw(`data-confirm="Disable this user? They are signed out straight away."`) : ''}>${u.active ? 'Disable' : 'Enable'}</button>`
-            }</td></tr>`,
-        )}</tbody></table></div>
+            }</td></tr>`;
+    const body = html`
+      <section class="card user-box">
+        <div class="card-h"><h2>Users</h2><span class="pill">${staff.length}</span></div>
+        <p class="hint">Project managers and office staff. They can do everything in the backend, except that only the <b>developer</b> updates the status of suggestions
+          and only the <b>manager</b> accepts or denies leave. There is one of each, and both stay normal users.</p>
+        <div class="table-wrap"><table class="grid">
+          <thead><tr><th>Name</th><th>Email</th><th>Roles</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
+          <tbody>${staff.length ? staff.map(row) : html`<tr><td colspan="6" class="empty">No users yet.</td></tr>`}</tbody></table></div>
+      </section>
+      <section class="card user-box">
+        <div class="card-h"><h2>Technicians</h2><span class="pill tech">${techs.length}</span></div>
+        <p class="hint">Technicians only see Site Reports, and only the reports they started themselves: they save as they go, Submit when done, and a user makes the final submit.</p>
+        <div class="table-wrap"><table class="grid">
+          <thead><tr><th>Name</th><th>Email</th><th>Access</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
+          <tbody>${techs.length ? techs.map(row) : html`<tr><td colspan="6" class="empty">No technicians yet. Add one below and choose Technician.</td></tr>`}</tbody></table></div>
+      </section>
       <section class="card narrow">
         <h2>Add a user</h2>
         <form data-api="/api/admin/users" data-done="reload" data-ok="User added" class="stack-form">

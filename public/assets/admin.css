@@ -299,6 +299,13 @@ select.track:focus{outline:none;box-shadow:0 0 0 3px rgba(214,0,0,.12)}
 
 /* ---------- Leave ---------- */
 .pill.mgr{background:var(--ok-bg);color:var(--ok)}
+.user-box{margin-bottom:16px}
+.user-box .table-wrap{margin-top:10px}
+.user-box .card-h .pill{margin-left:2px}
+td.roles{white-space:nowrap}
+.user-box td:first-child{white-space:nowrap}
+.user-box td.actions{white-space:normal;flex-wrap:wrap;justify-content:flex-end;gap:4px 14px}
+td.roles .pill+.pill{margin-left:6px}
 .tone-grey{color:var(--label)}
 .leave-form{max-width:860px}
 .leave-form .review-actions{position:static}
