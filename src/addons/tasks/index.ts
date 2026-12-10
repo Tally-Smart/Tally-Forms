@@ -16,7 +16,7 @@ const tasks: Addon = {
     href: '/admin/tasks',
     label: 'Tasks',
     icon: '<path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/>',
-    scripts: ['/addons/tasks/tasks.js?v=1'],
+    scripts: ['/addons/tasks/tasks.js?v=2'],
   },
   onStart: async (log) => {
     const n = await sweepOrphans();

@@ -12,7 +12,7 @@ import {
   type Sort, type Status, type TaskRow, type View,
 } from './model.js';
 
-const ASSET_VERSION = '1';
+const ASSET_VERSION = '2';
 const CSS_LINK = html`<link rel="stylesheet" href="/addons/tasks/tasks.css?v=${ASSET_VERSION}">`;
 
 const send = (reply: FastifyReply, page: string) => reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(page);
@@ -82,7 +82,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
       <div class="toolbar"><a class="btn btn-primary" href="/admin/tasks/new">+ New task</a>
         <span class="right muted tk-private-note">${LOCK} Your to-dos are private until you assign them. Nobody else can see them.</span></div>
       <form class="card tk-quick" data-api="/api/admin/tasks" data-reset data-done="reload" data-ok="Added to your to-dos">
-        <label class="fld grow"><span>Quick add</span><input name="title" required maxlength="200" placeholder="Type a to-do and press Enter…" autocomplete="off"></label>
+        <label class="fld grow"><span>Quick add</span><input name="title" data-dictate required maxlength="200" placeholder="Type a to-do and press Enter…" autocomplete="off"></label>
         <button class="btn btn-dark" type="submit">Add</button>
         <p class="form-msg"></p>
       </form>
@@ -126,8 +126,8 @@ export default async function tasksRoutes(app: FastifyInstance) {
         <h2>New task</h2>
         <p class="hint">Only the title is needed. Leave "Assign to" empty to keep it as your own private to-do.</p>
         <div class="stack-form wide">
-          <label class="fld"><span>Title</span><input name="title" required maxlength="200" autofocus placeholder="What needs doing?"></label>
-          <label class="fld"><span>Original instruction <small class="muted">(optional)</small></span><textarea name="instruction" rows="4" maxlength="5000" placeholder="What was asked, by whom, any details"></textarea></label>
+          <label class="fld"><span>Title</span><input name="title" data-dictate required maxlength="200" autofocus placeholder="What needs doing?"></label>
+          <label class="fld"><span>Original instruction <small class="muted">(optional)</small></span><textarea name="instruction" data-dictate rows="4" maxlength="5000" placeholder="What was asked, by whom, any details"></textarea></label>
           <div class="row3">
             <label class="fld"><span>Deadline</span><input type="date" name="deadline"></label>
             <label class="fld"><span>Priority</span><select name="priority">${(Object.keys(PRIORITIES) as (keyof typeof PRIORITIES)[]).map((p) => html`<option value="${p}" ${p === 'normal' ? 'selected' : ''}>${PRIORITIES[p]}</option>`)}</select></label>
@@ -135,7 +135,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
           </div>
           <div class="tk-assign-box">
             <label class="fld"><span>Assign to <small class="muted">(optional)</small></span><select name="assign_to">${personOptions(people, new Set([user.id]), 'Nobody (keep it private)')}</select></label>
-            <label class="fld"><span>First message to them <small class="muted">(optional)</small></span><textarea name="message" rows="2" maxlength="5000"></textarea></label>
+            <label class="fld"><span>First message to them <small class="muted">(optional)</small></span><textarea name="message" data-dictate rows="2" maxlength="5000"></textarea></label>
           </div>
           <p class="form-msg"></p>
           <div class="review-actions"><a class="btn btn-ghost" href="/admin/tasks">Cancel</a><button class="btn btn-primary" type="submit">Save task</button></div>
@@ -169,13 +169,13 @@ export default async function tasksRoutes(app: FastifyInstance) {
 
     const details = can.editDetails
       ? html`<form class="tk-details" data-api="${api}" data-method="PUT" data-done="reload" data-ok="Saved">
-          <label class="fld"><span>Title</span><input name="title" required maxlength="200" value="${t.title}"></label>
+          <label class="fld"><span>Title</span><input name="title" data-dictate required maxlength="200" value="${t.title}"></label>
           <div class="row3">
             <label class="fld"><span>Deadline</span><input type="date" name="deadline" value="${t.deadline ?? ''}" class="${dl.tone === 'late' ? 'tk-late' : ''}"></label>
             <label class="fld"><span>Priority</span><select name="priority">${(Object.keys(PRIORITIES) as (keyof typeof PRIORITIES)[]).map((p) => html`<option value="${p}" ${p === t.priority ? 'selected' : ''}>${PRIORITIES[p]}</option>`)}</select></label>
             <label class="fld"><span>TALQ / job ref</span><input name="job_ref" maxlength="60" value="${t.job_ref}"></label>
           </div>
-          <label class="fld"><span>Original instruction</span><textarea name="instruction" rows="4" maxlength="5000" placeholder="What was asked, by whom, any details">${t.instruction}</textarea></label>
+          <label class="fld"><span>Original instruction</span><textarea name="instruction" data-dictate rows="4" maxlength="5000" placeholder="What was asked, by whom, any details">${t.instruction}</textarea></label>
           <p class="form-msg"></p>
           <div><button class="btn btn-ghost" type="submit">Save details</button></div>
         </form>`
@@ -189,7 +189,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
 
     const updatesBlock = html`<h3>Updates</h3>
       ${updates.length ? html`<ol class="tk-updates">${updates.map((u) => html`<li><span class="muted">${fmtDateTime(u.created_at)}${shared ? ` · ${u.author_name}` : ''}</span><p class="pre">${u.body}</p></li>`)}</ol>` : html`<p class="muted">No updates yet.</p>`}
-      ${can.addUpdate ? html`<form class="tk-inline" data-api="${api}/entries" data-reset data-done="reload"><input type="hidden" name="kind" value="update"><label class="fld grow"><span class="sr">Add an update</span><input name="body" required maxlength="5000" placeholder="Add a progress update…"></label><button class="btn btn-ghost" type="submit">Add</button><p class="form-msg"></p></form>` : ''}`;
+      ${can.addUpdate ? html`<form class="tk-inline" data-api="${api}/entries" data-reset data-done="reload"><input type="hidden" name="kind" value="update"><label class="fld grow"><span class="sr">Add an update</span><input name="body" data-dictate required maxlength="5000" placeholder="Add a progress update…"></label><button class="btn btn-ghost" type="submit">Add</button><p class="form-msg"></p></form>` : ''}`;
 
     const filesBlock = html`<h3>Files</h3>
       ${attached.length ? html`<ul class="tk-files">${attached.map((f) => html`<li><a href="/admin/tasks/files/${f.id}" target="_blank" rel="noopener">${f.file_name}</a> <small class="muted">${fmtSize(f.size)} · ${f.added_by}, ${fmtDateTime(f.created_at)}</small>
@@ -202,7 +202,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
     const resolution = can.resolve
       ? html`<form class="tk-resolve" data-api="${api}/resolution" data-method="PUT" data-done="reload" data-ok="Saved">
           <div class="tk-res-grid">
-            <label class="fld"><span>How it was resolved</span><textarea name="resolution" rows="3" maxlength="5000" placeholder="e.g. Pack emailed to the principal, copy to Henk">${t.resolution}</textarea></label>
+            <label class="fld"><span>How it was resolved</span><textarea name="resolution" data-dictate rows="3" maxlength="5000" placeholder="e.g. Pack emailed to the principal, copy to Henk">${t.resolution}</textarea></label>
             <label class="fld"><span>Resolved on</span><input type="date" name="resolved_on" value="${t.resolved_on ?? ''}"></label>
           </div>
           <p class="form-msg"></p><div><button class="btn btn-ghost" type="submit">Save resolution</button></div>
@@ -235,7 +235,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
           <ol class="tk-msgs">${thread.map((e) => msg(e, user.id))}</ol>
           ${can.comment
             ? html`<form class="tk-say" data-api="${api}/entries" data-reset data-done="reload"><input type="hidden" name="kind" value="message">
-                <label class="fld"><span class="sr">Write a message</span><textarea name="body" rows="2" required maxlength="5000" placeholder="Write a message to everyone on this task…"></textarea></label>
+                <label class="fld"><span class="sr">Write a message</span><textarea name="body" data-dictate rows="2" required maxlength="5000" placeholder="Write a message to everyone on this task…"></textarea></label>
                 <p class="form-msg"></p><div class="tk-say-go"><button class="btn btn-primary" type="submit">Send</button></div></form>`
             : ''}
         </section>`
@@ -244,7 +244,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
           <p class="hint">This is your private to-do. Assign it to another office user and the two of you get a discussion thread on this card. You can invite others after that.</p>
           <form class="stack-form wide" data-api="${api}/assign" data-done="reload" data-ok="Assigned">
             <label class="fld"><span>Who should do it?</span><select name="user_id" required>${personOptions(everyone, new Set([user.id]))}</select></label>
-            <label class="fld"><span>First message <small class="muted">(optional)</small></span><textarea name="message" rows="2" maxlength="5000"></textarea></label>
+            <label class="fld"><span>First message <small class="muted">(optional)</small></span><textarea name="message" data-dictate rows="2" maxlength="5000"></textarea></label>
             <p class="warn-text">They will see this whole task, including your updates, files and the original instruction. You stay the owner.</p>
             <p class="form-msg"></p>
             <div><button class="btn btn-primary" type="submit">Assign</button></div>

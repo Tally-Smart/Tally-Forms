@@ -73,13 +73,22 @@ export const TASKS_CSS = `
 .tk-say{display:grid;gap:8px;border-top:1px solid var(--line-2);padding-top:12px}
 .tk-say-go{display:flex;justify-content:flex-end}
 .tk-assign .warn-text{margin:0}
+.tk-mic-wrap{position:relative;display:block}
+.tk-mic-wrap>input{width:100%;box-sizing:border-box;padding-right:44px}
+.tk-mic-wrap>textarea{width:100%;box-sizing:border-box;padding-right:44px;display:block}
+.tk-mic{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:34px;height:34px;border:0;border-radius:50%;background:transparent;color:var(--label);cursor:pointer;display:grid;place-items:center;padding:0}
+.tk-mic-wrap>textarea+.tk-mic{top:auto;bottom:6px;transform:none}
+.tk-mic:hover{background:var(--grey);color:var(--text)}
+.tk-mic.on{background:var(--red);color:#fff;animation:tk-pulse 1.2s ease-in-out infinite}
+@keyframes tk-pulse{0%,100%{box-shadow:0 0 0 0 rgba(214,0,0,.45)}50%{box-shadow:0 0 0 7px rgba(214,0,0,0)}}
+@media (prefers-reduced-motion:reduce){.tk-mic.on{animation:none}}
 .tk-jump{display:none;margin:0 0 12px}
 @media (max-width:980px){.tk-jump{display:inline-flex}}
 .nav .tk-count{background:#fff;color:var(--red);border-radius:10px;padding:0 7px;font:800 11px var(--font-head);line-height:18px;margin-left:2px}
 .nav a:not(.on) .tk-count{background:var(--red);color:#fff}
 `;
 
-export const TASKS_JS = `/* Tasks add-on: count on the Tasks tab, and file uploads on a task. */
+export const TASKS_JS = `/* Tasks add-on: count on the Tasks tab, microphone (dictation) in text boxes, and file uploads on a task. */
 (function () {
   var link = document.querySelector('.nav a[href="/admin/tasks"]');
   if (link) {
@@ -92,6 +101,68 @@ export const TASKS_JS = `/* Tasks add-on: count on the Tasks tab, and file uploa
       link.appendChild(b);
     }).catch(function () {});
   }
+
+  // Microphone button in text boxes: speak instead of typing (browser speech-to-text). Only shown where the
+  // browser supports it (Chrome, Edge, Safari); Firefox has no speech-to-text, so no button there.
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var MIC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+  var active = null;
+  function say(m) { if (window.TF) window.TF.toast(m); }
+  function stop() { if (active) { try { active.rec.stop(); } catch (e) {} } }
+  if (SR) document.querySelectorAll('[data-dictate]').forEach(function (el) {
+    var wrap = document.createElement('span');
+    wrap.className = 'tk-mic-wrap';
+    el.parentNode.insertBefore(wrap, el);
+    wrap.appendChild(el);
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tk-mic';
+    b.innerHTML = MIC;
+    b.title = 'Speak instead of typing';
+    b.setAttribute('aria-label', 'Dictate: speak instead of typing');
+    b.setAttribute('aria-pressed', 'false');
+    wrap.appendChild(b);
+    b.addEventListener('click', function (e) {
+      e.preventDefault();
+      if (active && active.el === el) { stop(); return; }
+      stop();
+      var rec = new SR();
+      rec.lang = 'en-ZA';
+      rec.interimResults = true;
+      rec.continuous = true;
+      var base = el.value;
+      var sep = base && !/\\s$/.test(base) ? ' ' : '';
+      var done = '';
+      active = { el: el, rec: rec };
+      b.classList.add('on'); b.setAttribute('aria-pressed', 'true'); b.title = 'Stop dictating';
+      rec.onresult = function (ev) {
+        var interim = '';
+        for (var i = ev.resultIndex; i < ev.results.length; i++) {
+          var t = ev.results[i][0].transcript;
+          if (ev.results[i].isFinal) done += t; else interim += t;
+        }
+        var text = (done + interim).replace(/^\\s+/, '');
+        if (text && (!base || /[.!?]\\s*$/.test(base))) text = text.charAt(0).toUpperCase() + text.slice(1);
+        var v = base + (text ? sep + text : '');
+        if (el.maxLength > 0) v = v.slice(0, el.maxLength);
+        el.value = v;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      rec.onerror = function (ev) {
+        if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') say('Allow the microphone for this site to dictate (click the lock or camera icon in the address bar).');
+        else if (ev.error === 'no-speech') say('No speech heard. Tap the microphone and try again.');
+        else if (ev.error === 'network') say('Dictation needs an internet connection.');
+        else if (ev.error !== 'aborted') say('Dictation stopped: ' + ev.error);
+      };
+      rec.onend = function () {
+        b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); b.title = 'Speak instead of typing';
+        if (active && active.rec === rec) active = null;
+        el.focus();
+      };
+      try { rec.start(); } catch (err) { rec.onend(); say('Dictation could not start.'); }
+    });
+  });
+  document.addEventListener('submit', stop, true);
 
   document.querySelectorAll('form.tk-upload').forEach(function (form) {
     form.addEventListener('submit', function (e) {
