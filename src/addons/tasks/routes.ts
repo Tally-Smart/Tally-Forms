@@ -312,7 +312,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
     const user = requireStaff(req);
     const input = parse(newTaskSchema, req.body);
     const id = await createTask(me(user), input);
-    if (input.assign_to) notify('assigned', id, [input.assign_to], user.id);
+    if (input.assign_to) notify('assigned', id, [input.assign_to], user);
     return reply.status(201).send({ ok: true, id });
   });
 
@@ -341,7 +341,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
   app.post<{ Params: { id: string } }>('/api/admin/tasks/:id/status', async (req) => {
     const user = requireStaff(req);
     const changed = await setStatus(req.params.id, me(user), parse(statusSchema, req.body).status);
-    if (changed) notify('status', changed.id, [changed.owner_id], user.id);
+    if (changed) notify('status', changed.id, [changed.owner_id], user, { status: changed.status });
     return { ok: true };
   });
 
@@ -362,15 +362,15 @@ export default async function tasksRoutes(app: FastifyInstance) {
     if (e.kind === 'update' && !can.addUpdate) throw new HttpError(403, 'Only the creator and the person it is assigned to can add updates. You can write in the discussion.');
     if (e.kind === 'message' && !can.comment) throw new HttpError(400, 'Assign the task first, then you can discuss it');
     await addEntry(t.id, me(user), e.kind, e.body);
-    if (e.kind === 'message') notify('comment', t.id, (await members(t.id)).map((m) => m.user_id), user.id);
+    if (e.kind === 'message') notify('comment', t.id, (await members(t.id)).map((m) => m.user_id), user, { preview: e.body });
     return reply.status(201).send({ ok: true });
   });
 
   app.post<{ Params: { id: string } }>('/api/admin/tasks/:id/assign', async (req) => {
     const user = requireStaff(req);
     const p = parse(userPick, req.body);
-    await assignTask(req.params.id, me(user), p.user_id, p.message);
-    notify('assigned', req.params.id, [p.user_id], user.id);
+    const reassigned = await assignTask(req.params.id, me(user), p.user_id, p.message);
+    notify('assigned', req.params.id, [p.user_id], user, { reassigned });
     return { ok: true };
   });
 
@@ -378,7 +378,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
     const user = requireStaff(req);
     const pick = parse(userPick, req.body).user_id;
     const name = await invite(req.params.id, me(user), pick);
-    notify('invited', req.params.id, [pick], user.id);
+    notify('invited', req.params.id, [pick], user);
     return { ok: true, name };
   });
 

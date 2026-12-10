@@ -329,7 +329,8 @@ export async function createTask(me: Me, input: z.infer<typeof newTaskSchema>): 
 }
 
 /** Assign (or reassign) a task. The task becomes shared and starts again at "New" for the new assignee. */
-export async function assignTask(taskId: string, me: Me, userId: string, message: string, db?: Queryable): Promise<void> {
+/** Returns true when it was reassigned from someone else. */
+export async function assignTask(taskId: string, me: Me, userId: string, message: string, db?: Queryable): Promise<boolean> {
   const run = async (c: Queryable) => {
     const t = await mustGetTask(taskId, me.id, c);
     if (!isOwner(t, me.id)) throw new HttpError(403, 'Only the person who created the task can assign it');
@@ -348,13 +349,14 @@ export async function assignTask(taskId: string, me: Me, userId: string, message
     );
     await addEntry(taskId, me, 'event', t.assignee_name ? `${me.name} reassigned this from ${t.assignee_name} to ${u.name}` : `${me.name} assigned this to ${u.name}`, c);
     if (message) await addEntry(taskId, me, 'message', message, c);
+    return !!t.assignee_id;
   };
   if (db) return run(db);
   return tx(run);
 }
 
 /** Returns the task when the status really changed on a shared task (so the creator can be notified), else null. */
-export async function setStatus(taskId: string, me: Me, status: Status): Promise<{ id: string; owner_id: string | null } | null> {
+export async function setStatus(taskId: string, me: Me, status: Status): Promise<{ id: string; owner_id: string | null; status: Status } | null> {
   return tx(async (c) => {
     const t = await mustGetTask(taskId, me.id, c);
     if (!permissions(t, me.id).changeStatus) throw new HttpError(403, 'Only the creator and the person it is assigned to can change the status');
@@ -368,7 +370,7 @@ export async function setStatus(taskId: string, me: Me, status: Status): Promise
     );
     if (!isShared(t)) return null;
     await addEntry(taskId, me, 'event', `${me.name} set the status to ${ALL_STATUSES[status]}`, c);
-    return { id: t.id, owner_id: t.owner_id };
+    return { id: t.id, owner_id: t.owner_id, status };
   });
 }
 
