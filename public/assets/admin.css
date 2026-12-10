@@ -353,3 +353,16 @@ td.roles .pill+.pill{margin-left:6px}
 .decide-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .btn-ok{background:#15803D;color:#fff}
 .btn-ok:hover{background:#166534}
+/* Password boxes: eye button to show/hide what was typed */
+.pw-wrap{position:relative;display:flex;font:inherit;letter-spacing:normal;text-transform:none;color:inherit}
+.fld span.pw-wrap{font:inherit;letter-spacing:normal;text-transform:none;color:inherit}
+.pw-wrap input{flex:1;width:100%;padding-right:44px}
+.pw-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:36px;height:34px;display:grid;place-items:center;border:0;background:none;color:var(--label);cursor:pointer;border-radius:var(--radius-sm)}
+.pw-eye:hover,.pw-eye:focus-visible{color:var(--text);background:var(--grey)}
+.pw-eye:focus-visible{outline:2px solid var(--red);outline-offset:1px}
+.pw-eye .eye-slash{display:none}
+.pw-eye.on .eye-slash{display:inline}
+.pw-box{width:min(420px,100%)}
+.pw-box .hint{margin:0}
+.pw-box .form-msg{color:var(--bad);margin:0}
+.pw-actions{display:flex;gap:8px;justify-content:flex-end}
