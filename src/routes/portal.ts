@@ -1,10 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import { query } from '../db.js';
 import { html } from '../lib/html.js';
-import { NOTICE_DAYS, TYPES, currentManager, datesText, todaySA, reference, type LeaveRow } from '../leave/model.js';
+import { BALANCE_TYPES, NOTICE_DAYS, TYPES, currentManager, datesText, todaySA, reference, type LeaveRow } from '../leave/model.js';
 import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
-import { completeness, getProfile } from '../employees/model.js';
+import { NO_BALANCE, completeness, fmtDays, getProfile, leaveBalances } from '../employees/model.js';
 import { leavePill, shortFlag } from './leave.js';
+import { listDocs } from '../employees/documents.js';
 import { LIST_SELECT, datesText as otDates, daysCountText, fmtHours, projectText, reference as otRef, type OvertimeRow } from '../overtime/model.js';
 
 // Employee portal: each signed-in employee's own forms (leave, overtime, personal information).
@@ -17,12 +18,12 @@ export default async function portalRoutes(app: FastifyInstance) {
     if (user.isTechnician) return reply.redirect('/admin/site-reports');
 
     const year = todaySA().slice(0, 4);
-    const rows = (await query<LeaveRow>('SELECT * FROM leave_requests WHERE user_id = $1 ORDER BY (status = $2) DESC, start_date DESC, number DESC LIMIT 200', [user.id, 'in_review'])).rows;
+    const rows = (await query<LeaveRow>('SELECT * FROM leave_requests WHERE user_id = $1 ORDER BY (status = $2) DESC, off_start DESC, number DESC LIMIT 200', [user.id, 'in_review'])).rows;
     const c = (
       await query<{ days: number; review: number; upcoming: number; total: number }>(
-        `SELECT coalesce(sum(days) FILTER (WHERE status = 'accepted' AND extract(year FROM start_date) = $2), 0)::int AS days,
+        `SELECT coalesce(sum(days) FILTER (WHERE status = 'accepted' AND extract(year FROM off_start) = $2), 0)::int AS days,
                 count(*) FILTER (WHERE status = 'in_review')::int AS review,
-                count(*) FILTER (WHERE status = 'accepted' AND end_date >= $3::date)::int AS upcoming,
+                count(*) FILTER (WHERE status = 'accepted' AND off_end >= $3::date)::int AS upcoming,
                 count(*)::int AS total
            FROM leave_requests WHERE user_id = $1`,
         [user.id, Number(year), todaySA()],
@@ -40,10 +41,13 @@ export default async function portalRoutes(app: FastifyInstance) {
       )
     ).rows[0];
     const monthName = new Date(`${todaySA().slice(0, 7)}-01T00:00:00Z`).toLocaleDateString('en-ZA', { month: 'long', timeZone: 'UTC' });
+    const myDocs = (await listDocs([user.id])).get(user.id) ?? [];
+    const docCount = { cv: myDocs.filter((d) => d.kind === 'cv').length, warning: myDocs.filter((d) => d.kind === 'warning').length };
     const manager = await currentManager();
     const profile = await getProfile(user.id);
     const done = profile?.info_updated_at ? completeness(profile.info) : null;
-    const left = profile?.leave_days_left ?? null;
+    const bal = (await leaveBalances([user.id], BALANCE_TYPES)).get(user.id) ?? NO_BALANCE;
+    const left = bal.left;
 
     const body = html`
       <p class="hint">Your own forms. What you submit here is only seen by you${manager ? html` and <b>${manager.name}</b> (manager)` : ' and the manager'}.</p>
@@ -58,6 +62,12 @@ export default async function portalRoutes(app: FastifyInstance) {
           <span><b>Request overtime</b><small>Claim overtime you worked, or ask ahead for planned overtime: project or job, dates and hours.</small></span>
           <span class="btn btn-primary">${icon('plus')}Request</span>
         </a>
+        <a class="pcard" href="/admin/portal/documents">
+          <span class="pcard-ico">${icon('docs')}</span>
+          <span><b>My documents</b><small>Upload your CV. See your employment contract and any official warnings.
+            ${docCount.cv ? html`<span class="pill ok">CV uploaded</span>` : html`<span class="pill bad">No CV yet</span>`}${docCount.warning ? html` <span class="pill warn">${docCount.warning} warning${docCount.warning === 1 ? '' : 's'}</span>` : ''}</small></span>
+          <span class="btn btn-ghost">Open</span>
+        </a>
         <a class="pcard" href="/admin/portal/profile">
           <span class="pcard-ico">${icon('profile')}</span>
           <span><b>Personal information</b><small>Contact details, date of birth, medical aid and next of kin.
@@ -69,13 +79,13 @@ export default async function portalRoutes(app: FastifyInstance) {
       <section class="card">
         <div class="card-h"><h2>My leave</h2></div>
         <div class="stats">
-          ${statCard({ value: left === null ? 0 : Number(left), label: 'Leave days left', sub: left === null ? `not set yet by ${manager?.name ?? 'the manager'}` : `set by ${profile?.leave_days_updated_by || 'the manager'}`, part: 1, whole: 1, tone: left === null ? 'grey' : 'green' })}
+          ${statCard({ value: left === null ? 0 : Number(left), label: 'Leave days left', sub: left === null ? `not set yet by ${manager?.name ?? 'the manager'}` : bal.used ? `${fmtDays(bal.set)} set by ${bal.setBy || 'the manager'}, less ${fmtDays(bal.used)} taken` : `set by ${bal.setBy || 'the manager'}`, part: 1, whole: 1, tone: left === null ? 'grey' : left < 0 ? 'red' : 'green' })}
           ${statCard({ value: c.days, label: 'Days taken', sub: `accepted leave in ${year}`, part: c.days, whole: Math.max(c.days, 1), tone: 'green' })}
           ${statCard({ value: c.review, label: 'In review', sub: c.review ? `waiting for ${manager?.name ?? 'the manager'}` : 'nothing waiting', part: c.review, whole: Math.max(c.review, 1), tone: c.review ? 'amber' : 'grey' })}
           ${statCard({ value: c.upcoming, label: 'Coming up', sub: 'accepted, not over yet', part: c.upcoming, whole: Math.max(c.upcoming, 1), tone: 'grey' })}
         </div>
         <div class="table-wrap"><table class="grid leave">
-          <thead><tr><th>Ref</th><th>Type</th><th>Dates</th><th>Days</th><th>Applied</th><th>Status</th><th>Manager note</th></tr></thead>
+          <thead><tr><th>Ref</th><th>Type</th><th>Days off</th><th>Days</th><th>Applied</th><th>Status</th><th>Manager note</th></tr></thead>
           <tbody>${
             rows.length
               ? rows.map(

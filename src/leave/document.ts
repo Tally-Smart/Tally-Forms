@@ -1,7 +1,7 @@
 import { config } from '../config.js';
 import { html, raw, type Raw } from '../lib/html.js';
 import { CSS, logoDataUri } from '../views/document.js';
-import { NOTICE_DAYS, STATUSES, TYPES, daysText, fmtDay, reference, type LeaveRow, type LeaveType } from './model.js';
+import { NOTICE_DAYS, STATUSES, TYPES, datesText, daysText, fmtDay, reference, type LeaveRow, type LeaveType } from './model.js';
 
 // The leave application as a document, laid out like the paper form. Used for the PDF.
 
@@ -54,12 +54,13 @@ export function leaveDocumentHtml(l: LeaveRow): string {
           <div class="ticks">${(Object.keys(TYPES) as LeaveType[]).map(
             (t) => html`<span class="tick ${t === l.leave_type ? 'on' : 'off'}"><i>${t === l.leave_type ? '✓' : ''}</i>${TYPES[t]}</span>`,
           )}</div></div>
-        ${c('Dates of absence: from', val(fmtDay(l.start_date)))}
-        ${c('To', val(fmtDay(l.end_date)))}
+        ${l.date_rule === 'between'
+          ? html`${c('Last day at work', val(fmtDay(l.start_date)))}${c('Back at work on', val(fmtDay(l.end_date)))}${c('Days off', val(datesText(l)), true)}`
+          : html`${c('Dates of absence: from', val(fmtDay(l.start_date)))}${c('To', val(fmtDay(l.end_date)))}`}
         ${c('No. of days', html`<div class="val">${daysText(l.days)}${l.short_notice ? html`<span class="flag">Less than ${NOTICE_DAYS} days' notice</span>` : ''}</div>`, true)}
         ${c('Reason for absence', val(l.reason, true), true)}
       </div>
-      <p class="rule">You must submit requests for absences, other than sick leave, two days prior to the first day you will be absent. Days count weekdays, less South African public holidays.</p>
+      <p class="rule">You must submit requests for absences, other than sick leave, two days prior to the first day you will be absent. Days off are the working days between the last day at work and the day back at work (weekdays, less South African public holidays).</p>
     </section>
     <section class="sec"><h2 class="sec-h"><span class="badge">02</span>Employee signature</h2>
       <div class="cells">

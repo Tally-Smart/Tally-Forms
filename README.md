@@ -48,19 +48,26 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
     time, then handed over under Users) can change a status. **Excel** downloads every suggestion. Suggestions and their
     screenshots live in the database and are not removed when submissions are cleared.
   - Leave (`/admin/leave`, backend only, not for technicians) – staff apply for leave: type (Sick, Vacation, Family
-    Responsibility, Unpaid, Other), from/to dates, working days counted automatically (weekdays, less SA public holidays), reason (required
+    Responsibility, Unpaid, Other), **last day at work** and **back at work on** dates (neither is a leave day: the days off are
+    the working days in between, weekdays less SA public holidays, counted automatically), reason (required
     for Other) and a signature. Non-sick leave less than 2 days ahead is allowed with a warning and flagged. Requests wait
     **In review** until the **manager** (one user; `MANAGER_EMAIL` the first time, then handed over under Users > Make
     manager) accepts or denies them. The manager is emailed each new request and each cancellation; the employee is
     emailed the decision (PDF attached). Employees can cancel their own request while it is in review. Staff apply and see
     only their own requests in the **Employee portal** (`/admin/portal`); **Leave requests** (all requests, Accept/Deny,
-    Excel) is in the manager-only **Manager portal**. **Excel report**: accepted days per person per year by type, and every request.
+    Excel) is in the manager-only **Manager portal**. **Leave days left**: the manager sets a balance per employee under
+    Employees; accepted Vacation and Other leave is taken off it automatically (saving a new number restarts the count). **Excel report**: accepted days per person per year by type, and every request.
   - Overtime (`/admin/portal/overtime/new`, backend only) – staff ask for overtime, or claim overtime already worked: project
     or job, optional TALQ/job number, work done, one line per day (date, start, end, break; a shift may run past midnight),
     hours counted automatically, and a signature. Each day shows its rate for information (2x on Sundays and SA public
     holidays, 1.5x otherwise). Same review as leave: In review until the manager accepts or denies, emails both ways, the
     employee can cancel while in review. References OT-001. **Excel report**: hours per person per month by rate, every
     request and every day.
+  - Employee documents (`/admin/portal/documents`): the employee uploads their CV (PDF or Word; a new one replaces the
+    old). The manager uploads the employment contract and adds official warnings (verbal, written, final written; date,
+    what for, details, optional signed PDF) on the Employees page. The employee sees their own contract and warnings
+    read-only. Personal information has separate ID and passport numbers and an employment start date (length shown).
+  - Users: only the manager and the developer add users or change access (roles, passwords, disable). Others see the list.
   - Manager portal (`/admin/manager`, manager only; the developer too while `DEVELOPER_HAS_MANAGER_RIGHTS` is on) – cards
     for **Employees**, **Subcontractors**, **Leave requests** and **Overtime requests**, with how many are waiting for review.
   - Subcontractor portal (`/admin/subcontractor`, technicians only, instead of the Employee portal: no leave or overtime) –

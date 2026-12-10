@@ -9,6 +9,8 @@ export interface InfoField {
   placeholder?: string;
   max?: number;
   span?: boolean;
+  /** Date fields: show how long ago it was (e.g. length of employment) instead of an age. */
+  since?: boolean;
 }
 
 export interface InfoSection {
@@ -24,9 +26,15 @@ export const SECTIONS: InfoSection[] = [
     title: 'Personal details',
     fields: [
       { name: 'full_names', label: 'Full names', placeholder: 'As on your ID' },
-      { name: 'id_number', label: 'ID or passport number', max: 30 },
+      { name: 'id_number', label: 'ID number', max: 30, placeholder: 'South African ID number' },
+      { name: 'passport_number', label: 'Passport number', max: 30, placeholder: 'Leave blank if you have none' },
       { name: 'date_of_birth', label: 'Date of birth', type: 'date' },
     ],
+  },
+  {
+    id: 'employment',
+    title: 'Employment',
+    fields: [{ name: 'employment_start', label: 'Employment start date', type: 'date', since: true }],
   },
   {
     id: 'contact',
@@ -66,7 +74,7 @@ export const SECTIONS: InfoSection[] = [
 
 export const FIELDS = SECTIONS.flatMap((s) => s.fields);
 /** The fields that make a profile "complete" (everything except optional extras). */
-const KEY_FIELDS = ['full_names', 'id_number', 'date_of_birth', 'cell', 'address', 'kin_name', 'kin_relationship', 'kin_phone'];
+const KEY_FIELDS = ['full_names', 'id_number', 'date_of_birth', 'employment_start', 'cell', 'address', 'kin_name', 'kin_relationship', 'kin_phone'];
 
 export type Info = Record<string, string>;
 
@@ -126,8 +134,58 @@ export async function setLeaveDays(userId: string, days: number | null, by: stri
   );
 }
 
+export interface LeaveBalance {
+  /** The balance the manager last set, or null when never set. */
+  set: number | null;
+  setAt: Date | null;
+  setBy: string;
+  /** Accepted leave (of the counted types) decided after the balance was set. */
+  used: number;
+  /** set - used, or null when no balance is set. */
+  left: number | null;
+}
+
+/**
+ * Leave days left, counted down automatically (Jandre, v0.1.30): the manager sets a balance, and every request
+ * of a counted type (BALANCE_TYPES) accepted after that is taken off. Setting the balance again starts afresh.
+ */
+export async function leaveBalances(userIds: string[], types: readonly string[]): Promise<Map<string, LeaveBalance>> {
+  const rows = (
+    await query<{ user_id: string; leave_days_left: string | null; leave_days_updated_at: Date | null; leave_days_updated_by: string | null; used: string }>(
+      `SELECT p.user_id, p.leave_days_left, p.leave_days_updated_at, p.leave_days_updated_by,
+              coalesce((SELECT sum(l.days) FROM leave_requests l
+                         WHERE l.user_id = p.user_id AND l.status = 'accepted' AND l.leave_type = ANY($2::text[])
+                           AND p.leave_days_updated_at IS NOT NULL AND l.decided_at > p.leave_days_updated_at), 0) AS used
+         FROM employee_profiles p WHERE p.user_id = ANY($1::uuid[])`,
+      [userIds, types],
+    )
+  ).rows;
+  const out = new Map<string, LeaveBalance>();
+  for (const r of rows) {
+    const set = r.leave_days_left === null ? null : Number(r.leave_days_left);
+    const used = Number(r.used);
+    out.set(r.user_id, { set, setAt: r.leave_days_updated_at, setBy: r.leave_days_updated_by ?? '', used, left: set === null ? null : set - used });
+  }
+  return out;
+}
+
+export const NO_BALANCE: LeaveBalance = { set: null, setAt: null, setBy: '', used: 0, left: null };
+
 /** "12" or "4.5" */
 export const fmtDays = (v: string | number | null) => (v === null || v === undefined ? '' : String(Number(v)));
+
+/** Length of time since YYYY-MM-DD, e.g. "3 years 2 months", "5 months", "less than a month". */
+export function since(start: string, today = new Date()): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return null;
+  const [y, m, d] = start.split('-').map(Number);
+  let months = (today.getFullYear() - y) * 12 + (today.getMonth() + 1 - m);
+  if (today.getDate() < d) months--;
+  if (months < 0) return 'starts later';
+  const yrs = Math.floor(months / 12), mo = months % 12;
+  const part = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  if (!yrs && !mo) return 'less than a month';
+  return [yrs ? part(yrs, 'year') : '', mo ? part(mo, 'month') : ''].filter(Boolean).join(' ');
+}
 
 /** Age in whole years from YYYY-MM-DD. */
 export function age(dob: string, today = new Date()): number | null {

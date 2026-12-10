@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { technicianMay } from '../src/auth.js';
 import { easterSunday, publicHolidays } from '../src/leave/holidays.js';
-import { STATUSES, TYPES, addDays, decisionSchema, isShortNotice, leaveMail, newLeaveSchema, reference, todaySA, workingDays, workingDaysBetween, type LeaveRow } from '../src/leave/model.js';
+import { BALANCE_TYPES, STATUSES, TYPES, addDays, leaveDays, offRange, workingSpan, decisionSchema, isShortNotice, leaveMail, newLeaveSchema, reference, todaySA, workingDays, workingDaysBetween, type LeaveRow } from '../src/leave/model.js';
 
 const SIG = { type: 'typed', text: 'Chris Scrooby' };
 
@@ -25,10 +25,11 @@ test('days count weekdays, both ends included', () => {
 });
 
 test('non-sick leave less than 2 days ahead is short notice; sick leave never is', () => {
+  // The date given is the last day at work; the first day off is the day after it.
   const today = '2026-12-10';
-  assert.equal(isShortNotice('vacation', '2026-12-11', today), true);
-  assert.equal(isShortNotice('vacation', '2026-12-12', today), false);
-  assert.equal(isShortNotice('other', today, today), true);
+  assert.equal(isShortNotice('vacation', '2026-12-10', today), true); // off from the 11th
+  assert.equal(isShortNotice('vacation', '2026-12-11', today), false); // off from the 12th, 2 days ahead
+  assert.equal(isShortNotice('other', '2026-12-09', today), true);
   assert.equal(isShortNotice('sick', '2026-12-01', today), false);
   assert.equal(addDays('2026-12-31', 2), '2027-01-02');
   assert.match(todaySA(), /^\d{4}-\d{2}-\d{2}$/);
@@ -63,7 +64,7 @@ test('technicians cannot reach leave', () => {
 test('emails say what happened and escape what people typed', () => {
   const l = {
     id: '00000000-0000-0000-0000-000000000001', number: 7, user_id: null, employee_name: 'Chris <b>Scrooby</b>', employee_email: 'chris@example.com',
-    leave_type: 'vacation', start_date: new Date(2026, 11, 14), end_date: new Date(2026, 11, 18), days: 5, reason: 'Family trip', signature: SIG,
+    leave_type: 'vacation', start_date: new Date(2026, 11, 11), end_date: new Date(2026, 11, 21), date_rule: 'between', off_start: new Date(2026, 11, 12), off_end: new Date(2026, 11, 20), days: 5, reason: 'Family trip', signature: SIG,
     short_notice: true, status: 'accepted', manager_note: 'Enjoy', decided_by_name: 'Jandre Herbst', decided_at: new Date(), created_at: new Date(), updated_at: new Date(),
   } as unknown as LeaveRow;
   const n = leaveMail(l, 'new', 'https://forms.example/admin/leave/x');
@@ -74,6 +75,28 @@ test('emails say what happened and escape what people typed', () => {
   assert.match(d.subject, /accepted/);
   assert.match(d.text, /Manager note: Enjoy/);
   assert.match(d.text, /5 working days/);
+  assert.match(d.text, /Last day at work: Fri, 11 Dec 2026/);
+  assert.match(d.text, /Back at work: Mon, 21 Dec 2026/);
+});
+
+test("Jandre's date rule: last day at work to the day back at work, neither counts", () => {
+  // His example: last day at work Fri 18 Dec 2026, back on Mon 11 Jan 2027.
+  // Days off Mon 21 Dec to Fri 8 Jan: 15 weekdays, less Christmas (Fri 25 Dec) and New Year (Fri 1 Jan) = 13.
+  // (Day of Goodwill, Sat 26 Dec, is on a weekend and does not move.)
+  assert.deepEqual(offRange('2026-12-18', '2027-01-11'), { from: '2026-12-19', to: '2027-01-10' });
+  const r = leaveDays('2026-12-18', '2027-01-11');
+  assert.equal(r.days, 13);
+  assert.deepEqual(r.holidays.map((h) => h.date), ['2026-12-25', '2027-01-01']);
+  assert.deepEqual(workingSpan('2026-12-18', '2027-01-11'), { from: '2026-12-21', to: '2027-01-08' });
+  assert.deepEqual(workingSpan('2026-12-24', '2026-12-29'), { from: '2026-12-28', to: '2026-12-28' }); // Christmas Fri, weekend
+  // One day off: at work Monday, off Tuesday, back Wednesday.
+  assert.equal(leaveDays('2026-12-07', '2026-12-09').days, 1);
+  // Back the next day: nothing in between.
+  assert.equal(offRange('2026-12-07', '2026-12-08'), null);
+  assert.equal(newLeaveSchema.safeParse({ leave_type: 'vacation', start_date: '2026-12-07', end_date: '2026-12-08', signature: SIG }).success, false);
+  assert.equal(newLeaveSchema.safeParse({ leave_type: 'vacation', start_date: '2026-12-07', end_date: '2026-12-07', signature: SIG }).success, false);
+  // Old requests (both dates off) still count both ends.
+  assert.equal(leaveDays('2026-12-07', '2026-12-09', 'inclusive').days, 3);
 });
 
 test('South African public holidays, with the Monday off when one falls on a Sunday', () => {
@@ -97,7 +120,7 @@ test('public holidays on weekdays are not counted as leave days', () => {
   assert.equal(workingDaysBetween('2026-12-21', '2026-12-25'), 4);
   // Only a public holiday: no working days, so the form refuses it.
   assert.equal(workingDaysBetween('2026-12-16', '2026-12-16'), 0);
-  assert.equal(newLeaveSchema.safeParse({ leave_type: 'sick', start_date: '2026-12-16', end_date: '2026-12-16', signature: SIG }).success, false);
+  assert.equal(newLeaveSchema.safeParse({ leave_type: 'sick', start_date: '2026-12-15', end_date: '2026-12-17', signature: SIG }).success, false);
 });
 
 test('personal information is checked and trimmed; unknown fields are dropped', async () => {
@@ -125,4 +148,8 @@ test('for now the developer has manager rights too', async () => {
   assert.equal(hasManagerRights({ is_manager: true, is_developer: false }), true);
   assert.equal(hasManagerRights({ is_manager: false, is_developer: true }), true);
   assert.equal(hasManagerRights({ is_manager: false, is_developer: false }), false);
+});
+
+test('Vacation and Other leave come off Leave days left (Jandre\'s choice); sick, family and unpaid do not', () => {
+  assert.deepEqual([...BALANCE_TYPES].sort(), ['other', 'vacation']);
 });
