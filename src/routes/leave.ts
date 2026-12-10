@@ -7,9 +7,10 @@ import { HttpError } from '../lib/errors.js';
 import { html, raw } from '../lib/html.js';
 import { renderPdf } from '../lib/pdf.js';
 import { leaveDocumentHtml, leavePdfName } from '../leave/document.js';
+import { publicHolidays } from '../leave/holidays.js';
 import {
   LEAVE_EXCEL_NAME, NOTICE_DAYS, STATUSES, STATUS_TONE, TYPES, cancelLeave, createLeave, currentManager, datesText, daysText, decide, decisionSchema,
-  emailLeave, fmtDay, getLeave, isoOf, leaveEvents, leaveWorkbook, newLeaveSchema, reference, todaySA, type LeaveMailKind, type LeaveRow, type LeaveStatus, type LeaveType,
+  emailLeave, fmtDay, getLeave, isoOf, leaveEvents, leaveWorkbook, newLeaveSchema, reference, todaySA, workingDays, type LeaveMailKind, type LeaveRow, type LeaveStatus, type LeaveType,
 } from '../leave/model.js';
 import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
 
@@ -37,7 +38,7 @@ export function leavePill(status: LeaveStatus) {
   return html`<span class="pill ${STATUS_TONE[status]}">${STATUSES[status]}</span>`;
 }
 
-const shortFlag = (l: LeaveRow) => (l.short_notice ? html`<span class="pill warn" title="Asked for less than ${NOTICE_DAYS} days before the first day">Short notice</span>` : '');
+export const shortFlag = (l: LeaveRow) => (l.short_notice ? html`<span class="pill warn" title="Asked for less than ${NOTICE_DAYS} days before the first day">Short notice</span>` : '');
 
 const VIEWS = {
   in_review: { label: 'In review', statuses: ['in_review'] as LeaveStatus[] },
@@ -54,6 +55,9 @@ function check<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> {
   if (!r.success) throw new HttpError(400, r.error.issues[0].message);
   return r.data;
 }
+
+/** A leave request is seen only by the employee who applied and by the manager. */
+const canSee = (user: SessionUser, l: LeaveRow) => user.isManager || l.user_id === user.id;
 
 async function pdfFor(l: LeaveRow): Promise<Buffer> {
   return renderPdf(leaveDocumentHtml(l), `${reference(l.number)} · Leave application`);
@@ -80,7 +84,9 @@ export default async function leaveRoutes(app: FastifyInstance) {
   app.get<{ Querystring: { view?: string; who?: string; type?: string; q?: string; page?: string } }>('/admin/leave', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
-    const view: View = (req.query.view ?? '') in VIEWS ? (req.query.view as View) : user.isManager ? 'in_review' : 'all';
+    // Everyone's leave is for the manager only. Everyone else has their own in the Employee portal.
+    if (!user.isManager) return reply.redirect('/admin/portal');
+    const view: View = (req.query.view ?? '') in VIEWS ? (req.query.view as View) : 'in_review';
     const who = req.query.who === 'mine' ? 'mine' : '';
     const type = (req.query.type ?? '') in TYPES ? (req.query.type as LeaveType) : '';
     const q = (req.query.q ?? '').trim().slice(0, 100);
@@ -129,17 +135,15 @@ export default async function leaveRoutes(app: FastifyInstance) {
     const viewCount: Record<View, number> = { in_review: c.in_review, accepted: c.accepted, denied: c.denied, cancelled: c.cancelled, all: c.total };
     const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
     const qs = (o: Record<string, string>) => `?${new URLSearchParams({ view, who, type, q, ...o })}`;
-    const manager = await currentManager();
-
     const body = html`
       <div class="stats">
-        ${statCard({ value: c.in_review, label: 'In review', sub: c.in_review ? (user.isManager ? 'waiting for you' : `waiting for ${manager?.name ?? 'the manager'}`) : 'nothing waiting', part: c.in_review, whole: Math.max(c.total, 1), tone: c.in_review ? 'amber' : 'grey' })}
+        ${statCard({ value: c.in_review, label: 'In review', sub: c.in_review ? 'waiting for you' : 'nothing waiting', part: c.in_review, whole: Math.max(c.total, 1), tone: c.in_review ? 'amber' : 'grey' })}
         ${statCard({ value: c.away_today, label: 'On leave today', sub: c.away_today === 1 ? 'person, accepted leave' : 'people, accepted leave', part: c.away_today, whole: Math.max(c.away_today, 1), tone: 'grey' })}
         ${statCard({ value: c.my_days, label: 'Your days', sub: `accepted in ${year}`, part: c.my_days, whole: Math.max(c.my_days, 1), tone: 'green' })}
         ${statCard({ value: c.my_review, label: 'Yours in review', sub: c.my_review ? 'you can still cancel' : 'none waiting', part: c.my_review, whole: Math.max(c.my_review, 1), tone: c.my_review ? 'amber' : 'grey' })}
       </div>
-      <p class="hint">Apply for leave here. ${manager ? html`<b>${manager.name}</b> (manager) accepts or denies each request` : 'The manager accepts or denies each request'}, and you get an email either way.
-        Days count weekdays only. Leave other than sick leave must be asked for at least ${NOTICE_DAYS} days before the first day.</p>
+      <p class="hint">Everyone's leave requests. Only you (the manager) see this page: open a request to accept or deny it, and the employee is emailed.
+        Employees apply and see their own requests in the <a href="/admin/portal">Employee portal</a>. Days count weekdays, less public holidays.</p>
       <div class="tabs">${(Object.keys(VIEWS) as View[]).map(
         (v) => html`<a href="${qs({ view: v, page: '1' })}" class="${v === view ? 'on' : ''}">${VIEWS[v].label}<i>${viewCount[v]}</i></a>`,
       )}</div>
@@ -154,7 +158,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
         ${q || who || type ? html`<a class="btn btn-ghost" href="/admin/leave?view=${view}">Clear</a>` : ''}
         <span class="right"></span>
         <a class="btn btn-ghost" href="/admin/leave/excel" title="Leave report: days per person per year, and every request">${icon('download')}Excel report</a>
-        <a class="btn btn-primary" href="/admin/leave/new">${icon('plus')}Apply for leave</a>
+        <a class="btn btn-primary" href="/admin/portal/leave/new">${icon('plus')}Apply for leave</a>
       </form>
       <p class="muted">${total} ${total === 1 ? 'request' : 'requests'}${q || who || type ? ' match' : ''}</p>
       <div class="table-wrap"><table class="grid leave">
@@ -171,21 +175,25 @@ export default async function leaveRoutes(app: FastifyInstance) {
                   <td class="nowrap">${fmtDateTime(l.created_at)}</td>
                   <td class="nowrap">${leavePill(l.status)} ${shortFlag(l)}</td></tr>`,
               )
-            : html`<tr><td colspan="7" class="empty">No ${view === 'all' ? '' : VIEWS[view].label.toLowerCase() + ' '}leave requests${q || who || type ? ' match your search' : ' yet'}. <a href="/admin/leave/new">Apply for leave</a></td></tr>`
+            : html`<tr><td colspan="7" class="empty">No ${view === 'all' ? '' : VIEWS[view].label.toLowerCase() + ' '}leave requests${q || who || type ? ' match your search' : ' yet'}.</td></tr>`
         }</tbody></table></div>
       ${pages > 1 ? html`<div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="${qs({ page: String(page - 1) })}">← Previous</a>` : ''}<span>Page ${page} of ${pages}</span>${page < pages ? html`<a class="btn btn-ghost" href="${qs({ page: String(page + 1) })}">Next →</a>` : ''}</div>` : ''}`;
     return send(reply, adminPage({ title: 'Leave', active: 'leave', user, body, scripts: SCRIPTS }));
   });
 
   // ------------------------------------------------------------------ the form
-  app.get('/admin/leave/new', async (req, reply) => {
+  app.get('/admin/leave/new', async (_req, reply) => reply.redirect('/admin/portal/leave/new'));
+
+  app.get('/admin/portal/leave/new', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
     const today = todaySA();
+    const y = Number(today.slice(0, 4));
+    const holidays = [y - 1, y, y + 1, y + 2].flatMap((yr) => publicHolidays(yr));
     const manager = await currentManager();
     const body = html`
-      <div class="toolbar"><a class="btn btn-ghost" href="/admin/leave">← Leave</a></div>
-      <form class="leave-form" data-api="/api/admin/leave" data-custom data-today="${today}" data-notice="${NOTICE_DAYS}" data-done="/admin/leave/{id}">
+      <div class="toolbar"><a class="btn btn-ghost" href="/admin/portal">← Employee portal</a></div>
+      <form class="leave-form" data-api="/api/admin/leave" data-custom data-today="${today}" data-notice="${NOTICE_DAYS}" data-holidays="${JSON.stringify(holidays)}" data-done="/admin/leave/{id}">
         <section class="card">
           <h2>Leave information</h2>
           <div class="stack-form wide">
@@ -198,7 +206,8 @@ export default async function leaveRoutes(app: FastifyInstance) {
               <label class="fld"><span>Dates of absence: from</span><input type="date" name="start_date" required></label>
               <label class="fld"><span>To</span><input type="date" name="end_date" required></label>
             </div>
-            <div class="fld"><span>No. of days</span><div class="days-out" aria-live="polite"><b data-days>—</b> <small class="muted">Counted automatically: weekdays only (Monday to Friday).</small></div></div>
+            <div class="fld"><span>No. of days</span><div class="days-out" aria-live="polite"><b data-days>—</b> <small class="muted">Counted automatically: Monday to Friday, less South African public holidays.</small></div>
+              <small class="muted hol-out" hidden></small></div>
             <p class="warn-text notice-warn" hidden>Leave other than sick leave must be asked for at least ${NOTICE_DAYS} days before the first day. You can still apply, but ${manager?.name ?? 'the manager'} will see it was short notice.</p>
             <label class="fld"><span>Reason for absence<b class="reason-req" hidden> (required for Other)</b></span><textarea name="reason" rows="4" maxlength="3000" placeholder="Optional, except for Other"></textarea></label>
           </div>
@@ -213,15 +222,16 @@ export default async function leaveRoutes(app: FastifyInstance) {
           <p class="muted">Date: <b>${fmtDay(today)}</b></p>
         </section>
         <p class="form-msg"></p>
-        <div class="review-actions"><a class="btn btn-ghost" href="/admin/leave">Cancel</a><button class="btn btn-primary" type="submit">Submit leave request</button></div>
+        <div class="review-actions"><a class="btn btn-ghost" href="/admin/portal">Cancel</a><button class="btn btn-primary" type="submit">Submit leave request</button></div>
       </form>`;
-    return send(reply, adminPage({ title: 'Apply for leave', kicker: 'Leave', active: 'leave', user, body, scripts: SCRIPTS }));
+    return send(reply, adminPage({ title: 'Apply for leave', kicker: 'Employee portal', active: 'portal', user, body, scripts: SCRIPTS }));
   });
 
   // ------------------------------------------------------------------ Excel report
   app.get('/admin/leave/excel', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
+    if (!user.isManager) return reply.redirect('/admin/portal');
     const buf = Buffer.from(await (await leaveWorkbook()).xlsx.writeBuffer());
     await audit(req, { action: 'leave.excel', summary: `${user.name} downloaded the leave Excel report` });
     return reply
@@ -236,8 +246,9 @@ export default async function leaveRoutes(app: FastifyInstance) {
     const user = pageUser(req, reply);
     if (!user) return;
     const l = await getLeave(req.params.id);
-    if (!l) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/leave">Leave</a></p>');
+    if (!l || !canSee(user, l)) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/portal">Employee portal</a></p>');
     const events = await leaveEvents(l.id);
+    const hols = workingDays(isoOf(l.start_date), isoOf(l.end_date)).holidays;
     const ref = reference(l.number);
     const mine = l.user_id === user.id;
     const manager = await currentManager();
@@ -264,7 +275,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
 
     const body = html`
       <div class="toolbar">
-        <a class="btn btn-ghost" href="/admin/leave">← Leave</a>
+        ${user.isManager ? html`<a class="btn btn-ghost" href="/admin/leave">← Leave</a>` : html`<a class="btn btn-ghost" href="/admin/portal">← Employee portal</a>`}
         <span class="grow"></span>
         <a class="btn btn-ghost" href="/admin/leave/${l.id}/pdf" target="_blank" rel="noopener">${icon('download')}PDF</a>
         ${mine && l.status === 'in_review' ? html`<button class="btn btn-danger" data-api="/api/admin/leave/${l.id}/cancel" data-confirm="Cancel your leave request ${ref}? ${manager?.name ?? 'The manager'} is told by email." data-done="reload" data-ok="Leave request cancelled">Cancel request</button>` : ''}
@@ -281,7 +292,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
             <dl class="kv">
               <dt>From</dt><dd>${fmtDay(l.start_date)}</dd>
               <dt>To</dt><dd>${fmtDay(l.end_date)}</dd>
-              <dt>No. of days</dt><dd>${daysText(l.days)} <small class="muted">(weekdays only)</small></dd>
+              <dt>No. of days</dt><dd>${daysText(l.days)} <small class="muted">(weekdays, less public holidays)</small>${hols.length ? html`<small class="muted hol-list">Public holidays not counted: ${hols.map((h) => `${fmtDay(h.date)} (${h.name})`).join(', ')}</small>` : ''}</dd>
               <dt>Reason</dt><dd class="pre">${l.reason || html`<span class="muted">No reason given</span>`}</dd>
               <dt>Applied</dt><dd>${fmtDateTime(l.created_at)}${l.short_notice ? html` <small class="warn-text">Less than ${NOTICE_DAYS} days before ${fmtDay(isoOf(l.start_date))}</small>` : ''}</dd>
             </dl>
@@ -300,20 +311,20 @@ export default async function leaveRoutes(app: FastifyInstance) {
           <section class="card">
             <h2>History</h2>
             <ol class="history">${events.map(
-              (e) => html`<li><span class="dot tone-${STATUS_TONE[e.status] || 'grey'}"></span><div><b>${e.status === 'in_review' ? 'Applied' : STATUSES[e.status]}</b> <small class="muted">${e.user_name} · ${fmtDateTime(e.at)}</small>
+              (e) => html`<li><span class="dot tone-${STATUS_TONE[e.status] || 'grey'}"></span><div><b>${e.status === 'in_review' ? (e.user_name === 'System' ? 'Updated' : 'Applied') : STATUSES[e.status]}</b> <small class="muted">${e.user_name} · ${fmtDateTime(e.at)}</small>
                 ${e.note && e.note !== 'Applied' ? html`<small class="h-note pre">${e.note}</small>` : ''}</div></li>`,
             )}</ol>
           </section>
         </aside>
       </div>`;
-    return send(reply, adminPage({ title: `${ref} · ${l.employee_name}`, kicker: 'Leave', active: 'leave', user, body, scripts: SCRIPTS }));
+    return send(reply, adminPage({ title: `${ref} · ${l.employee_name}`, kicker: user.isManager ? 'Leave' : 'Employee portal', active: user.isManager ? 'leave' : 'portal', user, body, scripts: SCRIPTS }));
   });
 
   app.get<{ Params: { id: string } }>('/admin/leave/:id/pdf', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
     const l = await getLeave(req.params.id);
-    if (!l) return reply.status(404).send('Not found');
+    if (!l || !canSee(user, l)) return reply.status(404).send('Not found');
     const pdf = await pdfFor(l);
     return reply
       .type('application/pdf')

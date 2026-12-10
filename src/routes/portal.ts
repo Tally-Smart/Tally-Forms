@@ -1,0 +1,68 @@
+import type { FastifyInstance } from 'fastify';
+import { query } from '../db.js';
+import { html } from '../lib/html.js';
+import { NOTICE_DAYS, TYPES, currentManager, datesText, todaySA, reference, type LeaveRow } from '../leave/model.js';
+import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
+import { leavePill, shortFlag } from './leave.js';
+
+// Employee portal: each signed-in employee's own forms (leave now; overtime, personal information later).
+// Everything here is the signed-in person's own: nobody else's requests are listed.
+
+export default async function portalRoutes(app: FastifyInstance) {
+  app.get('/admin/portal', async (req, reply) => {
+    const user = req.user;
+    if (!user) return reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}${req.sessionIdleExpired ? '&idle=1' : ''}`);
+    if (user.isTechnician) return reply.redirect('/admin/site-reports');
+
+    const year = todaySA().slice(0, 4);
+    const rows = (await query<LeaveRow>('SELECT * FROM leave_requests WHERE user_id = $1 ORDER BY (status = $2) DESC, start_date DESC, number DESC LIMIT 200', [user.id, 'in_review'])).rows;
+    const c = (
+      await query<{ days: number; review: number; upcoming: number; total: number }>(
+        `SELECT coalesce(sum(days) FILTER (WHERE status = 'accepted' AND extract(year FROM start_date) = $2), 0)::int AS days,
+                count(*) FILTER (WHERE status = 'in_review')::int AS review,
+                count(*) FILTER (WHERE status = 'accepted' AND end_date >= $3::date)::int AS upcoming,
+                count(*)::int AS total
+           FROM leave_requests WHERE user_id = $1`,
+        [user.id, Number(year), todaySA()],
+      )
+    ).rows[0];
+    const manager = await currentManager();
+
+    const body = html`
+      <p class="hint">Your own forms. What you submit here is only seen by you${manager ? html` and <b>${manager.name}</b> (manager)` : ' and the manager'}.</p>
+      <div class="portal-forms">
+        <a class="pcard" href="/admin/portal/leave/new">
+          <span class="pcard-ico">${icon('leave')}</span>
+          <span><b>Apply for leave</b><small>Sick, vacation, family responsibility, unpaid or other leave. Non-sick leave at least ${NOTICE_DAYS} days ahead.</small></span>
+          <span class="btn btn-primary">${icon('plus')}Apply</span>
+        </a>
+      </div>
+
+      <section class="card">
+        <div class="card-h"><h2>My leave</h2></div>
+        <div class="stats">
+          ${statCard({ value: c.days, label: 'Days taken', sub: `accepted leave in ${year}`, part: c.days, whole: Math.max(c.days, 1), tone: 'green' })}
+          ${statCard({ value: c.review, label: 'In review', sub: c.review ? `waiting for ${manager?.name ?? 'the manager'}` : 'nothing waiting', part: c.review, whole: Math.max(c.review, 1), tone: c.review ? 'amber' : 'grey' })}
+          ${statCard({ value: c.upcoming, label: 'Coming up', sub: 'accepted, not over yet', part: c.upcoming, whole: Math.max(c.upcoming, 1), tone: 'grey' })}
+        </div>
+        <div class="table-wrap"><table class="grid leave">
+          <thead><tr><th>Ref</th><th>Type</th><th>Dates</th><th>Days</th><th>Applied</th><th>Status</th><th>Manager note</th></tr></thead>
+          <tbody>${
+            rows.length
+              ? rows.map(
+                  (l) => html`<tr data-href="/admin/leave/${l.id}">
+                    <td><a class="ref" href="/admin/leave/${l.id}">${reference(l.number)}</a></td>
+                    <td>${TYPES[l.leave_type]}</td>
+                    <td class="nowrap">${datesText(l)}</td>
+                    <td>${l.days}</td>
+                    <td class="nowrap">${fmtDateTime(l.created_at)}</td>
+                    <td class="nowrap">${leavePill(l.status)} ${shortFlag(l)}</td>
+                    <td>${l.manager_note ? html`<span class="clip">${l.manager_note}</span>` : html`<span class="muted">—</span>`}</td></tr>`,
+                )
+              : html`<tr><td colspan="7" class="empty">You haven't applied for leave yet. <a href="/admin/portal/leave/new">Apply for leave</a></td></tr>`
+          }</tbody></table></div>
+        <p class="muted">Open a request to see the decision, download the PDF, or cancel it while it is still in review.</p>
+      </section>`;
+    return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(adminPage({ title: 'Employee portal', active: 'portal', user, body }));
+  });
+}

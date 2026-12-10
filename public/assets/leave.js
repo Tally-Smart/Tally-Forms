@@ -9,22 +9,32 @@
   const today = form.dataset.today;
   const notice = Number(form.dataset.notice) || 2;
   const start = form.elements.start_date, end = form.elements.end_date, reason = form.elements.reason;
-  const daysOut = $('[data-days]', form), warn = $('.notice-warn', form), reasonReq = $('.reason-req', form);
+  const daysOut = $('[data-days]', form), warn = $('.notice-warn', form), reasonReq = $('.reason-req', form), holOut = $('.hol-out', form);
+  // South African public holidays from the server (same list it counts with), as { date: name }.
+  const HOL = {};
+  try { JSON.parse(form.dataset.holidays || '[]').forEach(h => { HOL[h.date] = h.name; }); } catch { /* none */ }
+  const fmt = iso => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 
   const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-  // Weekdays only (Monday to Friday); the server counts the same way.
-  function weekdays(a, b) {
-    if (!a || !b || b < a) return 0;
-    let n = 0; const d = new Date(a + 'T00:00:00Z'); const last = new Date(b + 'T00:00:00Z').getTime();
-    while (d.getTime() <= last) { const w = d.getUTCDay(); if (w !== 0 && w !== 6) n++; d.setUTCDate(d.getUTCDate() + 1); }
-    return n;
+  // Monday to Friday, less public holidays; the server counts the same way.
+  function working(a, b) {
+    const out = { n: 0, hols: [] };
+    if (!a || !b || b < a) return out;
+    for (let s = a; s <= b; s = addDays(s, 1)) {
+      const w = new Date(s + 'T00:00:00Z').getUTCDay();
+      if (w === 0 || w === 6) continue;
+      if (HOL[s]) out.hols.push(`${fmt(s)} (${HOL[s]})`); else out.n++;
+    }
+    return out;
   }
   function update() {
     const type = form.elements.leave_type.value;
     if (start.value && (!end.value || end.value < start.value)) end.value = start.value;
     end.min = start.value || '';
-    const n = weekdays(start.value, end.value);
-    daysOut.textContent = !start.value || !end.value ? '—' : n ? `${n} working day${n === 1 ? '' : 's'}` : 'No working days (weekend only)';
+    const { n, hols } = working(start.value, end.value);
+    daysOut.textContent = !start.value || !end.value ? '—' : n ? `${n} working day${n === 1 ? '' : 's'}` : 'No working days (weekend or public holidays only)';
+    holOut.hidden = !hols.length;
+    holOut.textContent = hols.length ? `Public holiday${hols.length === 1 ? '' : 's'} not counted: ${hols.join(', ')}` : '';
     warn.hidden = !(type && type !== 'sick' && start.value && start.value < addDays(today, notice));
     reasonReq.hidden = type !== 'other';
     reason.required = type === 'other';
