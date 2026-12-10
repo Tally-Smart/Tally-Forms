@@ -1,18 +1,17 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { requireDeveloper, requireUser } from '../auth.js';
+import { destroySession, requireDeveloper, requireUser } from '../auth.js';
 import { ensureDeveloper, setDeveloper } from '../suggestions/model.js';
-import { config } from '../config.js';
 import { one, query } from '../db.js';
 import { getForm } from '../forms/registry.js';
 import { hasTalqNumber } from '../forms/talq.js';
 import { changedFields, mergeEdits } from '../forms/validate.js';
 import { audit } from '../lib/audit.js';
-import { PASSWORD_MIN_LENGTH, hashPassword } from '../lib/crypto.js';
+import { PASSWORD_MIN_LENGTH, hashPassword, verifyPassword } from '../lib/crypto.js';
 import { HttpError, parse } from '../lib/errors.js';
-import { parseEmailList, sendMail } from '../lib/mailer.js';
-import { RETENTION_MAX, RETENTION_MIN, getRecipients, setRecipients, setRetentionDays } from '../lib/settings.js';
-import { deleteSubmission, emailSubmission, finaliseSubmission, getSubmission, updateDraft, refreshExcel, retentionSweep, type SubmissionRow } from '../lib/submissions.js';
+import { parseEmailList } from '../lib/mailer.js';
+import { getRecipients, setRecipients } from '../lib/settings.js';
+import { deleteSubmission, emailSubmission, finaliseSubmission, getSubmission, updateDraft, refreshExcel, countSubmissionsBetween, deleteSubmissionsBetween, type SubmissionRow } from '../lib/submissions.js';
 
 const password = z.string().min(PASSWORD_MIN_LENGTH, `must be at least ${PASSWORD_MIN_LENGTH} characters`).max(200);
 
@@ -35,7 +34,7 @@ export default async function adminApi(app: FastifyInstance) {
     if (status !== 'sent') {
       const why: Record<string, string> = {
         no_recipients: 'No recipients are set for this form. Add them under Forms & links.',
-        not_configured: 'Outgoing email is not set up yet (see Settings).',
+        not_configured: 'Outgoing email is not set up yet (fill in the SMTP_ lines in the server .env file and restart).',
         failed: 'Sending failed. See the error shown on the submission.',
       };
       throw new HttpError(400, why[status] ?? 'Not sent');
@@ -150,46 +149,56 @@ export default async function adminApi(app: FastifyInstance) {
     return { ok: true };
   });
 
-  // ------------------------------------------------------------ settings
-  app.post('/api/admin/settings/retention', async (req) => {
+  // ------------------------------------------------------------ settings: clear submissions
+  // Deleting is only done after the user signs in again with their password, and only if the
+  // number of submissions in the range is still what they were shown.
+  const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'must be a date').refine((v) => !Number.isNaN(Date.parse(v)), 'must be a date');
+  const range = z
+    .object({ from: day, to: day })
+    .refine((r) => r.from <= r.to, { message: 'The "From" date must be on or before the "To" date', path: ['from'] });
+
+  app.post('/api/admin/settings/clear/preview', async (req) => {
+    const body = parse(range, req.body);
+    const { total, byForm } = await countSubmissionsBetween(body.from, body.to);
+    return { total, byForm: byForm.map((f) => ({ title: getForm(f.form_slug)?.title ?? f.form_slug, n: f.n })) };
+  });
+
+  // Wrong passwords per user; 5 in 15 minutes signs them out.
+  const clearFailures = new Map<string, number[]>();
+  app.post('/api/admin/settings/clear', async (req, reply) => {
+    const u = requireUser(req);
     const body = parse(
-      z.object({
-        days: z.coerce
-          .number()
-          .int('must be a whole number')
-          .min(RETENTION_MIN, `must be at least ${RETENTION_MIN}`)
-          .max(RETENTION_MAX, `must be at most ${RETENTION_MAX}`),
+      z.object({ from: day, to: day, expected: z.coerce.number().int().min(1), password: z.string().min(1, 'is required') }).refine((r) => r.from <= r.to, {
+        message: 'The "From" date must be on or before the "To" date',
+        path: ['from'],
       }),
       req.body,
     );
-    await setRetentionDays(body.days);
-    await audit(req, { action: 'settings.retention', summary: `Set submissions to be kept for ${body.days} days` });
-    await retentionSweep();
-    return { ok: true };
-  });
-
-  app.post('/api/admin/settings/test-email', async (req) => {
-    const body = parse(z.object({ to: z.string().trim().email() }), req.body);
-    try {
-      await sendMail({
-        to: [body.to],
-        subject: 'Tally Forms test email',
-        text: `This is a test from ${config.publicUrl}. Outgoing email works.`,
-        html: `<p>This is a test from <b>${config.publicUrl}</b>. Outgoing email works.</p>`,
-      });
-    } catch (e) {
-      throw new HttpError(400, `Could not send: ${(e as Error).message}`);
+    const row = await one<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = $1', [u.id]);
+    if (!row || !(await verifyPassword(body.password, row.password_hash))) {
+      const now = Date.now();
+      const list = (clearFailures.get(u.id) ?? []).filter((t) => now - t < 15 * 60_000);
+      list.push(now);
+      clearFailures.set(u.id, list);
+      await audit(req, { action: 'settings.clear_failed', summary: `Wrong password when clearing submissions from ${body.from} to ${body.to}` });
+      if (list.length >= 5) {
+        clearFailures.delete(u.id);
+        await destroySession(req, reply);
+        throw new HttpError(401, 'Too many wrong passwords. You have been signed out.');
+      }
+      throw new HttpError(400, 'Incorrect password. Nothing was deleted.');
     }
-    await audit(req, { action: 'settings.test_email', summary: `Sent a test email to ${body.to}` });
-    return { ok: true };
-  });
-
-  app.post('/api/admin/settings/send-unsent', async (req) => {
-    const rows = (await query<SubmissionRow>(`SELECT * FROM submissions WHERE status = 'final' AND email_status IN ('not_configured','failed','no_recipients','pending','not_sent') ORDER BY created_at`)).rows;
-    let sent = 0;
-    for (const s of rows) if ((await emailSubmission(s)) === 'sent') sent++;
-    await audit(req, { action: 'submission.send_unsent', summary: `Sent ${sent} of ${rows.length} unsent submission(s) by email` });
-    await refreshExcel();
-    return { ok: true, sent, total: rows.length };
+    clearFailures.delete(u.id);
+    const { total } = await countSubmissionsBetween(body.from, body.to);
+    if (total !== body.expected) {
+      throw new HttpError(409, `There are now ${total} submission(s) in this range, not ${body.expected}. Nothing was deleted. Check again.`);
+    }
+    const refs = await deleteSubmissionsBetween(body.from, body.to);
+    await audit(req, {
+      action: 'submission.clear_range',
+      summary: `Cleared ${refs.length} submission(s) made from ${body.from} to ${body.to}`,
+      detail: { from: body.from, to: body.to, references: refs },
+    });
+    return { ok: true, deleted: refs.length };
   });
 }

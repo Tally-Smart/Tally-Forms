@@ -2,15 +2,14 @@ import fs from 'node:fs';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { idleMinutesText, type SessionUser } from '../auth.js';
 import { config } from '../config.js';
-import { query } from '../db.js';
+import { one, query } from '../db.js';
 import { FORMS, columnLabel, getForm } from '../forms/registry.js';
 import { displayValue } from '../forms/validate.js';
 import type { FieldDef, FormData, FormDef, Signature } from '../forms/types.js';
 import { audit } from '../lib/audit.js';
 import { EXCEL_NAME, excelPath } from '../lib/excel.js';
 import { html, raw } from '../lib/html.js';
-import { mailConfigured } from '../lib/mailer.js';
-import { RETENTION_MAX, RETENTION_MIN, getRecipients, getRetentionDays } from '../lib/settings.js';
+import { getRecipients } from '../lib/settings.js';
 import { ensurePdf, getSubmission, pdfFileName, refreshExcel, renderDocument, submissionTitle } from '../lib/submissions.js';
 import { adminPage, badge, fmtDateTime, icon, loginPage, statCard } from '../views/layout.js';
 
@@ -390,35 +389,57 @@ export default async function adminPages(app: FastifyInstance) {
   app.get('/admin/settings', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
-    const days = await getRetentionDays();
-    const unsent = (await query<{ n: number }>(`SELECT count(*)::int AS n FROM submissions WHERE status = 'final' AND email_status IN ('not_configured','failed','no_recipients','pending','not_sent')`)).rows[0].n;
+    const span = (await one<{ first: string | null; last: string | null; n: number }>(
+      `SELECT to_char(min(created_at) AT TIME ZONE 'Africa/Johannesburg', 'YYYY-MM-DD') AS first,
+              to_char(max(created_at) AT TIME ZONE 'Africa/Johannesburg', 'YYYY-MM-DD') AS last, count(*)::int AS n FROM submissions`,
+    ))!;
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Johannesburg' });
+    const niceDay = (d: string | null) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '');
     const body = html`
       <section class="card narrow">
-        <h2>Keep submissions for</h2>
-        <p class="hint">Submissions, their PDFs and their Excel rows are deleted automatically once they are older than this. Checked every hour.</p>
-        <form data-api="/api/admin/settings/retention" data-ok="Saved" data-done="reload" class="inline-form">
-          <label class="fld"><span>Days</span><input name="days" type="number" min="${RETENTION_MIN}" max="${RETENTION_MAX}" value="${days}" required></label>
-          <button class="btn btn-primary" type="submit">Save</button>
-          <p class="form-msg"></p>
-        </form>
+        <h2>Appearance</h2>
+        <p class="hint">How the backend looks on this computer or phone. Each device remembers its own choice.</p>
+        <div class="seg" role="radiogroup" aria-label="Appearance" data-theme-pick>
+          <label><input type="radio" name="theme" value="light">${icon('sun')}Light</label>
+          <label><input type="radio" name="theme" value="dark">${icon('moon')}Dark</label>
+          <label><input type="radio" name="theme" value="system">${icon('monitor')}Same as device</label>
+        </div>
       </section>
       <section class="card narrow">
-        <h2>Outgoing email</h2>
-        ${
-          mailConfigured()
-            ? html`<p><span class="pill ok">Set up</span> Sending from <b>${config.smtp.from}</b> via ${config.smtp.host}:${config.smtp.port}</p>
-              <form data-api="/api/admin/settings/test-email" data-ok="Test email sent" class="inline-form">
-                <label class="fld grow"><span>Send a test email to</span><input name="to" type="email" required value="${user.email}"></label>
-                <button class="btn btn-dark" type="submit">Send test</button><p class="form-msg"></p>
-              </form>`
-            : html`<p><span class="pill warn">Not set up yet</span> Submissions are saved, and appear in Excel, but are not emailed.
-              Once the sender mailbox is decided, fill in the <code>SMTP_…</code> lines in the server's <code>.env</code> file and restart.</p>`
-        }
-        <h3>Unsent submissions: ${unsent}</h3>
-        <p class="hint">Submissions that were not emailed (email not set up, no recipients, or sending failed).</p>
-        <button class="btn btn-ghost" data-api="/api/admin/settings/send-unsent" data-confirm="Email all ${unsent} unsent submission(s) to their form's recipients now?" data-done="reload" ${unsent ? '' : raw('disabled')}>Send all unsent now</button>
+        <h2>Submissions are kept</h2>
+        <p class="hint">Submissions, their PDFs and their Excel rows are kept until someone deletes them. Nothing is deleted automatically.</p>
+        <p>${span.n
+          ? html`<b>${span.n}</b> submission${span.n === 1 ? '' : 's'} saved, from <b>${niceDay(span.first)}</b> to <b>${niceDay(span.last)}</b>.`
+          : html`No submissions saved yet.`}</p>
+      </section>
+      <section class="card narrow danger-zone">
+        <h2>Clear submissions</h2>
+        <p class="hint">Permanently delete every submission made between two dates (both days included), with its PDF and Excel row.
+          Suggestions, users and the audit log are not touched. You need to enter your password again before anything is deleted.</p>
+        <form id="clear-form" data-custom class="stack-form wide" autocomplete="off">
+          <div class="inline-form">
+            <label class="fld"><span>From</span><input name="from" type="date" required max="${today}" value="${span.first ?? today}"></label>
+            <label class="fld"><span>To</span><input name="to" type="date" required max="${today}" value="${span.last ?? today}"></label>
+            <button class="btn btn-ghost" type="submit">Check what will be deleted</button>
+          </div>
+          <p class="form-msg"></p>
+        </form>
+        <div id="clear-confirm" class="confirm-box" hidden>
+          <p class="confirm-what"></p>
+          <ul class="confirm-list"></ul>
+          <form id="clear-auth" data-custom class="stack-form" autocomplete="off">
+            <p class="confirm-sign"><b>Sign in again to confirm.</b> This cannot be undone.</p>
+            <label class="fld"><span>Email</span><input type="email" value="${user.email}" readonly tabindex="-1"></label>
+            <label class="fld"><span>Password</span><input name="password" type="password" required autocomplete="current-password"></label>
+            <p class="form-msg"></p>
+            <div class="inline-form">
+              <button class="btn btn-primary" type="submit" data-go>Delete</button>
+              <button class="btn btn-ghost" type="button" data-cancel>Cancel</button>
+            </div>
+          </form>
+        </div>
       </section>`;
-    return send(reply, adminPage({ title: 'Settings', active: 'settings', user, body }));
+    return send(reply, adminPage({ title: 'Settings', active: 'settings', user, body, scripts: ['/assets/settings.js'] }));
   });
 
   // ------------------------------------------------------------------ audit

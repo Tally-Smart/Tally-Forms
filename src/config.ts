@@ -57,5 +57,4 @@ export const config = {
   },
   /** Public submissions allowed per IP address per hour. */
   submitPerHour: int('SUBMIT_PER_HOUR', 30),
-  defaultRetentionDays: 120,
 };

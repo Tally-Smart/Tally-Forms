@@ -138,7 +138,7 @@ MAIL_FROM="Tally Forms <forms@tallysolutions.co.za>"
 ```
 
 Then `sudo ./deploy/deploy.sh v0.1.0` (or the current version) to restart with the new settings.
-In the backend: **Settings → Send test**, then **Send all unsent now**.
+In the backend, open any submission marked **Email not set up** or **Email failed** and press **Email now**.
 
 ## Releases and rollback
 

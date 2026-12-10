@@ -10,12 +10,11 @@ import { documentHtml } from '../views/document.js';
 import { siteReportHtml } from '../views/site-report-document.js';
 import type { ReportFileWithBytes } from '../site-report/model.js';
 import { esc } from './html.js';
-import { audit } from './audit.js';
 import { shortCode } from './crypto.js';
 import { rebuildExcel, type ExcelRow } from './excel.js';
 import { mailConfigured, sendMail } from './mailer.js';
 import { renderPdf } from './pdf.js';
-import { getRecipients, getRetentionDays } from './settings.js';
+import { getRecipients } from './settings.js';
 
 export interface SubmissionRow {
   id: string;
@@ -290,24 +289,27 @@ export async function deleteSubmission(sub: SubmissionRow): Promise<void> {
   if (sub.pdf_file) await fs.rm(path.join(pdfDir(), sub.pdf_file), { force: true });
 }
 
-/** Delete submissions older than the retention setting. Callouts that are still open are kept until they are closed. */
-export async function retentionSweep(): Promise<number> {
-  const days = await getRetentionDays();
-  const old = await query<SubmissionRow>(
-    `SELECT s.* FROM submissions s
-      WHERE s.created_at < now() - make_interval(days => $1)
-        AND NOT EXISTS (SELECT 1 FROM callouts c WHERE c.submission_id = s.id AND c.status IN ('new', 'scheduled', 'in_progress'))`,
-    [days],
-  );
-  for (const s of old.rows) await deleteSubmission(s);
-  if (old.rows.length) {
-    await audit(null, {
-      action: 'submission.retention_delete',
-      summary: `Deleted ${old.rows.length} submission(s) older than ${days} days`,
-      detail: { references: old.rows.map((r) => r.reference) },
-    });
-    await refreshExcel();
-    log.info(`Retention: deleted ${old.rows.length} submission(s) older than ${days} days`);
-  }
-  return old.rows.length;
+/**
+ * Submissions are kept until someone deletes them: there is no automatic clean-up.
+ * "Clear submissions" on Settings deletes every submission made between two dates
+ * (inclusive, South African time), with its PDF and Excel row.
+ */
+const RANGE_SQL = `created_at >= ($1::date)::timestamp AT TIME ZONE 'Africa/Johannesburg'
+  AND created_at < (($2::date) + 1)::timestamp AT TIME ZONE 'Africa/Johannesburg'`;
+
+export async function countSubmissionsBetween(from: string, to: string): Promise<{ total: number; byForm: { form_slug: string; n: number }[] }> {
+  const rows = (
+    await query<{ form_slug: string; n: number }>(
+      `SELECT form_slug, count(*)::int AS n FROM submissions WHERE ${RANGE_SQL} GROUP BY form_slug ORDER BY form_slug`,
+      [from, to],
+    )
+  ).rows;
+  return { total: rows.reduce((a, r) => a + r.n, 0), byForm: rows };
+}
+
+export async function deleteSubmissionsBetween(from: string, to: string): Promise<string[]> {
+  const rows = (await query<SubmissionRow>(`SELECT * FROM submissions WHERE ${RANGE_SQL} ORDER BY created_at`, [from, to])).rows;
+  for (const s of rows) await deleteSubmission(s);
+  if (rows.length) await refreshExcel();
+  return rows.map((r) => r.reference);
 }

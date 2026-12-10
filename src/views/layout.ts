@@ -13,6 +13,9 @@ const ICON: Record<string, string> = {
   callouts: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3.6 17.2a1.9 1.9 0 1 0 2.7 2.7l5.7-5.7a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+  monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
 };
 export function icon(name: string): Raw {
@@ -36,7 +39,15 @@ export function statCard(opts: { value: number; label: string; sub: string; part
     <div><b>${opts.label}</b><small>${opts.sub}</small></div></div>`;
 }
 
+// Applies the Light/Dark choice from Settings before the page is drawn, so there is no white flash.
+const THEME_SCRIPT = raw(
+  `<script>(function(){var t='light';try{t=localStorage.getItem('tf_theme')||'light'}catch(e){}` +
+    `if(t==='system')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';` +
+    `document.documentElement.dataset.theme=t})()</script>`,
+);
+
 const HEAD = (title: string) => html`<meta charset="utf-8">
+${THEME_SCRIPT}
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} – Tally Forms</title>
 <link rel="icon" href="/assets/tally-icon.png">
