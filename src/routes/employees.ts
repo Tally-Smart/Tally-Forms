@@ -5,8 +5,8 @@ import { query } from '../db.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
 import { html, raw, type Raw } from '../lib/html.js';
-import { SECTIONS, age, cleanInfo, completeness, fmtDays, getProfile, saveInfo, setLeaveDays, type Info, type InfoField } from '../employees/model.js';
-import { fmtDay, todaySA } from '../leave/model.js';
+import { NO_BALANCE, SECTIONS, age, cleanInfo, completeness, fmtDays, getProfile, leaveBalances, saveInfo, setLeaveDays, type Info, type InfoField } from '../employees/model.js';
+import { BALANCE_TYPES, TYPES, fmtDay, todaySA } from '../leave/model.js';
 import { adminPage, fmtDateTime } from '../views/layout.js';
 
 // Personal information: each employee fills in their own in the Employee portal.
@@ -106,7 +106,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
       }>(
         `SELECT u.id, u.name, u.email, u.is_manager, u.is_developer,
                 p.info, p.info_updated_at, p.leave_days_left, p.leave_days_updated_at, p.leave_days_updated_by,
-                coalesce((SELECT sum(days) FROM leave_requests l WHERE l.user_id = u.id AND l.status = 'accepted' AND extract(year FROM l.start_date) = $1), 0)::int AS taken,
+                coalesce((SELECT sum(days) FROM leave_requests l WHERE l.user_id = u.id AND l.status = 'accepted' AND extract(year FROM l.off_start) = $1), 0)::int AS taken,
                 coalesce((SELECT sum(days) FROM leave_requests l WHERE l.user_id = u.id AND l.status = 'in_review'), 0)::int AS review
            FROM users u LEFT JOIN employee_profiles p ON p.user_id = u.id
           WHERE u.active AND u.role = 'user'
@@ -114,9 +114,12 @@ export default async function employeeRoutes(app: FastifyInstance) {
         [year],
       )
     ).rows;
+    const balances = await leaveBalances(rows.map((r) => r.id), BALANCE_TYPES);
+    const counted = BALANCE_TYPES.map((t) => TYPES[t].toLowerCase()).join(' and ');
 
     const card = (e: (typeof rows)[number]) => {
       const info = e.info ?? {};
+      const b = balances.get(e.id) ?? NO_BALANCE;
       const c = completeness(info);
       const status = e.info_updated_at
         ? html`<span class="pill ${c.filled === c.total ? 'ok' : 'warn'}" title="Updated ${fmtDateTime(e.info_updated_at)}">${c.filled === c.total ? 'Complete' : `${c.filled} of ${c.total} filled in`}</span>`
@@ -126,17 +129,19 @@ export default async function employeeRoutes(app: FastifyInstance) {
           <span class="av big">${e.name.trim().charAt(0).toUpperCase()}</span>
           <span class="emp-who"><b>${e.name}</b>${e.is_manager ? html` <span class="pill mgr">Manager</span>` : ''}${e.is_developer ? html` <span class="pill dev">Developer</span>` : ''}
             <small class="muted">${e.email}${info.cell ? html` · ${info.cell}` : ''}</small></span>
-          <span class="emp-days" title="Leave days left"><b>${e.leave_days_left === null ? '—' : fmtDays(e.leave_days_left)}</b><small>days left</small></span>
+          <span class="emp-days" title="Leave days left"><b class="${b.left !== null && b.left < 0 ? 'neg' : ''}">${b.left === null ? '—' : fmtDays(b.left)}</b><small>days left</small></span>
           ${status}
           <span class="emp-chev" aria-hidden="true"></span>
         </summary>
         <div class="emp-body">
           <form class="emp-leave" data-api="/api/admin/employees/${e.id}/leave-days" data-ok="Leave days saved for ${e.name}" data-done="reload">
-            <label class="fld"><span>Leave days left</span><input name="days" type="number" step="0.5" min="0" max="365" value="${fmtDays(e.leave_days_left)}" placeholder="e.g. 15"></label>
+            <label class="fld"><span>Leave days left</span><input name="days" type="number" step="0.5" min="0" max="365" value="${fmtDays(b.left === null ? null : Math.max(0, b.left))}" placeholder="e.g. 15"></label>
             <button class="btn btn-dark" type="submit">Save</button>
             <div class="emp-leave-meta">
               <small><b>${e.taken}</b> day${e.taken === 1 ? '' : 's'} accepted in ${year}${e.review ? html` · <b>${e.review}</b> in review` : ''}</small>
-              ${e.leave_days_updated_at ? html`<small class="muted">Set by ${e.leave_days_updated_by} on ${fmtDateTime(e.leave_days_updated_at)}</small>` : html`<small class="muted">Not set yet</small>`}
+              ${b.setAt
+                ? html`<small class="muted">Set to <b>${fmtDays(b.set)}</b> by ${b.setBy} on ${fmtDateTime(b.setAt)}${b.used ? html`, less <b>${fmtDays(b.used)}</b> day${b.used === 1 ? '' : 's'} of ${counted} leave accepted since` : ''}</small>`
+                : html`<small class="muted">Not set yet</small>`}
             </div>
           </form>
           ${e.info_updated_at
@@ -151,7 +156,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
     const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/manager">← Manager portal</a></div>
       <p class="hint">Everyone with a user login (technicians are under <a href="/admin/subcontractors">Subcontractors</a>). Each person fills in their own personal information in the Employee portal; only you (the manager) see it here.
-        Click an employee to see their details. Set <b>Leave days left</b> for each employee: they see this number in their portal. It is not lowered automatically when leave is accepted.</p>
+        Click an employee to see their details. Set each employee's <b>Leave days left</b> once: it then counts down by itself when you accept their ${counted} leave, and they see it in their portal. Saving a new number starts the count again from that number.</p>
       <div class="filters emp-tools">
         <label class="fld grow"><span>Find an employee</span><input type="search" class="emp-find" placeholder="Name or email"></label>
         <span class="muted">${rows.length} employee${rows.length === 1 ? '' : 's'} · ${filled} filled in</span>

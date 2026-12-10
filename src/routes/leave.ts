@@ -8,9 +8,9 @@ import { html, raw } from '../lib/html.js';
 import { renderPdf } from '../lib/pdf.js';
 import { leaveDocumentHtml, leavePdfName } from '../leave/document.js';
 import { publicHolidays } from '../leave/holidays.js';
-import { fmtDays, getProfile } from '../employees/model.js';
+import { NO_BALANCE, fmtDays, leaveBalances } from '../employees/model.js';
 import {
-  LEAVE_EXCEL_NAME, NOTICE_DAYS, STATUSES, STATUS_TONE, TYPES, cancelLeave, createLeave, currentManager, datesText, daysText, decide, decisionSchema,
+  BALANCE_TYPES, LEAVE_EXCEL_NAME, NOTICE_DAYS, STATUSES, STATUS_TONE, TYPES, cancelLeave, createLeave, currentManager, datesText, daysText, decide, decisionSchema,
   emailLeave, fmtDay, getLeave, isoOf, leaveEvents, leaveWorkbook, newLeaveSchema, reference, todaySA, workingDays, type LeaveMailKind, type LeaveRow, type LeaveStatus, type LeaveType,
 } from '../leave/model.js';
 import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
@@ -108,7 +108,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
     const rows = (
       await query<LeaveRow>(
         `SELECT l.* FROM leave_requests l WHERE ${w}
-          ORDER BY (l.status = 'in_review') DESC, l.start_date DESC, l.number DESC
+          ORDER BY (l.status = 'in_review') DESC, l.off_start DESC, l.number DESC
           LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`,
         params,
       )
@@ -121,9 +121,9 @@ export default async function leaveRoutes(app: FastifyInstance) {
                 count(*) FILTER (WHERE status = 'accepted')::int AS accepted,
                 count(*) FILTER (WHERE status = 'denied')::int AS denied,
                 count(*) FILTER (WHERE status = 'cancelled')::int AS cancelled,
-                coalesce(sum(days) FILTER (WHERE status = 'accepted' AND extract(year FROM start_date) = $1), 0)::int AS days_year,
+                coalesce(sum(days) FILTER (WHERE status = 'accepted' AND extract(year FROM off_start) = $1), 0)::int AS days_year,
                 count(*) FILTER (WHERE status = 'in_review' AND short_notice)::int AS short_review,
-                count(*) FILTER (WHERE status = 'accepted' AND $2::date BETWEEN start_date AND end_date)::int AS away_today
+                count(*) FILTER (WHERE status = 'accepted' AND $2::date BETWEEN off_start AND off_end)::int AS away_today
            FROM leave_requests`,
         [Number(year), todaySA()],
       )
@@ -157,7 +157,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
       </form>
       <p class="muted">${total} ${total === 1 ? 'request' : 'requests'}${q || type ? ' match' : ''}</p>
       <div class="table-wrap"><table class="grid leave">
-        <thead><tr><th>Ref</th><th>Employee</th><th>Type</th><th>Dates</th><th>Days</th><th>Applied</th><th>Status</th></tr></thead>
+        <thead><tr><th>Ref</th><th>Employee</th><th>Type</th><th>Days off</th><th>Days</th><th>Applied</th><th>Status</th></tr></thead>
         <tbody>${
           rows.length
             ? rows.map(
@@ -198,10 +198,11 @@ export default async function leaveRoutes(app: FastifyInstance) {
                 (t) => html`<label class="ltype"><input type="radio" name="leave_type" value="${t}" required><span>${TYPES[t]}${t === 'other' ? '*' : ''}</span></label>`,
               )}</div></div>
             <div class="row2">
-              <label class="fld"><span>Dates of absence: from</span><input type="date" name="start_date" required></label>
-              <label class="fld"><span>To</span><input type="date" name="end_date" required></label>
+              <label class="fld"><span>Last day at work</span><input type="date" name="start_date" required><small class="muted">The last day you are at work before your leave.</small></label>
+              <label class="fld"><span>Back at work on</span><input type="date" name="end_date" required><small class="muted">The day you return to work.</small></label>
             </div>
-            <div class="fld"><span>No. of days</span><div class="days-out" aria-live="polite"><b data-days>—</b> <small class="muted">Counted automatically: Monday to Friday, less South African public holidays.</small></div>
+            <div class="fld"><span>No. of days</span><div class="days-out" aria-live="polite"><b data-days>—</b> <small class="muted off-out"></small></div>
+              <small class="muted">Counted automatically: the working days between the two dates (Monday to Friday, less South African public holidays). Neither date is a leave day.</small>
               <small class="muted hol-out" hidden></small></div>
             <p class="warn-text notice-warn" hidden>Leave other than sick leave must be asked for at least ${NOTICE_DAYS} days before the first day. You can still apply, but ${manager?.name ?? 'the manager'} will see it was short notice.</p>
             <label class="fld"><span>Reason for absence<b class="reason-req" hidden> (required for Other)</b></span><textarea name="reason" rows="4" maxlength="3000" placeholder="Optional, except for Other"></textarea></label>
@@ -243,8 +244,9 @@ export default async function leaveRoutes(app: FastifyInstance) {
     const l = await getLeave(req.params.id);
     if (!l || !canSee(user, l)) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/portal">Employee portal</a></p>');
     const events = await leaveEvents(l.id);
-    const hols = workingDays(isoOf(l.start_date), isoOf(l.end_date)).holidays;
-    const left = user.isManager && l.user_id ? (await getProfile(l.user_id))?.leave_days_left ?? null : null;
+    const hols = workingDays(isoOf(l.off_start), isoOf(l.off_end)).holidays;
+    const bal = user.isManager && l.user_id ? (await leaveBalances([l.user_id], BALANCE_TYPES)).get(l.user_id) ?? NO_BALANCE : NO_BALANCE;
+    const counts = BALANCE_TYPES.includes(l.leave_type);
     const ref = reference(l.number);
     const mine = l.user_id === user.id;
     const manager = await currentManager();
@@ -281,16 +283,20 @@ export default async function leaveRoutes(app: FastifyInstance) {
           <div class="info">
             <div><span>Employee</span><b>${l.employee_name}</b><small>${l.employee_email}</small></div>
             <div><span>Type</span><b>${TYPES[l.leave_type]}</b></div>
-            <div><span>Days</span><b>${daysText(l.days)}</b>${l.short_notice ? html`<small>${shortFlag(l)}</small>` : ''}${user.isManager ? html`<small>${left === null ? html`Leave days left not set (<a href="/admin/employees">Employees</a>)` : html`${fmtDays(left)} leave days left (<a href="/admin/employees">Employees</a>)`}</small>` : ''}</div>
+            <div><span>Days</span><b>${daysText(l.days)}</b>${l.short_notice ? html`<small>${shortFlag(l)}</small>` : ''}${user.isManager ? html`<small>${bal.left === null ? html`Leave days left not set (<a href="/admin/employees">Employees</a>)` : html`${fmtDays(bal.left)} leave days left${counts && l.status === 'in_review' ? `, ${fmtDays(bal.left - l.days)} if accepted` : ''} (<a href="/admin/employees">Employees</a>)`}</small>` : ''}</div>
           </div>
           <section class="card">
             <h2>Leave information</h2>
             <dl class="kv">
-              <dt>From</dt><dd>${fmtDay(l.start_date)}</dd>
-              <dt>To</dt><dd>${fmtDay(l.end_date)}</dd>
-              <dt>No. of days</dt><dd>${daysText(l.days)} <small class="muted">(weekdays, less public holidays)</small>${hols.length ? html`<small class="muted hol-list">Public holidays not counted: ${hols.map((h) => `${fmtDay(h.date)} (${h.name})`).join(', ')}</small>` : ''}</dd>
+              ${l.date_rule === 'between'
+                ? html`<dt>Last day at work</dt><dd>${fmtDay(l.start_date)}</dd>
+                  <dt>Back at work on</dt><dd>${fmtDay(l.end_date)}</dd>
+                  <dt>Days off</dt><dd>${datesText(l)}</dd>`
+                : html`<dt>From</dt><dd>${fmtDay(l.start_date)}</dd>
+                  <dt>To</dt><dd>${fmtDay(l.end_date)}</dd>`}
+              <dt>No. of days</dt><dd>${daysText(l.days)} <small class="muted">(weekdays, less public holidays)</small>${counts ? '' : html`<small class="muted">${TYPES[l.leave_type]} leave doesn't come off Leave days left.</small>`}${hols.length ? html`<small class="muted hol-list">Public holidays not counted: ${hols.map((h) => `${fmtDay(h.date)} (${h.name})`).join(', ')}</small>` : ''}</dd>
               <dt>Reason</dt><dd class="pre">${l.reason || html`<span class="muted">No reason given</span>`}</dd>
-              <dt>Applied</dt><dd>${fmtDateTime(l.created_at)}${l.short_notice ? html` <small class="warn-text">Less than ${NOTICE_DAYS} days before ${fmtDay(isoOf(l.start_date))}</small>` : ''}</dd>
+              <dt>Applied</dt><dd>${fmtDateTime(l.created_at)}${l.short_notice ? html` <small class="warn-text">Less than ${NOTICE_DAYS} days before ${fmtDay(isoOf(l.off_start))}</small>` : ''}</dd>
             </dl>
           </section>
           <section class="card">

@@ -73,10 +73,46 @@ export function workingDays(start: string, end: string): { days: number; holiday
 
 export const workingDaysBetween = (start: string, end: string) => workingDays(start, end).days;
 
-/** True when non-sick leave starts less than 2 days after the day it is asked for. */
-export function isShortNotice(type: LeaveType, start: string, today = todaySA()): boolean {
-  return type !== 'sick' && start < addDays(today, NOTICE_DAYS);
+/**
+ * How the two dates on a request are read. 'between' (from v0.1.30, Jandre's rule): the start date is the
+ * last day at work and the end date is the day back at work, so the days off are the days in between.
+ * 'inclusive': requests made before that, where both dates were days off.
+ */
+export type DateRule = 'inclusive' | 'between';
+
+/** The first and last calendar day off. Null when there is no day in between. */
+export function offRange(start: string, end: string, rule: DateRule = 'between'): { from: string; to: string } | null {
+  if (!validIsoDate(start) || !validIsoDate(end)) return null;
+  const from = rule === 'between' ? addDays(start, 1) : start;
+  const to = rule === 'between' ? addDays(end, -1) : end;
+  return to < from ? null : { from, to };
 }
+
+/** The first and last working day off (weekends and public holidays at either end left out), for showing. */
+export function workingSpan(start: string, end: string, rule: DateRule = 'between'): { from: string; to: string } | null {
+  const r = offRange(start, end, rule);
+  if (!r) return null;
+  const off = new Set(holidaysBetween(r.from, r.to).map((h) => h.date));
+  const working = (d: string) => { const wd = new Date(`${d}T00:00:00Z`).getUTCDay(); return wd !== 0 && wd !== 6 && !off.has(d); };
+  let from = r.from, to = r.to;
+  while (from <= to && !working(from)) from = addDays(from, 1);
+  while (to >= from && !working(to)) to = addDays(to, -1);
+  return from > to ? null : { from, to };
+}
+
+/** Working days off for a request's two dates (weekdays, less public holidays), with the holidays skipped. */
+export function leaveDays(start: string, end: string, rule: DateRule = 'between'): { days: number; holidays: Holiday[] } {
+  const r = offRange(start, end, rule);
+  return r ? workingDays(r.from, r.to) : { days: 0, holidays: [] };
+}
+
+/** True when non-sick leave's first day off is less than 2 days after the day it is asked for. */
+export function isShortNotice(type: LeaveType, lastDayAtWork: string, today = todaySA()): boolean {
+  return type !== 'sick' && addDays(lastDayAtWork, 1) < addDays(today, NOTICE_DAYS);
+}
+
+/** Leave types that come off the Leave days left balance. */
+export const BALANCE_TYPES: LeaveType[] = ['vacation'];
 
 /** "Fri 25 Jul 2025" */
 export function fmtDay(iso: string | Date): string {
@@ -97,17 +133,17 @@ export const MAX_RANGE_DAYS = 366;
 export const newLeaveSchema = z
   .object({
     leave_type: z.enum(Object.keys(TYPES) as [LeaveType, ...LeaveType[]], { message: 'Choose the type of absence' }),
-    start_date: z.string().refine(validIsoDate, 'From date is not a valid date'),
-    end_date: z.string().refine(validIsoDate, 'To date is not a valid date'),
+    start_date: z.string().refine(validIsoDate, 'Last day at work is not a valid date'),
+    end_date: z.string().refine(validIsoDate, 'Back at work date is not a valid date'),
     reason: z.string().trim().max(3000).optional().default(''),
     signature: z.unknown(),
   })
   .superRefine((v, ctx) => {
     if (v.leave_type === 'other' && v.reason.length < 3) ctx.addIssue({ code: 'custom', path: ['reason'], message: 'Reason for absence is required for Other' });
     if (validIsoDate(v.start_date) && validIsoDate(v.end_date)) {
-      if (v.end_date < v.start_date) ctx.addIssue({ code: 'custom', path: ['end_date'], message: 'To date is before the From date' });
+      if (v.end_date <= v.start_date) ctx.addIssue({ code: 'custom', path: ['end_date'], message: 'The day back at work must be after your last day at work' });
       else if (addDays(v.start_date, MAX_RANGE_DAYS) < v.end_date) ctx.addIssue({ code: 'custom', path: ['end_date'], message: 'Leave can be at most a year long' });
-      else if (workingDaysBetween(v.start_date, v.end_date) === 0) ctx.addIssue({ code: 'custom', path: ['end_date'], message: 'Those dates are only a weekend or public holidays: there are no working days to take off' });
+      else if (leaveDays(v.start_date, v.end_date).days === 0) ctx.addIssue({ code: 'custom', path: ['end_date'], message: 'There are no working days between your last day at work and the day you are back (only a weekend or public holidays)' });
     }
     const s = cleanSignature(v.signature);
     if (s === 'bad') ctx.addIssue({ code: 'custom', path: ['signature'], message: 'Your signature could not be read. Please sign again.' });
@@ -130,6 +166,10 @@ export interface LeaveRow {
   leave_type: LeaveType;
   start_date: Date;
   end_date: Date;
+  /** How start_date and end_date are read; off_start/off_end are the days actually off either way. */
+  date_rule: DateRule;
+  off_start: Date;
+  off_end: Date;
   days: number;
   reason: string;
   signature: Signature;
@@ -160,14 +200,15 @@ export async function leaveEvents(id: string): Promise<LeaveEvent[]> {
 
 export async function createLeave(input: z.infer<typeof newLeaveSchema>, user: { id: string; name: string; email: string }): Promise<LeaveRow> {
   const sig = cleanSignature(input.signature) as Signature;
-  const days = workingDaysBetween(input.start_date, input.end_date);
+  const days = leaveDays(input.start_date, input.end_date).days;
+  const off = workingSpan(input.start_date, input.end_date)!;
   const short = isShortNotice(input.leave_type, input.start_date);
   return tx(async (c) => {
     const row = (
       await c.query<LeaveRow>(
-        `INSERT INTO leave_requests (user_id, employee_name, employee_email, leave_type, start_date, end_date, days, reason, signature, short_notice)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
-        [user.id, user.name, user.email, input.leave_type, input.start_date, input.end_date, days, input.reason, JSON.stringify(sig), short],
+        `INSERT INTO leave_requests (user_id, employee_name, employee_email, leave_type, start_date, end_date, date_rule, off_start, off_end, days, reason, signature, short_notice)
+         VALUES ($1, $2, $3, $4, $5, $6, 'between', $7, $8, $9, $10, $11, $12) RETURNING *`,
+        [user.id, user.name, user.email, input.leave_type, input.start_date, input.end_date, off.from, off.to, days, input.reason, JSON.stringify(sig), short],
       )
     ).rows[0];
     await c.query(`INSERT INTO leave_events (leave_id, user_name, status, note) VALUES ($1, $2, 'in_review', $3)`, [
@@ -208,7 +249,7 @@ export async function cancelLeave(l: LeaveRow, userName: string): Promise<LeaveR
 export async function recountOpenLeave(log?: (m: string) => void): Promise<void> {
   const rows = (await query<LeaveRow>(`SELECT * FROM leave_requests WHERE status = 'in_review'`)).rows;
   for (const r of rows) {
-    const days = workingDaysBetween(isoOf(r.start_date), isoOf(r.end_date));
+    const days = workingDaysBetween(isoOf(r.off_start), isoOf(r.off_end));
     if (days === r.days || days === 0) continue;
     await tx(async (c) => {
       await c.query('UPDATE leave_requests SET days = $2, updated_at = now() WHERE id = $1', [r.id, days]);
@@ -252,8 +293,12 @@ export async function currentManager(): Promise<{ id: string; name: string; emai
 // ------------------------------------------------------------------ emails
 
 export const typeLabel = (l: Pick<LeaveRow, 'leave_type'>) => TYPES[l.leave_type];
-export const datesText = (l: Pick<LeaveRow, 'start_date' | 'end_date'>) =>
-  isoOf(l.start_date) === isoOf(l.end_date) ? fmtDay(l.start_date) : `${fmtDay(l.start_date)} to ${fmtDay(l.end_date)}`;
+/** The days off, e.g. "Mon 21 Dec 2026 to Fri 8 Jan 2027". */
+export const datesText = (l: Pick<LeaveRow, 'off_start' | 'off_end'>) =>
+  isoOf(l.off_start) === isoOf(l.off_end) ? fmtDay(l.off_start) : `${fmtDay(l.off_start)} to ${fmtDay(l.off_end)}`;
+/** "Last day at work Fri 18 Dec 2026, back at work Mon 11 Jan 2027" (requests from v0.1.30). */
+export const workDatesText = (l: Pick<LeaveRow, 'date_rule' | 'start_date' | 'end_date'>) =>
+  l.date_rule === 'between' ? `Last day at work ${fmtDay(l.start_date)}, back at work ${fmtDay(l.end_date)}` : '';
 export const daysText = (n: number) => `${n} working day${n === 1 ? '' : 's'}`;
 
 export type LeaveMailKind = 'new' | 'decided' | 'cancelled';
@@ -277,7 +322,8 @@ export function leaveMail(l: LeaveRow, kind: LeaveMailKind, link: string) {
     ['Reference', ref],
     ['Employee', l.employee_name],
     ['Type', typeLabel(l)],
-    ['Dates', datesText(l)],
+    ['Days off', datesText(l)],
+    ...(l.date_rule === 'between' ? ([['Last day at work', fmtDay(l.start_date)], ['Back at work', fmtDay(l.end_date)]] as [string, string][]) : []),
     ['Days', daysText(l.days)],
   ];
   if (l.reason) lines.push(['Reason', l.reason]);
@@ -320,7 +366,7 @@ export async function emailLeave(l: LeaveRow, kind: LeaveMailKind, pdf: { name: 
 export const LEAVE_EXCEL_NAME = 'Tally Forms - Leave.xlsx';
 
 export async function leaveWorkbook(): Promise<ExcelJS.Workbook> {
-  const rows = (await query<LeaveRow>('SELECT * FROM leave_requests ORDER BY start_date, number')).rows;
+  const rows = (await query<LeaveRow>('SELECT * FROM leave_requests ORDER BY off_start, number')).rows;
   const sa = (d: Date) => new Date(d.getTime() + 2 * 3600_000); // Excel has no time zones: South African time
   const day = (d: Date) => new Date(`${isoOf(d)}T00:00:00Z`);
   const wb = new ExcelJS.Workbook();
@@ -350,7 +396,7 @@ export async function leaveWorkbook(): Promise<ExcelJS.Workbook> {
   const by = new Map<string, { name: string; year: number; days: Record<LeaveType, number>; review: number }>();
   for (const r of rows) {
     if (r.status !== 'accepted' && r.status !== 'in_review') continue;
-    const year = Number(isoOf(r.start_date).slice(0, 4));
+    const year = Number(isoOf(r.off_start).slice(0, 4));
     const key = `${r.employee_name.toLowerCase()}|${year}`;
     const e = by.get(key) ?? { name: r.employee_name, year, days: { sick: 0, vacation: 0, family: 0, unpaid: 0, other: 0 }, review: 0 };
     if (r.status === 'accepted') e.days[r.leave_type] += r.days;
@@ -372,8 +418,10 @@ export async function leaveWorkbook(): Promise<ExcelJS.Workbook> {
     { header: 'Link', width: 8 },
     { header: 'Employee', width: 22 },
     { header: 'Type', width: 20 },
-    { header: 'From', width: 12 },
-    { header: 'To', width: 12 },
+    { header: 'Last day at work', width: 12 },
+    { header: 'Back at work', width: 12 },
+    { header: 'First day off', width: 12 },
+    { header: 'Last day off', width: 12 },
     { header: 'Days', width: 7 },
     { header: 'Reason', width: 40 },
     { header: 'Applied', width: 17 },
@@ -390,8 +438,10 @@ export async function leaveWorkbook(): Promise<ExcelJS.Workbook> {
       { text: 'Open', hyperlink: `${config.publicUrl}/admin/leave/${r.id}` },
       r.employee_name,
       TYPES[r.leave_type],
-      day(r.start_date),
-      day(r.end_date),
+      r.date_rule === 'between' ? day(r.start_date) : '',
+      r.date_rule === 'between' ? day(r.end_date) : '',
+      day(r.off_start),
+      day(r.off_end),
       r.days,
       r.reason,
       sa(r.created_at),
@@ -403,13 +453,12 @@ export async function leaveWorkbook(): Promise<ExcelJS.Workbook> {
     ]);
     row.alignment = { vertical: 'top', wrapText: true };
     row.getCell(2).font = { color: { argb: 'FFD60000' }, underline: true };
-    row.getCell(11).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fill[r.status] } };
-    row.getCell(11).font = { bold: true };
+    row.getCell(13).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fill[r.status] } };
+    row.getCell(13).font = { bold: true };
   }
-  ws.getColumn(5).numFmt = 'yyyy-mm-dd';
-  ws.getColumn(6).numFmt = 'yyyy-mm-dd';
-  ws.getColumn(9).numFmt = 'yyyy-mm-dd hh:mm';
-  ws.getColumn(13).numFmt = 'yyyy-mm-dd hh:mm';
+  for (const c of [5, 6, 7, 8]) ws.getColumn(c).numFmt = 'yyyy-mm-dd';
+  ws.getColumn(11).numFmt = 'yyyy-mm-dd hh:mm';
+  ws.getColumn(15).numFmt = 'yyyy-mm-dd hh:mm';
   styleHead(ws);
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: ws.columns.length } };
   return wb;

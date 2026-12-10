@@ -126,6 +126,43 @@ export async function setLeaveDays(userId: string, days: number | null, by: stri
   );
 }
 
+export interface LeaveBalance {
+  /** The balance the manager last set, or null when never set. */
+  set: number | null;
+  setAt: Date | null;
+  setBy: string;
+  /** Accepted leave (of the counted types) decided after the balance was set. */
+  used: number;
+  /** set - used, or null when no balance is set. */
+  left: number | null;
+}
+
+/**
+ * Leave days left, counted down automatically (Jandre, v0.1.30): the manager sets a balance, and every request
+ * of a counted type (BALANCE_TYPES) accepted after that is taken off. Setting the balance again starts afresh.
+ */
+export async function leaveBalances(userIds: string[], types: readonly string[]): Promise<Map<string, LeaveBalance>> {
+  const rows = (
+    await query<{ user_id: string; leave_days_left: string | null; leave_days_updated_at: Date | null; leave_days_updated_by: string | null; used: string }>(
+      `SELECT p.user_id, p.leave_days_left, p.leave_days_updated_at, p.leave_days_updated_by,
+              coalesce((SELECT sum(l.days) FROM leave_requests l
+                         WHERE l.user_id = p.user_id AND l.status = 'accepted' AND l.leave_type = ANY($2::text[])
+                           AND p.leave_days_updated_at IS NOT NULL AND l.decided_at > p.leave_days_updated_at), 0) AS used
+         FROM employee_profiles p WHERE p.user_id = ANY($1::uuid[])`,
+      [userIds, types],
+    )
+  ).rows;
+  const out = new Map<string, LeaveBalance>();
+  for (const r of rows) {
+    const set = r.leave_days_left === null ? null : Number(r.leave_days_left);
+    const used = Number(r.used);
+    out.set(r.user_id, { set, setAt: r.leave_days_updated_at, setBy: r.leave_days_updated_by ?? '', used, left: set === null ? null : set - used });
+  }
+  return out;
+}
+
+export const NO_BALANCE: LeaveBalance = { set: null, setAt: null, setBy: '', used: 0, left: null };
+
 /** "12" or "4.5" */
 export const fmtDays = (v: string | number | null) => (v === null || v === undefined ? '' : String(Number(v)));
 

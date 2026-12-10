@@ -456,3 +456,4 @@ td.roles .pill+.pill{margin-left:6px}
   .certs td,.certs th{padding:10px}.certs .ref{min-width:110px}.certs .pill{white-space:normal}}
 .portal-forms.mgr-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media (max-width:900px){.portal-forms.mgr-cards{grid-template-columns:1fr}}
+.emp-days b.neg{color:var(--bad)}
