@@ -34,7 +34,7 @@ export default async function pushRoutes(
             <ol>
               <li>Open this site in <b>Safari</b>.</li>
               <li>Tap the <b>Share</b> button, then <b>Add to Home Screen</b>.</li>
-              <li>Open Tally Forms from the new icon, sign in, and come back to this page.</li>
+              <li>Open Tally Portal from the new icon, sign in, and come back to this page.</li>
             </ol>
             <p class="hint">Needs iOS 16.4 or later.</p>
           </div>

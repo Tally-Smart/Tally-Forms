@@ -188,9 +188,9 @@ export default async function projectRoutes(app: FastifyInstance) {
             (u) => html`<option value="${u.id}" ${p?.lead_id === u.id ? 'selected' : ''}>${u.name}${u.job_title ? ` – ${u.job_title}` : ''}</option>`,
           )}</select></label>
           <p class="hint">They see it under the Projects tab.</p>
-          <h3 class="pick-h">Contributors</h3>
+          <h3 class="pick-h">Contributors · Tally Employees</h3>
           <div class="pick-list">${users.map(tick)}</div>
-          ${techs.length ? html`<h3 class="pick-h">Subcontractors (technicians)</h3><div class="pick-list">${techs.map(tick)}</div><p class="hint">Technicians see it under their My projects tab.</p>` : ''}
+          ${techs.length ? html`<h3 class="pick-h">Subcontractors</h3><div class="pick-list">${techs.map(tick)}</div><p class="hint">Subcontractors see it under their My projects tab.</p>` : ''}
         </section>
       </div>
       <p class="form-msg"></p>

@@ -87,7 +87,7 @@ export async function getProject(id: string): Promise<ProjectRow | null> {
 
 /** Only active users can be put in charge, and active users or technicians added as contributors. */
 async function checkPeople(input: ProjectInput): Promise<string | null> {
-  if (input.lead_id && !(await one(`SELECT 1 FROM users WHERE id = $1 AND active AND role = 'user'`, [input.lead_id]))) return 'The person in charge must be an active user (not a technician).';
+  if (input.lead_id && !(await one(`SELECT 1 FROM users WHERE id = $1 AND active AND role = 'user'`, [input.lead_id]))) return 'The person in charge must be an active Tally Employee (not a subcontractor).';
   if (input.members.length) {
     const n = (await query<{ n: number }>(`SELECT count(*)::int AS n FROM users WHERE id = ANY($1::uuid[]) AND active`, [input.members])).rows[0].n;
     if (n !== input.members.length) return 'One of the contributors is no longer an active user.';

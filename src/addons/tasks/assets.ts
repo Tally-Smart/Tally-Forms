@@ -251,18 +251,18 @@ export const TASKS_JS = `/* Tasks add-on: count on the Tasks tab, microphone (di
     }
     function refresh() {
       if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
-        if (ios && !standalone) { box.querySelector('[data-push-ios]').hidden = false; return show('na', 'Add Tally Forms to your Home Screen first'); }
+        if (ios && !standalone) { box.querySelector('[data-push-ios]').hidden = false; return show('na', 'Add Tally Portal to your Home Screen first'); }
         return show('na', 'This browser can’t show notifications', 'Use Chrome or Edge on Android or a computer, or the Home Screen app on an iPhone.');
       }
       if (Notification.permission === 'denied') return show('denied', 'Notifications are blocked for this site',
-        ios ? 'Open Settings > Notifications > Tally Forms and allow them, then come back here.' : 'Click the lock (or settings) icon next to the web address, allow Notifications, then reload this page.');
+        ios ? 'Open Settings > Notifications > Tally Portal and allow them, then come back here.' : 'Click the lock (or settings) icon next to the web address, allow Notifications, then reload this page.');
       if (!key) return show('na', 'Notifications are not ready yet', 'Try again in a minute.');
       pushSub().then(function (sub) {
         if (sub && known.indexOf(sub.endpoint) < 0) { sub.unsubscribe().catch(function () {}); sub = null; }
         if (sub) {
           document.querySelectorAll('.tk-np-devs [data-endpoint]').forEach(function (li) { if (li.getAttribute('data-endpoint') === sub.endpoint) li.querySelector('[data-this-device]').hidden = false; });
           show('on', 'On for this device');
-        } else show('off', 'Off for this device', 'Turn it on to get a notification when you get a task, even when Tally Forms is closed.');
+        } else show('off', 'Off for this device', 'Turn it on to get a notification when you get a task, even when Tally Portal is closed.');
       });
     }
     bOn.addEventListener('click', function () {

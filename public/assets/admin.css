@@ -560,3 +560,5 @@ tr.unread td{font-weight:600}
 .grid small.job{display:block;color:var(--muted);font-size:12px;font-weight:500;margin-top:2px}
 .bad-text{color:var(--bad);font-weight:700}
 @media (max-width:900px){.proj-cols{grid-template-columns:1fr}}
+.card > .emp-sec{margin-top:16px}
+.emp-body > .docs{margin:12px 0}

@@ -96,9 +96,9 @@ export function registerAuth(app: FastifyInstance): void {
       const p = req.url.split('?')[0];
       if (p.startsWith('/admin') && !technicianMay(req.method, p)) {
         if (req.method === 'GET') return reply.redirect('/admin/site-reports');
-        throw new HttpError(403, 'Technicians can only work on their own site reports.');
+        throw new HttpError(403, 'Subcontractors can only work on their own site reports.');
       }
-      if (p.startsWith('/api/admin/') && !technicianMay(req.method, p)) throw new HttpError(403, 'Technicians can only work on their own site reports.');
+      if (p.startsWith('/api/admin/') && !technicianMay(req.method, p)) throw new HttpError(403, 'Subcontractors can only work on their own site reports.');
     }
     // CSRF protection: state-changing requests must come from our own pages.
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
@@ -120,6 +120,8 @@ const TECH_PAGES = [
   /^\/admin\/site-reports\/?$/, /^\/admin\/site-reports\/(new|[0-9a-f-]{36})\/?$/i, /^\/admin\/account\/?$/, /^\/admin\/login\/?$/,
   // Subcontractor portal: their own personal information and certificates.
   /^\/admin\/subcontractor(\/profile)?\/?$/, /^\/admin\/certificates\/[0-9a-f-]{36}\/?$/i,
+  // Their own passport copies and medicals.
+  /^\/admin\/documents\/[0-9a-f-]{36}\/?$/i,
   // Projects they are on (read-only).
   /^\/admin\/my-projects\/?$/, /^\/admin\/projects\/[0-9a-f-]{36}\/?$/i,
 ];
@@ -127,16 +129,18 @@ const TECH_API = /^\/api\/admin\/site-reports(\/[0-9a-f-]{36}(\/(files(\/[0-9a-f
 
 /** What a technician may open. Everything else in the backend is for normal users only. */
 const TECH_PORTAL_API = /^\/api\/admin\/subcontractor\/(profile|certificates(\/[0-9a-f-]{36})?)\/?$/i;
+/** Their own passport copies and medicals (the same API employees use). */
+const TECH_OWN_DOCS_API = /^\/api\/admin\/portal\/(passports|medicals)(\/[0-9a-f-]{36})?\/?$/i;
 
 export function technicianMay(method: string, path: string): boolean {
-  if (path.startsWith('/api/admin/')) return TECH_API.test(path) || TECH_PORTAL_API.test(path);
+  if (path.startsWith('/api/admin/')) return TECH_API.test(path) || TECH_PORTAL_API.test(path) || TECH_OWN_DOCS_API.test(path);
   return (method === 'GET' || method === 'HEAD') && TECH_PAGES.some((r) => r.test(path));
 }
 
 /** Normal users (project managers): everything in the backend. */
 export function requireStaff(req: FastifyRequest): SessionUser {
   const u = requireUser(req);
-  if (u.isTechnician) throw new HttpError(403, 'Technicians can only work on their own site reports.');
+  if (u.isTechnician) throw new HttpError(403, 'Subcontractors can only work on their own site reports.');
   return u;
 }
 

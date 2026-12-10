@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { requireManager, requireStaff, type SessionUser } from '../auth.js';
+import { requireManager, requireStaff, requireUser, type SessionUser } from '../auth.js';
 import { one } from '../db.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
@@ -7,12 +7,13 @@ import { html, type Raw } from '../lib/html.js';
 import { fmtDay, todaySA, validIsoDate } from '../leave/model.js';
 import { fmtSize } from '../subcontractors/model.js';
 import {
-  DOC_MIMES, EMPLOYEE_SEES_OWN, MAX_DOCS_PER_KIND, MAX_DOC_BYTES, MAX_PASSPORTS, PASSPORT_MIMES, WARNING_LEVELS, addFileDoc, addPassport, addWarning, attachFile, cleanFileName,
-  cleanWarning, countDocs, deleteDoc, getDoc, listDocs, passportState, sniffDoc, sniffPassport, type DocRow,
+  DOC_MIMES, EMPLOYEE_SEES_OWN, MAX_DOCS_PER_KIND, MAX_DOC_BYTES, OWN_KINDS, PASSPORT_MIMES, WARNING_LEVELS, addFileDoc, addOwnDoc, addWarning, attachFile, cleanFileName,
+  cleanWarning, countDocs, deleteDoc, docExpiryState, getDoc, listDocs, sniffDoc, sniffPassport, type DocRow, type OwnKind,
 } from '../employees/documents.js';
 import { adminPage, fmtDateTime, icon } from '../views/layout.js';
 
-// Employee documents: CV and passport copies (employee), employment contract and official warnings (manager).
+// Employee documents: CV, passport copies and medicals (employee), employment contract and official warnings (manager).
+// Subcontractors use the same passport and medical uploads from their own portal.
 
 const send = (reply: FastifyReply, page: string) => reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(page);
 
@@ -23,8 +24,9 @@ const fileMeta = (d: DocRow) => (d.file_name ? html`<small class="muted">${d.fil
 
 const levelPill = (d: DocRow) => html`<span class="pill ${d.level === 'final' ? 'bad' : d.level === 'written' ? 'warn' : ''}">${d.level ? WARNING_LEVELS[d.level] : 'Warning'}</span>`;
 
-const passportPill = (d: DocRow) => {
-  const st = passportState(d.expires_on, todaySA());
+/** Expiry pill for a passport copy or medical. */
+export const ownPill = (d: Pick<DocRow, 'expires_on'>, kind: OwnKind): Raw => {
+  const st = docExpiryState(d.expires_on, todaySA(), OWN_KINDS[kind].warnDays);
   return st === 'expired'
     ? html`<span class="pill bad">Expired ${fmtDay(d.expires_on!)}</span>`
     : st === 'soon'
@@ -34,18 +36,48 @@ const passportPill = (d: DocRow) => {
         : html`<span class="pill">No expiry date</span>`;
 };
 
-/** The passport copies section. The employee adds and removes their own; the manager can remove. */
-function passportSection(userId: string, firstName: string, docs: DocRow[], manage: boolean, own: boolean): Raw {
-  const list = docs.filter((d) => d.kind === 'passport');
-  const delUrl = (d: DocRow) => (own ? `/api/admin/portal/passports/${d.id}` : `/api/admin/employees/${userId}/documents/${d.id}`);
-  return html`<section class="emp-sec emp-pass"><h3>Passport${list.length === 1 ? '' : 's'}${list.length ? html` <span class="pill">${list.length}</span>` : ''}</h3>
+/** Where a person uploads their own passport copies and medicals. */
+export const OWN_API: Record<OwnKind, string> = { passport: '/api/admin/portal/passports', medical: '/api/admin/portal/medicals' };
+
+/**
+ * Passport copies or medicals for one person (employee or subcontractor). They add and remove their own (`own`);
+ * the manager can remove (`manage`). `where` says where the person uploads them, for the empty text.
+ */
+export function ownSection(kind: OwnKind, userId: string, firstName: string, docs: DocRow[], opts: { manage: boolean; own: boolean; where: string }): Raw {
+  const k = OWN_KINDS[kind];
+  const list = docs.filter((d) => d.kind === kind);
+  const delUrl = (d: DocRow) => (opts.own ? `${OWN_API[kind]}/${d.id}` : `/api/admin/employees/${userId}/documents/${d.id}`);
+  return html`<section class="emp-sec emp-${kind}"><h3>${list.length === 1 && kind === 'passport' ? k.one : k.many}${list.length ? html` <span class="pill">${list.length}</span>` : ''}</h3>
     ${list.length
       ? list.map(
-          (d) => html`<div class="doc-row">${docLink(d)}${passportPill(d)}${fileMeta(d)}<small class="muted">Uploaded ${fmtDateTime(d.created_at)}</small>
-            ${own || manage ? html`<button class="link danger" data-api="${delUrl(d)}" data-method="DELETE" data-confirm="Remove this passport copy?" data-done="reload" data-ok="Removed">Remove</button>` : ''}</div>`,
+          (d) => html`<div class="doc-row">${docLink(d)}${ownPill(d, kind)}${fileMeta(d)}<small class="muted">Uploaded ${fmtDateTime(d.created_at)}</small>
+            ${opts.own || opts.manage ? html`<button class="link danger" data-api="${delUrl(d)}" data-method="DELETE" data-confirm="Remove this ${k.copy}?" data-done="reload" data-ok="Removed">Remove</button>` : ''}</div>`,
         )
-      : html`<p class="muted">${own ? 'No passport copy uploaded yet.' : `${firstName} hasn't uploaded a passport copy yet (Employee portal > My documents).`}</p>`}
+      : html`<p class="muted">${opts.own ? `No ${k.copy} uploaded yet.` : `${firstName} hasn't uploaded a ${k.copy} yet (${opts.where}).`}</p>`}
   </section>`;
+}
+
+/** The upload form for a passport copy or a medical. Needs /assets/employee-docs.js. */
+export function ownUploadForm(kind: OwnKind, count: number): Raw {
+  const k = OWN_KINDS[kind];
+  const file = html`<label class="fld file grow"><span>PDF, JPG or PNG, up to ${MAX_DOC_BYTES / 1024 / 1024} MB</span><input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,${PASSPORT_MIMES.join(',')}" required></label>`;
+  return kind === 'passport'
+    ? html`<p class="hint">A clear scan (PDF) or photo (JPG or PNG) of the photo page, so management can book flights for you. Add each passport you travel on, up to ${k.max}.</p>
+      <form class="doc-up passport-up" data-url="${OWN_API.passport}" data-max="${MAX_DOC_BYTES}" data-kind="passport">
+        <label class="fld"><span>Which passport</span><input name="title" maxlength="100" value="${count ? '' : 'Passport'}" placeholder="e.g. South African passport"></label>
+        <label class="fld"><span>Expiry date</span><input name="expires" type="date" required></label>
+        ${file}
+        <button class="btn btn-primary" type="submit">${icon('plus')}Upload passport</button>
+        <p class="form-msg"></p>
+      </form>`
+    : html`<p class="hint">Your medical certificate or fitness report as a PDF scan or a photo (JPG or PNG). Add the date it is valid until if it has one: it is flagged ${k.warnDays} days before it runs out. Up to ${k.max}.</p>
+      <form class="doc-up medical-up" data-url="${OWN_API.medical}" data-max="${MAX_DOC_BYTES}" data-kind="medical">
+        <label class="fld"><span>What it is</span><input name="title" maxlength="100" value="${count ? '' : 'Medical certificate'}" placeholder="e.g. Annual medical certificate"></label>
+        <label class="fld"><span>Valid until <small class="muted">(optional)</small></span><input name="expires" type="date"></label>
+        ${file}
+        <button class="btn btn-primary" type="submit">${icon('plus')}Upload medical</button>
+        <p class="form-msg"></p>
+      </form>`;
 }
 
 /**
@@ -62,7 +94,8 @@ export function docsBlock(userId: string, firstName: string, docs: DocRow[], man
     <section class="emp-sec"><h3>CV</h3>
       ${cv ? html`<div class="doc-row">${docLink(cv, 'CV')}${fileMeta(cv)}<small class="muted">Uploaded ${fmtDateTime(cv.created_at)}</small></div>` : html`<p class="muted">${manage ? `${firstName} hasn't uploaded a CV yet (Employee portal > My documents).` : 'No CV uploaded yet.'}</p>`}
     </section>
-    ${passportSection(userId, firstName, docs, manage, own)}
+    ${ownSection('passport', userId, firstName, docs, { manage, own, where: 'Employee portal > My documents' })}
+    ${ownSection('medical', userId, firstName, docs, { manage, own, where: 'Employee portal > Personal information' })}
     <section class="emp-sec"><h3>Employment contract</h3>
       ${contracts.length
         ? contracts.map((d) => html`<div class="doc-row">${docLink(d)}${fileMeta(d)}<small class="muted">Added by ${d.added_by}, ${fmtDateTime(d.created_at)}</small>${del(d, d.title || 'this contract')}</div>`)
@@ -142,14 +175,7 @@ export default async function employeeDocRoutes(app: FastifyInstance) {
       </section>
       <section class="card">
         <h2>Upload a passport copy</h2>
-        <p class="hint">A clear scan (PDF) or photo (JPG or PNG) of the photo page, so management can book flights for you. Add each passport you travel on, up to ${MAX_PASSPORTS}.</p>
-        <form class="doc-up passport-up" data-url="/api/admin/portal/passports" data-max="${MAX_DOC_BYTES}" data-kind="passport">
-          <label class="fld"><span>Which passport</span><input name="title" maxlength="100" value="${passports ? '' : 'Passport'}" placeholder="e.g. South African passport"></label>
-          <label class="fld"><span>Expiry date</span><input name="expires" type="date" required></label>
-          <label class="fld file grow"><span>PDF, JPG or PNG, up to ${MAX_DOC_BYTES / 1024 / 1024} MB</span><input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,${PASSPORT_MIMES.join(',')}" required></label>
-          <button class="btn btn-primary" type="submit">${icon('plus')}Upload passport</button>
-          <p class="form-msg"></p>
-        </form>
+        ${ownUploadForm('passport', passports)}
       </section>
       <section class="card">${docsBlock(user.id, user.name.split(' ')[0], shown, false, true)}</section>`;
     return send(reply, adminPage({ title: 'My documents', kicker: 'Employee portal', active: 'portal', user, body, scripts: ['/assets/employee-docs.js'] }));
@@ -163,31 +189,36 @@ export default async function employeeDocRoutes(app: FastifyInstance) {
     return reply.status(201).send({ ok: true, id });
   });
 
-  // Passport copies: the employee's own (several allowed), with the expiry date.
-  app.post<{ Querystring: { name?: string; title?: string; expires?: string } }>('/api/admin/portal/passports', async (req, reply) => {
-    const user = requireStaff(req);
-    if ((await countDocs(user.id, 'passport')) >= MAX_PASSPORTS) throw new HttpError(400, `You can keep up to ${MAX_PASSPORTS} passport copies. Remove an old one first.`);
-    const expires = String(req.query.expires ?? '').trim();
-    if (!validIsoDate(expires)) throw new HttpError(400, 'Give the passport’s expiry date');
-    if (expires < '2000-01-01' || expires > '2100-01-01') throw new HttpError(400, 'The expiry date looks wrong');
-    const bytes = req.body;
-    if (!Buffer.isBuffer(bytes) || !bytes.length) throw new HttpError(400, 'Choose a file to upload');
-    const kind = sniffPassport(bytes);
-    if (!kind) throw new HttpError(400, 'That file is not a PDF, JPG or PNG.');
-    const title = String(req.query.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 100) || 'Passport';
-    const id = await addPassport(user.id, title, expires, { name: cleanFileName(req.query.name, kind.ext), mime: kind.mime, bytes }, user.name);
-    await audit(req, { action: 'document.passport', summary: `${user.name} uploaded a passport copy` });
-    return reply.status(201).send({ ok: true, id });
-  });
+  // Passport copies and medicals: the person's own (employee or subcontractor), several allowed.
+  for (const kind of ['passport', 'medical'] as const) {
+    const k = OWN_KINDS[kind];
+    app.post<{ Querystring: { name?: string; title?: string; expires?: string } }>(OWN_API[kind], async (req, reply) => {
+      const user = requireUser(req);
+      if ((await countDocs(user.id, kind)) >= k.max) throw new HttpError(400, `You can keep up to ${k.max} ${k.many.toLowerCase()}. Remove an old one first.`);
+      const raw = String(req.query.expires ?? '').trim();
+      if (raw || k.expiryRequired) {
+        if (!validIsoDate(raw)) throw new HttpError(400, kind === 'passport' ? 'Give the passport’s expiry date' : 'The valid-until date looks wrong');
+        if (raw < '2000-01-01' || raw > '2100-01-01') throw new HttpError(400, 'The expiry date looks wrong');
+      }
+      const bytes = req.body;
+      if (!Buffer.isBuffer(bytes) || !bytes.length) throw new HttpError(400, 'Choose a file to upload');
+      const ft = sniffPassport(bytes);
+      if (!ft) throw new HttpError(400, 'That file is not a PDF, JPG or PNG.');
+      const title = String(req.query.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 100) || (kind === 'passport' ? 'Passport' : 'Medical certificate');
+      const id = await addOwnDoc(user.id, kind, title, raw || null, { name: cleanFileName(req.query.name, ft.ext), mime: ft.mime, bytes }, user.name);
+      await audit(req, { action: `document.${kind}`, summary: `${user.name} uploaded a ${k.copy}` });
+      return reply.status(201).send({ ok: true, id });
+    });
 
-  app.delete<{ Params: { id: string } }>('/api/admin/portal/passports/:id', async (req) => {
-    const user = requireStaff(req);
-    const d = await getDoc(req.params.id);
-    if (!d || d.user_id !== user.id || d.kind !== 'passport') throw new HttpError(404, 'Passport copy not found');
-    await deleteDoc(d.id);
-    await audit(req, { action: 'document.delete', summary: `${user.name} removed a passport copy` });
-    return { ok: true };
-  });
+    app.delete<{ Params: { id: string } }>(`${OWN_API[kind]}/:id`, async (req) => {
+      const user = requireUser(req);
+      const d = await getDoc(req.params.id);
+      if (!d || d.user_id !== user.id || d.kind !== kind) throw new HttpError(404, `${k.one} not found`);
+      await deleteDoc(d.id);
+      await audit(req, { action: 'document.delete', summary: `${user.name} removed a ${k.copy}` });
+      return { ok: true };
+    });
+  }
 
   // ------------------------------------------------------------------ the manager
   app.post<{ Params: { uid: string }; Querystring: { name?: string; title?: string } }>('/api/admin/employees/:uid/contract', async (req, reply) => {
@@ -223,11 +254,12 @@ export default async function employeeDocRoutes(app: FastifyInstance) {
 
   app.delete<{ Params: { uid: string; id: string } }>('/api/admin/employees/:uid/documents/:id', async (req) => {
     const me = requireManager(req);
-    const emp = await employee(req.params.uid);
-    const d = await getDoc(req.params.id);
-    if (!d || d.user_id !== emp.id || d.kind === 'cv') throw new HttpError(404, 'Document not found');
+    // Employees, or a subcontractor's passport copies and medicals.
+    const emp = /^[0-9a-f-]{36}$/i.test(req.params.uid) ? await one<{ id: string; name: string; role: string }>(`SELECT id, name, role FROM users WHERE id = $1`, [req.params.uid]) : null;
+    const d = emp ? await getDoc(req.params.id) : null;
+    if (!emp || !d || d.user_id !== emp.id || d.kind === 'cv' || (emp.role !== 'user' && !(d.kind in OWN_KINDS))) throw new HttpError(404, 'Document not found');
     await deleteDoc(d.id);
-    await audit(req, { action: 'document.delete', summary: `${me.name} removed ${d.kind === 'warning' ? 'a warning' : d.kind === 'passport' ? 'a passport copy' : `"${d.title}"`} for ${emp.name}` });
+    await audit(req, { action: 'document.delete', summary: `${me.name} removed ${d.kind === 'warning' ? 'a warning' : d.kind === 'passport' || d.kind === 'medical' ? `a ${OWN_KINDS[d.kind].copy}` : `"${d.title}"`} for ${emp.name}` });
     return { ok: true };
   });
 
@@ -236,7 +268,7 @@ export default async function employeeDocRoutes(app: FastifyInstance) {
     const user: SessionUser | null | undefined = req.user;
     if (!user) return reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}`);
     const d = await getDoc(req.params.id);
-    const own = d && d.user_id === user.id && (d.kind === 'cv' || d.kind === 'passport' || EMPLOYEE_SEES_OWN);
+    const own = d && d.user_id === user.id && (d.kind in OWN_KINDS || (!user.isTechnician && (d.kind === 'cv' || EMPLOYEE_SEES_OWN)));
     if (!d || !d.bytes || !(own || (user.isManager && !user.isTechnician))) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1>');
     const inline = d.mime === 'application/pdf' || d.mime === 'image/jpeg' || d.mime === 'image/png';
     return reply

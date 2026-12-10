@@ -168,7 +168,7 @@ export default async function siteReportRoutes(app: FastifyInstance) {
     if (!req.user) return toLogin(req, reply);
     const u = req.user;
     const sub = await findReport(u, req.params.id);
-    if (!sub) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin">Back to Tally Forms</a></p>');
+    if (!sub) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin">Back to Tally Portal</a></p>');
     if (!u.isTechnician && sub.status === 'final') return reply.redirect(`/admin/submissions/${sub.id}`);
     const back = u.isTechnician ? '/admin/site-reports' : `/admin/submissions/${sub.id}`;
     return sendPage(reply, await editorPage({ slug: siteReport.slug, title: siteReport.title, mode: modeOf(u), id: sub.id, user: u.name, email: u.email, back }));

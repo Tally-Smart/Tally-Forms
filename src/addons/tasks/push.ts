@@ -83,7 +83,7 @@ export function detailed(kind: Kind, c: Context): { title: string; body: string 
     case 'overdue':
       return { title: `Overdue: ${c.number ? reference(c.number) : 'a task'}`, body: `${c.title ? clip(c.title, 100) : 'A task'}${c.deadline ? `\nWas due ${shortDay(c.deadline)}` : ''}` };
     case 'test':
-      return { title: c.firstName ? `Hi ${c.firstName}` : 'Tally Forms', body: 'Notifications work on this device.' };
+      return { title: c.firstName ? `Hi ${c.firstName}` : 'Tally Portal', body: 'Notifications work on this device.' };
   }
 }
 
@@ -94,7 +94,7 @@ export function payloadFor(kind: Kind, taskId?: string, c?: Context): { generic:
     // One notification per task on the device: a newer one replaces the older one instead of stacking up.
     tag: taskId ? `task-${taskId}` : `tasks-${kind}`,
   };
-  const generic = { title: 'Tally Forms', body: WORDING[kind], ...base };
+  const generic = { title: 'Tally Portal', body: WORDING[kind], ...base };
   return { generic, detailed: c ? { ...detailed(kind, c), ...base } : generic };
 }
 
