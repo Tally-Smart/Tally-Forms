@@ -135,8 +135,8 @@ export default async function projectRoutes(app: FastifyInstance) {
         <tbody>${
           rows.length
             ? rows.map(
-                (p) => html`<tr data-href="/admin/projects/${p.id}" class="${p.status === 'completed' ? 'dim' : ''}">
-                  <td><a class="ref" href="/admin/projects/${p.id}">${reference(p)}</a></td>
+                (p) => html`<tr data-href="/admin/projects/${p.id}/edit" class="${p.status === 'completed' ? 'dim' : ''}">
+                  <td><a class="ref" href="/admin/projects/${p.id}/edit">${reference(p)}</a></td>
                   <td><b>${p.name}</b>${p.job_ref ? html`<small class="job">${p.job_ref}</small>` : ''}</td>
                   <td>${p.client || html`<span class="muted">—</span>`}${p.site ? html`<small class="job">${p.site}</small>` : ''}</td>
                   <td>${p.lead_name ? html`<b>${p.lead_name}</b>` : html`<span class="pill warn">Nobody yet</span>`}</td>
@@ -160,7 +160,7 @@ export default async function projectRoutes(app: FastifyInstance) {
     const isMember = (id: string) => !!p?.members.some((m) => m.id === id);
     const tick = (u: (typeof all)[number]) =>
       html`<label class="pick"><input type="checkbox" name="member_${u.id}" ${isMember(u.id) ? 'checked' : ''}><span><b>${u.name}</b>${u.job_title ? html`<small>${u.job_title}</small>` : ''}</span></label>`;
-    return html`<form class="stack-form wide proj-form" data-api="/api/admin/projects${p ? `/${p.id}` : ''}" data-done="${p ? 'reload' : '/admin/projects/{id}'}" data-ok="Saved">
+    return html`<form class="stack-form wide proj-form" data-api="/api/admin/projects${p ? `/${p.id}` : ''}" data-done="${p ? 'reload' : '/admin/projects/{id}/edit'}" data-ok="Saved">
       <div class="proj-cols">
         <section class="card">
           <h2>${icon('projects')} Details</h2>
@@ -207,36 +207,48 @@ export default async function projectRoutes(app: FastifyInstance) {
     return send(reply, adminPage({ title: `New ${KIND_ONE[kind].toLowerCase()}`, kicker: 'Projects & small jobs', active: 'manager', user, body }));
   });
 
+  // Edit details and people: only the manager (and the developer while they have manager rights), from the Manager portal.
+  app.get<{ Params: { id: string } }>('/admin/projects/:id/edit', async (req, reply) => {
+    const user = signedIn(req, reply);
+    if (!user) return;
+    if (user.isTechnician || !user.isManager) return reply.redirect(`/admin/projects/${encodeURIComponent(req.params.id)}`);
+    const p = await getProject(req.params.id);
+    if (!p) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/projects">Projects &amp; small jobs</a></p>');
+    const ref = reference(p);
+    const body = html`<div class="toolbar"><a class="btn btn-ghost" href="/admin/projects?kind=${p.kind}">← ${KINDS[p.kind]}</a><span class="grow"></span>
+        <a class="btn btn-ghost" href="/admin/projects/${p.id}">Open project page</a>
+        <button class="btn btn-danger" data-api="/api/admin/projects/${p.id}" data-method="DELETE" data-confirm="Delete ${ref} ${p.name.replace(/"/g, '')}? This cannot be undone. To keep it on record, set it to Completed instead." data-done="/admin/projects?kind=${p.kind}" data-ok="Deleted">${icon('trash')}Delete</button></div>
+      <p class="muted">${ref} · added by ${p.created_by} · ${statusPill(p.status)}</p>
+      ${editForm(p, p.kind, await people())}`;
+    return send(reply, adminPage({ title: `${ref} · ${p.name}`, kicker: `Manager portal · ${KIND_ONE[p.kind]}`, active: 'manager', user, body }));
+  });
+
+  // The project page: what the person in charge and contributors see from the Projects tab. Details and people are
+  // read-only here for everyone, the manager too: they are changed only in the Manager portal.
   app.get<{ Params: { id: string } }>('/admin/projects/:id', async (req, reply) => {
     const user = signedIn(req, reply);
     if (!user) return;
     const p = await getProject(req.params.id);
     if (!p || !canSee(user, p)) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/my-projects">Projects</a></p>');
     const ref = reference(p);
-    if (user.isManager && !user.isTechnician) {
-      const body = html`<div class="toolbar"><a class="btn btn-ghost" href="/admin/projects?kind=${p.kind}">← ${KINDS[p.kind]}</a><span class="grow"></span>
-          <button class="btn btn-danger" data-api="/api/admin/projects/${p.id}" data-method="DELETE" data-confirm="Delete ${ref} ${p.name.replace(/"/g, '')}? This cannot be undone. To keep it on record, set it to Completed instead." data-done="/admin/projects?kind=${p.kind}" data-ok="Deleted">${icon('trash')}Delete</button></div>
-        <p class="muted">${ref} · added by ${p.created_by} · ${statusPill(p.status)}</p>
-        ${editForm(p, p.kind, await people())}`;
-      return send(reply, adminPage({ title: `${ref} · ${p.name}`, kicker: KIND_ONE[p.kind], active: 'manager', user, body }));
-    }
+    const onIt = p.lead_id === user.id || p.members.some((m) => m.id === user.id);
     const back = html`<a class="btn btn-ghost" href="/admin/my-projects">← ${user.isTechnician ? 'My projects' : 'Projects'}</a>`;
-    const body = html`<div class="toolbar">${back}</div>
+    const body = html`<div class="toolbar">${back}<span class="grow"></span>${user.isManager && !user.isTechnician ? html`<a class="btn btn-ghost" href="/admin/projects/${p.id}/edit">${icon('edit')}Edit details &amp; people (Manager portal)</a>` : ''}</div>
       <div class="info">
         <div><span>Type</span><b>${KIND_ONE[p.kind]}</b><small>${ref}</small></div>
         <div><span>Status</span>${statusPill(p.status)}</div>
-        <div><span>Your part</span><b>${p.lead_id === user.id ? 'In charge' : 'Contributor'}</b></div>
+        <div><span>Your part</span><b>${p.lead_id === user.id ? 'In charge' : onIt ? 'Contributor' : 'Manager (not on it)'}</b></div>
         <div><span>TALQ / job number</span><b>${p.job_ref || '—'}</b></div>
         <div><span>Client</span><b>${p.client || '—'}</b></div>
         <div><span>Site</span><b>${p.site || '—'}</b></div>
         <div><span>Start</span><b>${fmtDate(p.start_date) || '—'}</b></div>
-        <div><span>Due</span><b>${dueText(p)}</b></div>
+        <div><span>Due</span><b class="${overdue(p) ? 'bad-text' : ''}">${fmtDate(p.due_date) || '—'}${overdue(p) ? ' (overdue)' : ''}</b></div>
       </div>
       <section class="card"><h2>People</h2>
         <p><b>In charge:</b> ${p.lead_name ?? html`<span class="muted">nobody yet</span>`}</p>
         <p><b>Contributors:</b> ${peopleText(p)}</p></section>
       ${p.notes ? html`<section class="card"><h2>Notes</h2><p class="pre">${p.notes}</p></section>` : ''}
-      <p class="hint">Only the manager can change this. Ask them if something is wrong.</p>`;
+      <p class="hint">The details and who is on it are set by the manager in the Manager portal. Ask them if something is wrong.</p>`;
     return send(reply, adminPage({ title: `${ref} · ${p.name}`, kicker: user.isTechnician ? 'My projects' : 'Projects', active: 'projects', user, body }));
   });
 
