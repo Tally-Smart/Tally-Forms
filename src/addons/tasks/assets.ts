@@ -86,9 +86,29 @@ export const TASKS_CSS = `
 @media (max-width:980px){.tk-jump{display:inline-flex}}
 .nav .tk-count{background:#fff;color:var(--red);border-radius:10px;padding:0 7px;font:800 11px var(--font-head);line-height:18px;margin-left:2px}
 .nav a:not(.on) .tk-count{background:var(--red);color:#fff}
+.tk-bell{display:inline-flex;gap:6px;align-items:center}
+.tk-np [hidden]{display:none!important}
+.tk-np{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));align-items:start}
+.tk-np-check{display:grid;grid-template-columns:18px 1fr;gap:10px;align-items:start;margin:0 0 12px;font-size:14px;cursor:pointer}
+.tk-np-check input{width:16px;height:16px;margin:2px 0 0;accent-color:var(--red)}
+.tk-np-check small{display:block;font-size:12.5px;margin-top:2px}
+.tk-np hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.tk-np-state{display:flex;gap:8px;align-items:center;font-size:15px;margin:4px 0 6px}
+.tk-np-dot{width:10px;height:10px;border-radius:50%;background:var(--muted, #888)}
+.tk-np-state[data-state=on] .tk-np-dot{background:#16a34a}
+.tk-np-state[data-state=denied] .tk-np-dot,.tk-np-state[data-state=na] .tk-np-dot{background:var(--red)}
+.tk-np-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.tk-np-ios{background:var(--grey);border-radius:10px;padding:10px 14px;margin:8px 0}
+.tk-np-ios ol{margin:6px 0 6px 18px;padding:0}
+.tk-np-note{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}
+.tk-np-devs{list-style:none;margin:0;padding:0}
+.tk-np-devs li{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.tk-np-devs li:first-child{border-top:0}
+.tk-np-devs small{display:block}
+@media (max-width:640px){.tk-bell span{display:none}}
 `;
 
-export const TASKS_JS = `/* Tasks add-on: count on the Tasks tab, microphone (dictation) in text boxes, and file uploads on a task. */
+export const TASKS_JS = `/* Tasks add-on: count on the Tasks tab, microphone (dictation) in text boxes, file uploads on a task, push notifications. */
 (function () {
   var link = document.querySelector('.nav a[href="/admin/tasks"]');
   if (link) {
@@ -181,5 +201,97 @@ export const TASKS_JS = `/* Tasks add-on: count on the Tasks tab, microphone (di
         .catch(function (err) { msg.textContent = err.message; btn.disabled = false; });
     });
   });
+  // ---------------------------------------------------------------- push notifications
+  // Pressing Sign out turns notifications off on this device (Jandre's rule). The idle sign-out does not go
+  // through this button, so notifications stay on after it.
+  function pushSub() {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return Promise.resolve(null);
+    return navigator.serviceWorker.getRegistration('/').then(function (reg) { return reg ? reg.pushManager.getSubscription() : null; }).catch(function () { return null; });
+  }
+  function forget(sub) {
+    if (!sub) return Promise.resolve();
+    var body = JSON.stringify({ endpoint: sub.endpoint });
+    return Promise.all([
+      fetch('/api/admin/tasks/push/unsubscribe', { method: 'POST', headers: { 'content-type': 'application/json' }, body: body, credentials: 'same-origin', keepalive: true }).catch(function () {}),
+      sub.unsubscribe().catch(function () {}),
+    ]);
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-api="/api/auth/logout"]');
+    if (b) pushSub().then(forget);
+  }, true);
+
+  var box = document.getElementById('tk-push');
+  if (box) {
+    var key = box.getAttribute('data-key');
+    var state = box.querySelector('.tk-np-state');
+    var text = box.querySelector('[data-push-text]');
+    var hint = box.querySelector('[data-push-hint]');
+    var bOn = box.querySelector('[data-push-on]'), bOff = box.querySelector('[data-push-off]'), bTest = box.querySelector('[data-push-test]');
+    var ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    var known = Array.prototype.map.call(document.querySelectorAll('.tk-np-devs [data-endpoint]'), function (li) { return li.getAttribute('data-endpoint'); });
+    function show(s, t, h) {
+      state.setAttribute('data-state', s); text.textContent = t; hint.textContent = h || '';
+      bOn.hidden = s !== 'off'; bOff.hidden = s !== 'on'; bTest.hidden = s !== 'on';
+    }
+    function deviceName() {
+      var ua = navigator.userAgent, os = /Android/.test(ua) ? 'Android' : ios ? (/iPad/.test(ua) || !/iPhone|iPod/.test(ua) ? 'iPad' : 'iPhone') : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Device';
+      var br = /Edg\\//.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Firefox\\//.test(ua) ? 'Firefox' : /Chrome\\//.test(ua) ? 'Chrome' : /Safari\\//.test(ua) ? 'Safari' : 'browser';
+      return os + ' · ' + (standalone ? 'app' : br);
+    }
+    function b64(s) {
+      var pad = '='.repeat((4 - s.length % 4) % 4), raw = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/')), out = new Uint8Array(raw.length);
+      for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+      return out;
+    }
+    function api(url, body) {
+      return fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}), credentials: 'same-origin' })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (o) { if (!r.ok) throw new Error(o.error || ('Failed (' + r.status + ')')); return o; }); });
+    }
+    function refresh() {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+        if (ios && !standalone) { box.querySelector('[data-push-ios]').hidden = false; return show('na', 'Add Tally Forms to your Home Screen first'); }
+        return show('na', 'This browser can’t show notifications', 'Use Chrome or Edge on Android or a computer, or the Home Screen app on an iPhone.');
+      }
+      if (Notification.permission === 'denied') return show('denied', 'Notifications are blocked for this site',
+        ios ? 'Open Settings > Notifications > Tally Forms and allow them, then come back here.' : 'Click the lock (or settings) icon next to the web address, allow Notifications, then reload this page.');
+      if (!key) return show('na', 'Notifications are not ready yet', 'Try again in a minute.');
+      pushSub().then(function (sub) {
+        if (sub && known.indexOf(sub.endpoint) < 0) { sub.unsubscribe().catch(function () {}); sub = null; }
+        if (sub) {
+          document.querySelectorAll('.tk-np-devs [data-endpoint]').forEach(function (li) { if (li.getAttribute('data-endpoint') === sub.endpoint) li.querySelector('[data-this-device]').hidden = false; });
+          show('on', 'On for this device');
+        } else show('off', 'Off for this device', 'Turn it on to get a notification when you get a task, even when Tally Forms is closed.');
+      });
+    }
+    bOn.addEventListener('click', function () {
+      bOn.disabled = true;
+      // Must come straight from the tap: iPhones only ask for permission after a button press.
+      Notification.requestPermission().then(function (p) {
+        if (p !== 'granted') { refresh(); throw new Error(p === 'denied' ? 'Notifications were blocked.' : 'Notifications were not allowed.'); }
+        return navigator.serviceWorker.register('/sw.js', { scope: '/' }).then(function () { return navigator.serviceWorker.ready; });
+      }).then(function (reg) {
+        return reg.pushManager.getSubscription().then(function (old) {
+          return old || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) });
+        });
+      }).then(function (sub) {
+        var j = sub.toJSON();
+        return api('/api/admin/tasks/push/subscribe', { endpoint: j.endpoint, keys: j.keys, device: deviceName() });
+      }).then(function () { say('Notifications are on for this device'); setTimeout(function () { location.reload(); }, 600); })
+        .catch(function (err) { say(err.message || 'Could not turn notifications on'); })
+        .then(function () { bOn.disabled = false; });
+    });
+    bOff.addEventListener('click', function () {
+      bOff.disabled = true;
+      pushSub().then(forget).then(function () { say('Notifications are off for this device'); setTimeout(function () { location.reload(); }, 600); });
+    });
+    bTest.addEventListener('click', function () {
+      bTest.disabled = true;
+      api('/api/admin/tasks/push/test').then(function () { say('Test sent. It should pop up in a few seconds.'); }, function (err) { say(err.message); })
+        .then(function () { bTest.disabled = false; });
+    });
+    refresh();
+  }
 })();
 `;

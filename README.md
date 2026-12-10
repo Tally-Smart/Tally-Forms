@@ -89,6 +89,13 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
     In progress, Done). No emails; a count on the tab shows new tasks and unread messages. All of it lives in
     `src/addons/tasks/` with its own `tasks_` tables. The developer switches it off under **Settings > Add-ons** (hidden,
     data kept); `ADDON_TASKS=off` in `.env` leaves it out entirely; `node dist/addons/tasks/remove.js --yes` drops its tables.
+    **Push notifications** (Tasks > Notifications): each person switches them on per device (Android Chrome/Edge,
+    desktop Chrome/Edge, iPhone iOS 16.4+ only from the Home Screen icon). Events: assigned/reassigned, invited, a
+    discussion message, a status change on a task you created, and deadlines (due tomorrow / overdue, checked daily at
+    06:00 SA time). Each can be switched off, or all muted. Lock-screen text is generic ("You have a new task"), never
+    the title or sender. Private to-dos and your own actions never notify. Pressing Sign out removes that device; the
+    idle sign-out doesn't. The server's push keys are made automatically on first start (settings `addon.tasks.vapid`);
+    nothing to set in `.env`. Switching Tasks off stops all sending.
   - Users, Settings, Audit log. Settings has **Appearance** (Light, Dark or Same as device; remembered per device)
     and **Clear submissions**: pick a From and To date, check how many submissions (per form) that is, then enter
     your password again to delete them with their PDFs and Excel rows. Five wrong passwords sign you out. Each clear

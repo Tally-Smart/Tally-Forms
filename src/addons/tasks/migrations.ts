@@ -69,12 +69,43 @@ CREATE TABLE tasks_files (
 CREATE INDEX tasks_files_task ON tasks_files(task_id, created_at);
 `,
   },
+  {
+    // Push notifications (phone / desktop). Generic wording only; nothing about the task is stored here.
+    name: '002_push',
+    sql: `
+-- One row per browser/device that said yes. The endpoint is the browser's own address for this device.
+-- Signing in as someone else on the same device and switching on moves the row to them.
+CREATE TABLE tasks_push_subscriptions (
+  endpoint      text PRIMARY KEY,
+  user_id       uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  p256dh        text NOT NULL,
+  auth          text NOT NULL,
+  device        text NOT NULL DEFAULT '',
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  last_ok_at    timestamptz,
+  last_error    text
+);
+CREATE INDEX tasks_push_subscriptions_user ON tasks_push_subscriptions(user_id);
+
+-- Each person's choices. No row = everything on.
+CREATE TABLE tasks_push_prefs (
+  user_id      uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  muted        boolean NOT NULL DEFAULT false,
+  assigned     boolean NOT NULL DEFAULT true,
+  invited      boolean NOT NULL DEFAULT true,
+  comment      boolean NOT NULL DEFAULT true,
+  status       boolean NOT NULL DEFAULT true,
+  deadline     boolean NOT NULL DEFAULT true,
+  updated_at   timestamptz NOT NULL DEFAULT now()
+);
+`,
+  },
 ];
 
 /** Drops everything the add-on made. Only for removing it for good (see remove.ts). */
 export const REMOVE_SQL = `
-DROP TABLE IF EXISTS tasks_files, tasks_entries, tasks_members, tasks_tasks CASCADE;
+DROP TABLE IF EXISTS tasks_push_subscriptions, tasks_push_prefs, tasks_files, tasks_entries, tasks_members, tasks_tasks CASCADE;
 DROP SEQUENCE IF EXISTS tasks_number_seq;
 DELETE FROM schema_migrations WHERE name LIKE 'addon:tasks/%';
-DELETE FROM settings WHERE key = 'addon.tasks.enabled';
+DELETE FROM settings WHERE key LIKE 'addon.tasks.%';
 `;
