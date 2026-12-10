@@ -296,3 +296,54 @@ select.track:focus{outline:none;box-shadow:0 0 0 3px rgba(214,0,0,.12)}
 .pill.tech{background:var(--info-bg);color:var(--info)}
 .who .pill.tech{margin-left:6px;font-size:9.5px;padding:3px 7px}
 .sr-list td .muted{display:block;font-size:12px}
+
+/* ---------- Leave ---------- */
+.pill.mgr{background:var(--ok-bg);color:var(--ok)}
+.user-box{margin-bottom:16px}
+.user-box .table-wrap{margin-top:10px}
+.user-box .card-h .pill{margin-left:2px}
+td.roles{white-space:nowrap}
+.user-box td:first-child{white-space:nowrap}
+.user-box td.actions{white-space:normal;flex-wrap:wrap;justify-content:flex-end;gap:4px 14px}
+td.roles .pill+.pill{margin-left:6px}
+.tone-grey{color:var(--label)}
+.leave-form{max-width:860px}
+.leave-form .review-actions{position:static}
+.leave-form input.ro{background:var(--soft);color:var(--muted);cursor:default}
+.leave-types{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:640px){.leave-types{grid-template-columns:1fr 1fr}}
+.ltype{display:flex;gap:10px;align-items:center;border:1.5px solid var(--line);border-radius:var(--radius-sm);padding:11px 14px;cursor:pointer;font:700 13.5px var(--font-head);transition:border-color .15s,background .15s}
+.ltype:hover{border-color:var(--grey-hover)}
+.ltype:has(input:checked){border-color:var(--red);background:var(--red-soft)}
+.ltype input{accent-color:var(--red);width:17px;height:17px;margin:0}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:520px){.row2{grid-template-columns:1fr}}
+.days-out{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:4px 0}
+.days-out b{font:800 22px var(--font-head)}
+.notice-warn[hidden],.reason-req[hidden]{display:none}
+.lsig-tools{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.lsig-tools .btn-sm{margin-top:0}
+.seg{display:inline-flex;background:var(--grey);border-radius:var(--radius-sm);padding:3px}
+.seg button{border:0;background:none;font:700 12px var(--font-head);color:var(--grey-text);padding:5px 12px;border-radius:6px;cursor:pointer}
+.seg button.on{background:var(--card);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.lsig-pad{position:relative;height:220px;border:1.5px dashed var(--grey-hover);border-radius:var(--radius-sm);background:#fff;overflow:hidden}
+.lsig.signed .lsig-pad{border-style:solid;border-color:#A1A1AA}
+.lsig.invalid .lsig-pad{border-color:var(--red);background:#FFF5F5}
+.lsig-pad canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.lsig-line{position:absolute;left:18px;right:18px;bottom:38px;border-bottom:1px solid #C9C9CF;pointer-events:none}
+.lsig-ph{position:absolute;inset:0;display:grid;place-items:center;color:#9A9AA3;font-size:14px;pointer-events:none;padding-bottom:24px}
+.lsig.signed .lsig-ph{display:none}
+.lsig-typed{position:absolute;left:22px;right:18px;bottom:42px;border:0;background:transparent;font:italic 500 38px/1.1 "Brush Script MT","Segoe Script",cursive;color:#18181B;outline:none;display:none}
+.lsig.type-mode canvas{display:none}
+.lsig.type-mode .lsig-typed{display:block}
+.lsig.type-mode .lsig-ph{display:none}
+.kv{display:grid;grid-template-columns:140px minmax(0,1fr);gap:8px 14px;margin:0}
+.kv dt{font:700 11px var(--font-head);letter-spacing:.06em;text-transform:uppercase;color:var(--label);padding-top:2px}
+.kv dd{margin:0;font-weight:600}
+@media (max-width:520px){.kv{grid-template-columns:1fr}.kv dd{margin-bottom:6px}}
+.sig-view{background:#fff;border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px 14px;min-height:110px;display:flex;align-items:flex-end}
+.sig-img{max-height:120px;max-width:100%}
+.sig-typed{font:italic 500 34px "Brush Script MT","Segoe Script",cursive;color:#18181B}
+.decide-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn-ok{background:#15803D;color:#fff}
+.btn-ok:hover{background:#166534}

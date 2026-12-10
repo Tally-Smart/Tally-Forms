@@ -10,7 +10,7 @@ function validDate(s: string): boolean {
   return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(s);
 }
 
-function cleanSignature(v: unknown): Signature | null | 'bad' {
+export function cleanSignature(v: unknown): Signature | null | 'bad' {
   if (v === null || v === undefined || v === '') return null;
   if (typeof v !== 'object') return 'bad';
   const o = v as Record<string, unknown>;
