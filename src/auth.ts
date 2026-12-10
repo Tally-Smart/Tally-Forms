@@ -13,7 +13,7 @@ export interface SessionUser {
   /** The one user who sets the status of suggestions. */
   isDeveloper: boolean;
   /**
-   * Manager rights: accept or deny leave, the Leave and Employees tabs. The one manager has them, and
+   * Manager rights: accept or deny leave and overtime, and the Manager portal (Employees, Leave requests, Overtime requests). The one manager has them, and
    * (for now) so does the developer; see hasManagerRights.
    */
   isManager: boolean;
@@ -153,10 +153,10 @@ export function requireDeveloper(req: FastifyRequest): SessionUser {
   return u;
 }
 
-/** Only the manager may accept or deny leave. */
+/** Only the manager may accept or deny leave and overtime. */
 export function requireManager(req: FastifyRequest): SessionUser {
   const u = requireStaff(req);
-  if (!u.isManager) throw new HttpError(403, 'Only the manager can accept or deny leave');
+  if (!u.isManager) throw new HttpError(403, 'Only the manager can accept or deny leave and overtime');
   return u;
 }
 

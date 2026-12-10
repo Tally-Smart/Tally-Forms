@@ -14,6 +14,8 @@ import suggestionRoutes from './routes/suggestions.js';
 import siteReportRoutes from './routes/site-reports.js';
 import calloutRoutes from './routes/callouts.js';
 import leaveRoutes from './routes/leave.js';
+import overtimeRoutes from './routes/overtime.js';
+import managerRoutes from './routes/manager.js';
 import portalRoutes from './routes/portal.js';
 import employeeRoutes from './routes/employees.js';
 
@@ -61,6 +63,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(siteReportRoutes);
   await app.register(calloutRoutes);
   await app.register(leaveRoutes);
+  await app.register(overtimeRoutes);
+  await app.register(managerRoutes);
   await app.register(portalRoutes);
   await app.register(employeeRoutes);
 

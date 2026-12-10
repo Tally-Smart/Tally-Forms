@@ -53,8 +53,16 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
     **In review** until the **manager** (one user; `MANAGER_EMAIL` the first time, then handed over under Users > Make
     manager) accepts or denies them. The manager is emailed each new request and each cancellation; the employee is
     emailed the decision (PDF attached). Employees can cancel their own request while it is in review. Staff apply and see
-    only their own requests in the **Employee portal** (`/admin/portal`); the **Leave** tab (all requests, Accept/Deny,
-    Excel) is shown to the manager only. **Excel report**: accepted days per person per year by type, and every request.
+    only their own requests in the **Employee portal** (`/admin/portal`); **Leave requests** (all requests, Accept/Deny,
+    Excel) is in the manager-only **Manager portal**. **Excel report**: accepted days per person per year by type, and every request.
+  - Overtime (`/admin/portal/overtime/new`, backend only) – staff ask for overtime, or claim overtime already worked: project
+    or job, optional TALQ/job number, work done, one line per day (date, start, end, break; a shift may run past midnight),
+    hours counted automatically, and a signature. Each day shows its rate for information (2x on Sundays and SA public
+    holidays, 1.5x otherwise). Same review as leave: In review until the manager accepts or denies, emails both ways, the
+    employee can cancel while in review. References OT-001. **Excel report**: hours per person per month by rate, every
+    request and every day.
+  - Manager portal (`/admin/manager`, manager only; the developer too while `DEVELOPER_HAS_MANAGER_RIGHTS` is on) – cards
+    for **Employees**, **Leave requests** and **Overtime requests**, with how many are waiting for review.
   - Users, Settings, Audit log. Settings has **Appearance** (Light, Dark or Same as device; remembered per device)
     and **Clear submissions**: pick a From and To date, check how many submissions (per form) that is, then enter
     your password again to delete them with their PDFs and Excel rows. Five wrong passwords sign you out. Each clear

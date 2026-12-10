@@ -5,8 +5,9 @@ import { NOTICE_DAYS, TYPES, currentManager, datesText, todaySA, reference, type
 import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
 import { completeness, getProfile } from '../employees/model.js';
 import { leavePill, shortFlag } from './leave.js';
+import { LIST_SELECT, datesText as otDates, daysCountText, fmtHours, projectText, reference as otRef, type OvertimeRow } from '../overtime/model.js';
 
-// Employee portal: each signed-in employee's own forms (leave now; overtime, personal information later).
+// Employee portal: each signed-in employee's own forms (leave, overtime, personal information).
 // Everything here is the signed-in person's own: nobody else's requests are listed.
 
 export default async function portalRoutes(app: FastifyInstance) {
@@ -27,6 +28,18 @@ export default async function portalRoutes(app: FastifyInstance) {
         [user.id, Number(year), todaySA()],
       )
     ).rows[0];
+    const ot = (await query<OvertimeRow>(`SELECT ${LIST_SELECT} WHERE o.user_id = $1 ORDER BY (o.status = 'in_review') DESC, d.last_date DESC NULLS LAST, o.number DESC LIMIT 200`, [user.id])).rows;
+    const otc = (
+      await query<{ month_min: number; review: number; review_min: number }>(
+        `SELECT (SELECT coalesce(sum(d.minutes), 0)::int FROM overtime_days d JOIN overtime_requests r ON r.id = d.overtime_id
+                  WHERE r.user_id = $1 AND r.status = 'accepted' AND to_char(d.work_date, 'YYYY-MM') = $2) AS month_min,
+                count(*) FILTER (WHERE status = 'in_review')::int AS review,
+                coalesce(sum(minutes) FILTER (WHERE status = 'in_review'), 0)::int AS review_min
+           FROM overtime_requests WHERE user_id = $1`,
+        [user.id, todaySA().slice(0, 7)],
+      )
+    ).rows[0];
+    const monthName = new Date(`${todaySA().slice(0, 7)}-01T00:00:00Z`).toLocaleDateString('en-ZA', { month: 'long', timeZone: 'UTC' });
     const manager = await currentManager();
     const profile = await getProfile(user.id);
     const done = profile?.info_updated_at ? completeness(profile.info) : null;
@@ -39,6 +52,11 @@ export default async function portalRoutes(app: FastifyInstance) {
           <span class="pcard-ico">${icon('leave')}</span>
           <span><b>Apply for leave</b><small>Sick, vacation, family responsibility, unpaid or other leave. Non-sick leave at least ${NOTICE_DAYS} days ahead.</small></span>
           <span class="btn btn-primary">${icon('plus')}Apply</span>
+        </a>
+        <a class="pcard" href="/admin/portal/overtime/new">
+          <span class="pcard-ico">${icon('overtime')}</span>
+          <span><b>Request overtime</b><small>Claim overtime you worked, or ask ahead for planned overtime: project or job, dates and hours.</small></span>
+          <span class="btn btn-primary">${icon('plus')}Request</span>
         </a>
         <a class="pcard" href="/admin/portal/profile">
           <span class="pcard-ico">${icon('profile')}</span>
@@ -73,6 +91,26 @@ export default async function portalRoutes(app: FastifyInstance) {
               : html`<tr><td colspan="7" class="empty">You haven't applied for leave yet. <a href="/admin/portal/leave/new">Apply for leave</a></td></tr>`
           }</tbody></table></div>
         <p class="muted">Open a request to see the decision, download the PDF, or cancel it while it is still in review.</p>
+      </section>
+
+      <section class="card">
+        <div class="card-h"><h2>My overtime</h2><span class="right muted">${fmtHours(otc.month_min)} accepted in ${monthName}${otc.review ? ` · ${fmtHours(otc.review_min)} in review` : ''}</span></div>
+        <div class="table-wrap"><table class="grid leave">
+          <thead><tr><th>Ref</th><th>Project / job</th><th>Dates</th><th>Hours</th><th>Submitted</th><th>Status</th><th>Manager note</th></tr></thead>
+          <tbody>${
+            ot.length
+              ? ot.map(
+                  (o) => html`<tr data-href="/admin/overtime/${o.id}">
+                    <td><a class="ref" href="/admin/overtime/${o.id}">${otRef(o.number)}</a></td>
+                    <td>${projectText(o)}</td>
+                    <td class="nowrap">${otDates(o)}${(o.day_count ?? 0) > 1 ? html` <small class="muted">(${daysCountText(o.day_count)})</small>` : ''}</td>
+                    <td class="nowrap">${fmtHours(o.minutes)}</td>
+                    <td class="nowrap">${fmtDateTime(o.created_at)}</td>
+                    <td class="nowrap">${leavePill(o.status)}</td>
+                    <td>${o.manager_note ? html`<span class="clip">${o.manager_note}</span>` : html`<span class="muted">—</span>`}</td></tr>`,
+                )
+              : html`<tr><td colspan="7" class="empty">No overtime requests yet. <a href="/admin/portal/overtime/new">Request overtime</a></td></tr>`
+          }</tbody></table></div>
       </section>`;
     return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(adminPage({ title: 'Employee portal', active: 'portal', user, body }));
   });

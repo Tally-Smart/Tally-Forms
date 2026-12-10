@@ -19,7 +19,7 @@ import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
 // and the manager's Accept / Deny.
 
 const PAGE_SIZE = 50;
-const SCRIPTS = ['/assets/leave.js'];
+const SCRIPTS = ['/assets/sigpad.js', '/assets/leave.js'];
 
 function pageUser(req: FastifyRequest, reply: FastifyReply): SessionUser | null {
   if (req.user && !req.user.isTechnician) return req.user;
@@ -132,6 +132,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
     const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
     const qs = (o: Record<string, string>) => `?${new URLSearchParams({ view, type, q, ...o })}`;
     const body = html`
+      <div class="toolbar"><a class="btn btn-ghost" href="/admin/manager">← Manager portal</a></div>
       <div class="stats">
         ${statCard({ value: c.in_review, label: 'In review', sub: c.in_review ? 'waiting for you' : 'nothing waiting', part: c.in_review, whole: Math.max(c.total, 1), tone: c.in_review ? 'amber' : 'grey' })}
         ${statCard({ value: c.away_today, label: 'On leave today', sub: c.away_today === 1 ? 'person, accepted leave' : 'people, accepted leave', part: c.away_today, whole: Math.max(c.away_today, 1), tone: 'grey' })}
@@ -172,7 +173,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
             : html`<tr><td colspan="7" class="empty">No ${view === 'all' ? '' : VIEWS[view].label.toLowerCase() + ' '}leave requests${q || type ? ' match your search' : ' yet'}.</td></tr>`
         }</tbody></table></div>
       ${pages > 1 ? html`<div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="${qs({ page: String(page - 1) })}">← Previous</a>` : ''}<span>Page ${page} of ${pages}</span>${page < pages ? html`<a class="btn btn-ghost" href="${qs({ page: String(page + 1) })}">Next →</a>` : ''}</div>` : ''}`;
-    return send(reply, adminPage({ title: 'Leave', active: 'leave', user, body, scripts: SCRIPTS }));
+    return send(reply, adminPage({ title: 'Leave requests', kicker: 'Manager portal', active: 'manager', user, body, scripts: SCRIPTS }));
   });
 
   // ------------------------------------------------------------------ the form
@@ -270,7 +271,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
 
     const body = html`
       <div class="toolbar">
-        ${user.isManager ? html`<a class="btn btn-ghost" href="/admin/leave">← Leave</a>` : html`<a class="btn btn-ghost" href="/admin/portal">← Employee portal</a>`}
+        ${user.isManager ? html`<a class="btn btn-ghost" href="/admin/leave">← Leave requests</a>` : html`<a class="btn btn-ghost" href="/admin/portal">← Employee portal</a>`}
         <span class="grow"></span>
         <a class="btn btn-ghost" href="/admin/leave/${l.id}/pdf" target="_blank" rel="noopener">${icon('download')}PDF</a>
         ${mine && l.status === 'in_review' ? html`<button class="btn btn-danger" data-api="/api/admin/leave/${l.id}/cancel" data-confirm="Cancel your leave request ${ref}? ${manager?.name ?? 'The manager'} is told by email." data-done="reload" data-ok="Leave request cancelled">Cancel request</button>` : ''}
@@ -312,7 +313,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
           </section>
         </aside>
       </div>`;
-    return send(reply, adminPage({ title: `${ref} · ${l.employee_name}`, kicker: user.isManager ? 'Leave' : 'Employee portal', active: user.isManager ? 'leave' : 'portal', user, body, scripts: SCRIPTS }));
+    return send(reply, adminPage({ title: `${ref} · ${l.employee_name}`, kicker: user.isManager ? 'Leave requests' : 'Employee portal', active: user.isManager ? 'manager' : 'portal', user, body, scripts: SCRIPTS }));
   });
 
   app.get<{ Params: { id: string } }>('/admin/leave/:id/pdf', async (req, reply) => {

@@ -10,7 +10,7 @@ import { fmtDay, todaySA } from '../leave/model.js';
 import { adminPage, fmtDateTime } from '../views/layout.js';
 
 // Personal information: each employee fills in their own in the Employee portal.
-// Employees tab: the manager sees everyone's (users, not technicians) and keeps their leave days left.
+// Employees page (in the Manager portal): the manager sees everyone's (users, not technicians) and keeps their leave days left.
 
 function pageUser(req: FastifyRequest, reply: FastifyReply): SessionUser | null {
   if (req.user && !req.user.isTechnician) return req.user;
@@ -139,6 +139,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
 
     const filled = rows.filter((r) => r.info_updated_at).length;
     const body = html`
+      <div class="toolbar"><a class="btn btn-ghost" href="/admin/manager">← Manager portal</a></div>
       <p class="hint">Everyone with a user login (technicians are not listed). Each person fills in their own personal information in the Employee portal; only you (the manager) see it here.
         Click an employee to see their details. Set <b>Leave days left</b> for each employee: they see this number in their portal. It is not lowered automatically when leave is accepted.</p>
       <div class="filters emp-tools">
@@ -150,7 +151,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
       <script>${raw(`(function(){var i=document.querySelector('.emp-find'),b=document.querySelector('.emp-all');if(!i)return;
 i.addEventListener('input',function(){var q=i.value.trim().toLowerCase();document.querySelectorAll('.emp').forEach(function(c){c.hidden=q&&c.dataset.name.indexOf(q)<0})});
 b.addEventListener('click',function(){var o=b.dataset.open==='1';document.querySelectorAll('.emp').forEach(function(c){c.open=o});b.dataset.open=o?'0':'1';b.textContent=o?'Close all':'Open all'})})()`)}</script>`;
-    return send(reply, adminPage({ title: 'Employees', active: 'employees', user, body }));
+    return send(reply, adminPage({ title: 'Employees', kicker: 'Manager portal', active: 'manager', user, body }));
   });
 
   app.post<{ Params: { id: string } }>('/api/admin/employees/:id/leave-days', async (req) => {

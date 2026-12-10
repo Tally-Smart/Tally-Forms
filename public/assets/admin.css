@@ -362,9 +362,33 @@ td.roles{white-space:nowrap}
 .user-box td.actions{white-space:normal;flex-wrap:wrap;justify-content:flex-end;gap:4px 14px}
 td.roles .pill+.pill{margin-left:6px}
 .tone-grey{color:var(--label)}
-.leave-form{max-width:860px}
-.leave-form .review-actions{position:static}
-.leave-form input.ro{background:var(--soft);color:var(--muted);cursor:default}
+.leave-form,.ot-form{max-width:860px}
+.leave-form .review-actions,.ot-form .review-actions{position:static}
+.leave-form input.ro,.ot-form input.ro{background:var(--soft);color:var(--muted);cursor:default}
+/* Overtime: one line per day. On a phone each line becomes a small card with labels. */
+.ot-days td{vertical-align:middle;padding:8px 8px}
+.ot-days th{padding:10px 8px}
+.ot-days input{width:100%;min-width:0;font:inherit;padding:8px 9px;border:1.5px solid var(--line);border-radius:var(--radius-sm);background:var(--field);color:var(--text)}
+.ot-days input[type=date]{min-width:140px}
+.ot-days input[type=time]{min-width:104px}
+.ot-days input[type=number]{max-width:90px}
+.ot-days .ot-h,.ot-days .ot-r{white-space:nowrap}
+.ot-days .ot-x{width:1%;text-align:right}
+.ot-days .ot-del{font-size:15px;padding:4px 6px}
+.ot-days .ot-h b.bad{color:var(--bad)}
+.ot-add{margin:12px 0 4px}
+.ot-sum{font-weight:700}
+.ot-view tfoot td{border-top:2px solid var(--line);padding:11px 14px}
+@media (max-width:700px){
+  .ot-days thead{display:none}
+  .ot-days,.ot-days tbody,.ot-days tr,.ot-days td{display:block;width:100%}
+  .ot-days tr.ot-day{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;padding:12px;border:1px solid var(--line);border-radius:var(--radius-sm);margin-bottom:10px;position:relative}
+  .ot-days tbody tr:first-child td,.ot-days td{border:0;padding:0}
+  .ot-days td[data-l]::before{content:attr(data-l);display:block;font:700 10.5px var(--font-head);letter-spacing:.06em;text-transform:uppercase;color:var(--label);margin-bottom:3px}
+  .ot-days td[data-l=Date]{grid-column:1/-1;padding-right:34px}
+  .ot-days input[type=number]{max-width:none}
+  .ot-days .ot-x{position:absolute;top:8px;right:8px;width:auto}
+}
 .leave-types{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 @media (max-width:640px){.leave-types{grid-template-columns:1fr 1fr}}
 .ltype{display:flex;gap:10px;align-items:center;border:1.5px solid var(--line);border-radius:var(--radius-sm);padding:11px 14px;cursor:pointer;font:700 13.5px var(--font-head);transition:border-color .15s,background .15s}
