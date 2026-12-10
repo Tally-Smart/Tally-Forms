@@ -218,3 +218,28 @@ test('every form page has an input for every field', () => {
     }
   }
 });
+
+test('the technician email is optional on Sign-off and Training Register, and checked when given', async () => {
+  const { technicianEmail } = await import('../src/lib/submissions.js');
+  for (const def of [signoffHandover, trainingRegister]) {
+    const f = def.fields.find((x) => x.name === 'technician_email');
+    assert.ok(f, `${def.slug} has technician_email`);
+    assert.equal(f!.required, undefined);
+    assert.equal(f!.type, 'email');
+  }
+  const none = normalizeSubmission(signoffHandover, goodSignoff);
+  assert.deepEqual(none.errors, []);
+  assert.equal(technicianEmail(none), null);
+  const given = normalizeSubmission(signoffHandover, { ...goodSignoff, technician_email: ' Tech@TallySolutions.co.za ' });
+  assert.deepEqual(given.errors, []);
+  assert.equal(technicianEmail(given), 'tech@tallysolutions.co.za');
+  const bad = normalizeSubmission(signoffHandover, { ...goodSignoff, technician_email: 'not-an-email' });
+  assert.equal(bad.errors.length, 1);
+});
+
+test('a document waiting for review carries the DRAFT watermark; a final one does not', () => {
+  const { data } = normalizeSubmission(signoffHandover, goodSignoff);
+  const base = { reference: 'SO-DRAFT-261210-AB12', data, created_at: new Date() };
+  assert.match(documentHtml(signoffHandover, { ...base, status: 'review' }), /class="wm">DRAFT</);
+  assert.doesNotMatch(documentHtml(signoffHandover, { ...base, status: 'final' }), /class="wm"/);
+});

@@ -11,7 +11,7 @@ import { PASSWORD_MIN_LENGTH, hashPassword, verifyPassword } from '../lib/crypto
 import { HttpError, parse } from '../lib/errors.js';
 import { parseEmailList } from '../lib/mailer.js';
 import { getRecipients, setRecipients } from '../lib/settings.js';
-import { deleteSubmission, emailSubmission, finaliseSubmission, getSubmission, updateDraft, refreshExcel, countSubmissionsBetween, deleteSubmissionsBetween, type SubmissionRow } from '../lib/submissions.js';
+import { deleteSubmission, emailSubmission, emailTechnician, technicianEmail, finaliseSubmission, getSubmission, updateDraft, refreshExcel, countSubmissionsBetween, deleteSubmissionsBetween, type SubmissionRow } from '../lib/submissions.js';
 
 const password = z.string().min(PASSWORD_MIN_LENGTH, `must be at least ${PASSWORD_MIN_LENGTH} characters`).max(200);
 
@@ -76,6 +76,21 @@ export default async function adminApi(app: FastifyInstance) {
     }
     await audit(req, { action: 'submission.finalise', summary: `Final submit of ${before} as ${done.reference}`, detail: { changed } });
     return { ok: true, id: done.id, reference: done.reference };
+  });
+
+  // Send the technician their copy again (draft while waiting for review, otherwise the final copy).
+  app.post<{ Params: { id: string } }>('/api/admin/submissions/:id/email-technician', async (req) => {
+    const sub = await getSubmission(req.params.id);
+    if (!sub) throw new HttpError(404, 'Submission not found');
+    const to = technicianEmail(sub);
+    if (!to) throw new HttpError(400, 'No technician email on this submission. Add it with Review, edit & submit.');
+    const kind = sub.status === 'final' ? 'final' : 'draft';
+    const r = await emailTechnician(sub.id, kind);
+    if (!r) throw new HttpError(400, 'This submission cannot be emailed to the technician.');
+    await audit(req, { action: 'submission.tech_email', summary: `${kind === 'final' ? 'Final' : 'Draft'} copy of ${sub.reference} sent again to technician ${to} (${r.status.replace('_', ' ')})` });
+    if (r.status === 'not_configured') throw new HttpError(400, 'Outgoing email is not set up yet (fill in the SMTP_ lines in the server .env file and restart).');
+    if (r.status === 'failed') throw new HttpError(400, `Sending failed: ${r.error ?? 'unknown error'}`);
+    return { ok: true };
   });
 
   app.delete<{ Params: { id: string } }>('/api/admin/submissions/:id', async (req) => {

@@ -10,7 +10,7 @@ import { audit } from '../lib/audit.js';
 import { EXCEL_NAME, excelPath } from '../lib/excel.js';
 import { html, raw } from '../lib/html.js';
 import { getRecipients } from '../lib/settings.js';
-import { ensurePdf, getSubmission, pdfFileName, refreshExcel, renderDocument, submissionTitle } from '../lib/submissions.js';
+import { ensurePdf, getSubmission, pdfFileName, refreshExcel, renderDocument, submissionTitle, technicianEmail } from '../lib/submissions.js';
 import { adminPage, badge, fmtDateTime, icon, loginPage, statCard } from '../views/layout.js';
 
 const PAGE_SIZE = 50;
@@ -194,10 +194,27 @@ export default async function adminPages(app: FastifyInstance) {
     // A site report the technician is still working on (only they make the final submit).
     const inProgress = sub.status === 'draft';
     const deleteBtn = html`<button class="btn btn-danger" data-api="/api/admin/submissions/${sub.id}" data-method="DELETE" data-confirm="Delete ${sub.reference} permanently?${draft ? '' : ' Its PDF and Excel row are removed too.'}" data-done="/admin/submissions?form=${def.slug}">Delete</button>`;
+    const techTo = technicianEmail(sub);
     const emailBtn =
       sub.email_status === 'not_sent'
-        ? html`<button class="btn btn-primary" data-api="/api/admin/submissions/${sub.id}/email" data-confirm="Email ${sub.reference} to the ${def.title} recipients now?" data-done="reload" data-ok="Email step finished">${icon('mail')}Email now</button>`
+        ? html`<button class="btn btn-primary" data-api="/api/admin/submissions/${sub.id}/email" data-confirm="Email ${sub.reference} to the ${def.title} recipients${techTo ? ` and the technician (${techTo})` : ''} now?" data-done="reload" data-ok="Email step finished">${icon('mail')}Email now</button>`
         : html`<button class="btn btn-ghost" data-api="/api/admin/submissions/${sub.id}/email" data-done="reload" data-ok="Email step finished">Send email again</button>`;
+    // Copies emailed to the technician (draft on their submit, final on the PM's final submit).
+    const techLog = sub.tech_emails ?? [];
+    const techBox =
+      techTo || techLog.length
+        ? html`<div><span>Technician copy</span>${
+            techLog.length
+              ? techLog.map(
+                  (t) => html`<small>${t.kind === 'final' ? 'Final' : 'Draft'} to ${t.to} · ${t.status === 'sent' ? 'emailed' : t.status === 'failed' ? 'failed' : 'email not set up'} · ${fmtDateTime(new Date(t.at))}</small>${t.error ? html`<small class="err-text">${t.error}</small>` : ''}`,
+                )
+              : html`<small>${techTo} · not emailed yet</small>`
+          }${
+            techTo && (sub.status === 'review' || sub.status === 'final')
+              ? html`<button class="btn btn-ghost btn-sm" data-api="/api/admin/submissions/${sub.id}/email-technician" data-confirm="Email the ${sub.status === 'final' ? 'final' : 'draft'} copy of ${sub.reference} to ${techTo}?" data-done="reload" data-ok="Sent to the technician">Email technician again</button>`
+              : ''
+          }</div>`
+        : '';
     const body = html`
       <div class="toolbar">
         <a class="btn btn-ghost" href="/admin/submissions?form=${def.slug}">← ${def.title}</a>
@@ -220,7 +237,7 @@ export default async function adminPages(app: FastifyInstance) {
           : draft && def.kind === 'site-report'
           ? html`<p class="warn-text">Submitted by the technician as a first draft. Check the drawings, photos, marks and descriptions and correct anything that is wrong, then make the <b>Final submit</b>. Only then is the PDF made, and you send it with <b>Email now</b>.</p>`
           : draft
-          ? html`<p class="warn-text">Waiting for review. A project manager checks this, fills in the TALQ number and makes the final submit. Only then is the PDF made and the email sent.</p>`
+          ? html`<p class="warn-text">Waiting for review. A project manager checks this, fills in the TALQ number and makes the final submit. Only then is the PDF made and the email sent${techTo ? ` (to the ${def.title} recipients and the technician, ${techTo})` : ''}.</p>`
           : sub.email_status === 'not_sent'
             ? html`<p class="warn-text">Finalised but not emailed yet. Check the PDF, then press <b>Email now</b>.</p>`
             : ''
@@ -230,6 +247,7 @@ export default async function adminPages(app: FastifyInstance) {
         <div><span>Submitted</span><b>${fmtDateTime(sub.created_at)}</b></div>
         ${sub.finalised_at ? html`<div><span>Final submit</span><b>${fmtDateTime(sub.finalised_at)}</b><small>by ${sub.finalised_by ?? ''}</small></div>` : ''}
         <div><span>Email</span>${badge(sub.email_status)}${sub.email_status === 'sent' ? html`<small>to ${(sub.emailed_to ?? []).join(', ')} · ${fmtDateTime(sub.emailed_at)}</small>` : ''}${sub.email_error ? html`<small class="err-text">${sub.email_error}</small>` : ''}</div>
+        ${techBox}
       </div>
       <iframe class="docframe" src="/admin/submissions/${sub.id}/document" title="${def.title} ${sub.reference}"></iframe>`;
     return send(reply, adminPage({ title: `${sub.reference} · ${submissionTitle(def, sub.data)}`, kicker: def.title, active: 'submissions', user, body }));

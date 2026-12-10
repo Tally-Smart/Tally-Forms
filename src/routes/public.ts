@@ -6,7 +6,7 @@ import { FORMS, getForm } from '../forms/registry.js';
 import { normalizeSubmission } from '../forms/validate.js';
 import { HttpError } from '../lib/errors.js';
 import { html, jsonForScript, raw } from '../lib/html.js';
-import { createSubmission, processSubmission } from '../lib/submissions.js';
+import { createSubmission, emailTechnician, processSubmission, technicianEmail } from '../lib/submissions.js';
 import { cleanCallout, createCallout, processCallout } from '../callouts/model.js';
 
 // Simple per-IP limit on public submissions.
@@ -105,6 +105,9 @@ export default async function publicRoutes(app: FastifyInstance) {
     // Forms that need review stop here: a project manager makes the final submit and sends it.
     // Otherwise PDF, email and Excel happen in the background so the person is not kept waiting.
     if (!sub.review) void processSubmission(sub.id);
-    return reply.status(201).send({ reference: sub.reference, review: sub.review });
+    // The technician's draft copy (if they gave their email) goes out in the background too.
+    const techEmail = sub.review ? technicianEmail({ data }) : null;
+    if (techEmail) void emailTechnician(sub.id, 'draft');
+    return reply.status(201).send({ reference: sub.reference, review: sub.review, techEmail });
   });
 }

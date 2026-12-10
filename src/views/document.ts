@@ -33,6 +33,7 @@ body{margin:0;font-family:"Inter","Liberation Sans",Arial,sans-serif;font-size:1
 .no{font-size:8pt;letter-spacing:.2em;color:#A1A1AA;font-weight:600}
 .no b{color:#fff;letter-spacing:.06em;font-size:10pt;border-bottom:1px solid #6B6B74;padding:0 4px 1px;margin-left:6px}
 .bar{height:6px;background:#D60000}
+.wm{position:fixed;top:42%;left:0;right:0;text-align:center;font-size:110pt;font-weight:800;letter-spacing:.12em;color:rgba(214,0,0,.07);transform:rotate(-28deg);pointer-events:none;z-index:5}
 .draft{margin:10px 24px 0;padding:7px 10px;background:#FEF3C7;color:#92400E;font-weight:800;font-size:8.5pt;letter-spacing:.14em;text-transform:uppercase;text-align:center}
 .meta{display:flex;justify-content:space-between;font-size:8.5pt;color:#6B6B74;padding:8px 24px 0}
 .body{padding:0 24px}
@@ -195,7 +196,7 @@ export function documentHtml(def: FormDef, sub: DocSubmission, opts: { photos?: 
     <div class="title"><span class="kicker">TALLY SOLUTIONS</span><h1>${def.title}</h1><div class="no">NO.<b>${sub.reference}</b></div></div>
   </header>
   <div class="bar"></div>
-  ${sub.status === 'review' ? html`<div class="draft">Draft · waiting for project manager review · not final</div>` : ''}
+  ${sub.status === 'review' ? html`<div class="draft">Draft · waiting for project manager review · not final</div><div class="wm">DRAFT</div>` : ''}
   <div class="meta"><span>Submitted ${submitted}</span><span>${config.publicUrl.replace(/^https?:\/\//, '')}</span></div>
   <div class="body">${sections}</div>
 </div></body></html>`.value;
