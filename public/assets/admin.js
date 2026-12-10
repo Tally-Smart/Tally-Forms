@@ -34,6 +34,9 @@
     else if (done) location.href = done;
   }
 
+  // Filter and Sort dropdowns on the Submissions list apply as soon as a choice is made (back to page 1).
+  $$('select[data-autosubmit]').forEach(sel => sel.addEventListener('change', () => sel.form && sel.form.submit()));
+
   // <form data-api="/api/..." data-method data-done data-ok>
   // A submit button can carry its own data-api / data-confirm / data-ok / data-done.
   $$('form[data-api]:not([data-custom])').forEach(form => form.addEventListener('submit', async e => {
