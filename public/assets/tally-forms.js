@@ -325,6 +325,11 @@
         } catch (e) { /* ignore broken drafts */ }
       }
 
+      // The technician's own email is remembered on this device for the next form.
+      const TECH_EMAIL_KEY = 'tally-tech-email';
+      const techEmail = $('[data-tech-email]', form);
+      if (techEmail && !techEmail.value) { try { techEmail.value = localStorage.getItem(TECH_EMAIL_KEY) || ''; } catch (e) { /* private mode */ } }
+
       // Pre-filled link: ?talq_number=TALQ8250&client=Acme fills those fields in (job details only).
       const cfg = window.TALLY_FORM || null;
       const allowed = new Set((cfg && cfg.prefill || []).map(p => p.name));
@@ -424,6 +429,13 @@
           const intro = $('.intro'); if (intro) intro.hidden = true;
           const no = $('.doc-no span'); if (no && opts.refInHeader !== false) no.textContent = ref;
           const done = $('.done'); $('.ref', done).textContent = ref; done.classList.add('show');
+          if (techEmail) { try { if (data.technician_email) localStorage.setItem(TECH_EMAIL_KEY, data.technician_email); } catch (e) { /* private mode */ } }
+          if (out.techEmail) {
+            const p = document.createElement('p');
+            p.className = 'tech-copy';
+            p.textContent = `A draft copy is being emailed to ${out.techEmail}. You will get the final copy once the project manager submits it.`;
+            $('.ref', done).after(p);
+          }
           window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch (err) {
           errBox.innerHTML = '<b>No connection to the server.</b> Your answers are still here — check your signal and press Submit again. You can also Save draft.';

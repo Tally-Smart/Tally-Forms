@@ -36,6 +36,16 @@ export interface SubmissionRow {
   email_error: string | null;
   emailed_at: Date | null;
   emailed_to: string[] | null;
+  /** Copies emailed to the technician (Sign-off, Training Register). */
+  tech_emails: TechEmail[];
+}
+
+export interface TechEmail {
+  kind: 'draft' | 'final';
+  to: string;
+  status: 'sent' | 'failed' | 'not_configured';
+  error?: string;
+  at: string;
 }
 
 type Log = { info: (m: string) => void; error: (o: unknown, m?: string) => void };
@@ -269,6 +279,58 @@ export async function emailSubmission(sub: SubmissionRow): Promise<string> {
   );
   sub.email_status = status;
   return status;
+}
+
+// ------------------------------------------------------------------ copies for the technician
+
+/** The technician's own email address, if they filled it in (Sign-off, Training Register). */
+export function technicianEmail(sub: { data: FormData }): string | null {
+  const v = sub.data.technician_email;
+  return typeof v === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) ? v : null;
+}
+
+function techMail(def: FormDef, sub: SubmissionRow, kind: 'draft' | 'final') {
+  const title = submissionTitle(def, sub.data);
+  const draft = kind === 'draft';
+  const what = def.slug === 'training-register' ? 'training register' : 'sign-off';
+  const intro = draft
+    ? `Thank you, your ${def.title} for ${title} was received. Attached is a DRAFT copy for your records. It is not final yet: a project manager will check it, add the TALQ number and make the final submit, and you will then get the final copy by email.`
+    : `The project manager has made the final submit of your ${what} for ${title}. The final copy is attached as a PDF.`;
+  const subject = draft ? `DRAFT – ${def.title} ${sub.reference} – ${title} (pending review)` : `${def.title} ${sub.reference} – ${title} (final copy)`;
+  const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#18181B">
+    <div style="background:#1E1E21;color:#fff;padding:14px 18px;border-bottom:5px solid #D60000">
+      <div style="color:#FF1A1A;font-size:11px;letter-spacing:4px;font-weight:bold">TALLY SOLUTIONS</div>
+      <div style="font-size:20px;font-weight:bold;text-transform:uppercase">${esc(def.title)}${draft ? ' · DRAFT' : ''}</div>
+      <div style="color:#A1A1AA;font-size:12px">${draft ? 'PROVISIONAL NO.' : 'NO.'} ${esc(sub.reference)}</div></div>
+    ${draft ? '<p style="background:#FEF3C7;color:#92400E;padding:8px 12px;font-weight:bold">DRAFT · waiting for project manager review · not final</p>' : ''}
+    <p>${esc(intro)}</p></div>`;
+  return { subject, text: `${intro}\n`, html };
+}
+
+/** Email the technician a copy: 'draft' after they submit, 'final' after the PM's final submit. Never throws. */
+export async function emailTechnician(id: string, kind: 'draft' | 'final'): Promise<TechEmail | null> {
+  const sub = await getSubmission(id);
+  const def = sub && getForm(sub.form_slug);
+  const to = sub && technicianEmail(sub);
+  if (!sub || !def || !to) return null;
+  if (kind === 'draft' ? sub.status !== 'review' : sub.status !== 'final') return null;
+  const entry: TechEmail = { kind, to, status: 'sent', at: new Date().toISOString() };
+  if (!mailConfigured()) entry.status = 'not_configured';
+  else {
+    try {
+      const pdf = kind === 'draft' ? await renderPdf(await renderDocument(def, sub), `DRAFT ${sub.reference} · ${def.title}`) : await ensurePdf(sub);
+      await sendMail({ to: [to], ...techMail(def, sub, kind), attachments: [{ filename: pdfFileName(def, sub), content: pdf, contentType: 'application/pdf' }] });
+    } catch (e) {
+      entry.status = 'failed';
+      entry.error = (e as Error).message.slice(0, 300);
+      log.error(e, `${kind} copy of ${sub.reference} to the technician failed`);
+    }
+  }
+  await query(`UPDATE submissions SET tech_emails = tech_emails || $2::jsonb WHERE id = $1`, [id, JSON.stringify([entry])]).catch((e) =>
+    log.error(e, 'Could not record the technician email'),
+  );
+  if (entry.status === 'sent') log.info(`${kind} copy of ${sub.reference} emailed to the technician`);
+  return entry;
 }
 
 /** Everything that happens after a public submission is saved. Never throws. */

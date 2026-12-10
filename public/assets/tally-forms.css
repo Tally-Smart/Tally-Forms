@@ -252,3 +252,4 @@ select.input{cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmln
 .co-add:hover,.co-add:focus{border-color:var(--red);color:var(--red);outline:none}
 .co-add[hidden]{display:none}
 .foot-note.warn{color:var(--red);font-weight:600}
+.opt{font-weight:500;color:var(--label);text-transform:none;letter-spacing:0}

@@ -66,6 +66,8 @@ export const signoffHandover: FormDef = {
     { name: 'client_comments', label: 'Client comments', type: 'textarea', section: 'feedback' },
 
     { name: 'technician_name', label: 'Technician', panelLabel: 'Name', type: 'text', section: 'signoff', panel: 'tech', required: true, searchable: true, prefill: true },
+    // Optional: the technician gets a draft copy when they submit and the final copy after the PM's final submit.
+    { name: 'technician_email', label: 'Technician email', panelLabel: 'Email', type: 'email', section: 'signoff', panel: 'tech' },
     {
       name: 'sales_person', label: 'Sales person', type: 'select', section: 'signoff', panel: 'tech', required: true, searchable: true, prefill: true,
       options: ['Henk', 'Jandre', 'Cobus', 'Drishan', 'Herman', 'Erik', 'Jason Kriel', 'Eugene Khul'],

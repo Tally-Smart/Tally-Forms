@@ -38,6 +38,8 @@ export const trainingRegister: FormDef = {
     { name: 'training_type', label: 'Training type', type: 'textarea', section: 'training', searchable: true, prefill: true },
     // Filled in from "Training given by", "Contact person" and "Company name" on the form; can be changed.
     { name: 'trainer_name', label: 'Trainer name', panelLabel: 'Name', type: 'text', section: 'signoff', panel: 'trainer', searchable: true },
+    // Optional: the trainer gets a draft copy when they submit and the final copy after the PM's final submit.
+    { name: 'technician_email', label: 'Trainer email', panelLabel: 'Email', type: 'email', section: 'signoff', panel: 'trainer' },
     { name: 'trainer_signature', label: 'Trainer signature', panelLabel: 'Signature', type: 'signature', section: 'signoff', panel: 'trainer' },
     { name: 'client_rep_name', label: 'Client representative', panelLabel: 'Name', type: 'text', section: 'signoff', panel: 'client', searchable: true },
     { name: 'client_rep_company', label: 'Client representative company', panelLabel: 'Company', type: 'text', section: 'signoff', panel: 'client' },
