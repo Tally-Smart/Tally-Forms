@@ -353,19 +353,22 @@ export async function assignTask(taskId: string, me: Me, userId: string, message
   return tx(run);
 }
 
-export async function setStatus(taskId: string, me: Me, status: Status): Promise<void> {
-  await tx(async (c) => {
+/** Returns the task when the status really changed on a shared task (so the creator can be notified), else null. */
+export async function setStatus(taskId: string, me: Me, status: Status): Promise<{ id: string; owner_id: string | null } | null> {
+  return tx(async (c) => {
     const t = await mustGetTask(taskId, me.id, c);
     if (!permissions(t, me.id).changeStatus) throw new HttpError(403, 'Only the creator and the person it is assigned to can change the status');
     if (!statusChoices(t).includes(status)) throw new HttpError(400, `“${ALL_STATUSES[status]}” isn’t a status for this task`);
-    if (t.status === status) return;
+    if (t.status === status) return null;
     const closing = CLOSED.includes(status);
     await c.query(
       `UPDATE tasks_tasks SET status = $2, status_by = $3, status_at = now(), updated_at = now(),
               resolved_on = CASE WHEN $4 AND resolved_on IS NULL THEN $5::date ELSE resolved_on END WHERE id = $1`,
       [taskId, status, me.name, closing, todaySA()],
     );
-    if (isShared(t)) await addEntry(taskId, me, 'event', `${me.name} set the status to ${ALL_STATUSES[status]}`, c);
+    if (!isShared(t)) return null;
+    await addEntry(taskId, me, 'event', `${me.name} set the status to ${ALL_STATUSES[status]}`, c);
+    return { id: t.id, owner_id: t.owner_id };
   });
 }
 

@@ -47,7 +47,7 @@ const CACHE = 'tally-offline-v1';
 // Drawn inline: the offline page cannot fetch anything else from the server.
 const ICON_SVG = fs.readFileSync(path.join(config.publicDir, 'assets', 'app', 'icon.svg'), 'utf8').replace('<svg ', '<svg width="64" height="64" aria-hidden="true" ');
 
-const SERVICE_WORKER = `// Tally Forms service worker. Pages, API calls and form data are never stored here:
+export const SERVICE_WORKER = `// Tally Forms service worker. Pages, API calls and form data are never stored here:
 // every request goes to the server. The only thing kept is a small "you're offline" page.
 const CACHE = '${CACHE}';
 const OFFLINE = '/offline';
@@ -73,6 +73,36 @@ self.addEventListener('fetch', (event) => {
     } catch (err) {
       return (await caches.match(OFFLINE)) || Response.error();
     }
+  })());
+});
+
+// Push notifications (sent by add-ons such as Tasks). The server decides the wording; nothing is stored here.
+// A push must always show a notification: iPhones stop delivering to sites that receive pushes silently.
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (err) { data = { body: event.data ? event.data.text() : '' }; }
+  const url = typeof data.url === 'string' && data.url.startsWith('/') && !data.url.startsWith('//') ? data.url : '/admin';
+  event.waitUntil(self.registration.showNotification(data.title || 'Tally Forms', {
+    body: data.body || 'You have a new notification',
+    icon: '/assets/app/icon-192.png',
+    badge: '/assets/app/icon-192.png',
+    tag: data.tag || undefined,
+    renotify: !!data.tag,
+    data: { url },
+  }));
+});
+
+// Tapping a notification opens the page it points to, reusing an open Tally Forms window when there is one.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.url) || '/admin', self.location.origin).href;
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) {
+      if (new URL(w.url).origin !== self.location.origin) continue;
+      try { await w.focus(); return await w.navigate(url); } catch (err) { /* fall through to a new window */ }
+    }
+    return self.clients.openWindow(url);
   })());
 });
 `;

@@ -5,6 +5,8 @@ import { HttpError } from '../../lib/errors.js';
 import { html, type Raw } from '../../lib/html.js';
 import { adminPage, fmtDateTime } from '../../views/layout.js';
 import { TASKS_CSS, TASKS_JS } from './assets.js';
+import pushRoutes from './push-routes.js';
+import { notify } from './push.js';
 import {
   ALL_STATUSES, CLOSED, FILE_EXTS, INLINE_MIMES, MAX_FILES_PER_TASK, MAX_FILE_BYTES, PRIORITIES, SORTS, STATUS_TONE, VIEWS, addEntry, assignTask, badgeCount,
   createTask, deadlineLabel, detailsSchema, entries, entrySchema, fileKind, files, invite, isShared, listTasks, markRead, members, mustGetTask, newTaskSchema, parse,
@@ -12,7 +14,7 @@ import {
   type Sort, type Status, type TaskRow, type View,
 } from './model.js';
 
-const ASSET_VERSION = '2';
+const ASSET_VERSION = '3';
 const CSS_LINK = html`<link rel="stylesheet" href="/addons/tasks/tasks.css?v=${ASSET_VERSION}">`;
 
 const send = (reply: FastifyReply, page: string) => reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(page);
@@ -35,6 +37,7 @@ const av = (name: string | null, cls = '') => html`<span class="tk-av ${cls}" ar
 const fmtSize = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const fmtDay = (d: string | null) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '');
 const CHAT = html`<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5A8 8 0 1 1 21 12z"/></svg>`;
+export const BELL = html`<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`;
 const LOCK = html`<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
 
 /** "Only me" / "To Cobus" / "From Henk" / "Invited by Henk". */
@@ -62,6 +65,7 @@ function personOptions(people: { id: string; name: string }[], skip: Set<string>
 }
 
 export default async function tasksRoutes(app: FastifyInstance) {
+  await pushRoutes(app, pageUser, send);
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: MAX_FILE_BYTES }, (_req, body, done) => done(null, body));
 
   // ------------------------------------------------------------------ assets (kept inside the add-on folder)
@@ -80,6 +84,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
     const link = (v: View) => `/admin/tasks?${new URLSearchParams({ ...(v !== 'open' ? { view: v } : {}), ...(req.query.sort ? { sort } : {}) })}`;
     const body = html`${CSS_LINK}
       <div class="toolbar"><a class="btn btn-primary" href="/admin/tasks/new">+ New task</a>
+        <a class="btn btn-ghost tk-bell" href="/admin/tasks/notifications" title="Notifications on your phone or computer">${BELL}<span>Notifications</span></a>
         <span class="right muted tk-private-note">${LOCK} Your to-dos are private until you assign them. Nobody else can see them.</span></div>
       <form class="card tk-quick" data-api="/api/admin/tasks" data-reset data-done="reload" data-ok="Added to your to-dos">
         <label class="fld grow"><span>Quick add</span><input name="title" data-dictate required maxlength="200" placeholder="Type a to-do and press Enter…" autocomplete="off"></label>
@@ -305,7 +310,9 @@ export default async function tasksRoutes(app: FastifyInstance) {
 
   app.post('/api/admin/tasks', async (req, reply) => {
     const user = requireStaff(req);
-    const id = await createTask(me(user), parse(newTaskSchema, req.body));
+    const input = parse(newTaskSchema, req.body);
+    const id = await createTask(me(user), input);
+    if (input.assign_to) notify('assigned', id, [input.assign_to], user.id);
     return reply.status(201).send({ ok: true, id });
   });
 
@@ -333,7 +340,8 @@ export default async function tasksRoutes(app: FastifyInstance) {
 
   app.post<{ Params: { id: string } }>('/api/admin/tasks/:id/status', async (req) => {
     const user = requireStaff(req);
-    await setStatus(req.params.id, me(user), parse(statusSchema, req.body).status);
+    const changed = await setStatus(req.params.id, me(user), parse(statusSchema, req.body).status);
+    if (changed) notify('status', changed.id, [changed.owner_id], user.id);
     return { ok: true };
   });
 
@@ -354,6 +362,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
     if (e.kind === 'update' && !can.addUpdate) throw new HttpError(403, 'Only the creator and the person it is assigned to can add updates. You can write in the discussion.');
     if (e.kind === 'message' && !can.comment) throw new HttpError(400, 'Assign the task first, then you can discuss it');
     await addEntry(t.id, me(user), e.kind, e.body);
+    if (e.kind === 'message') notify('comment', t.id, (await members(t.id)).map((m) => m.user_id), user.id);
     return reply.status(201).send({ ok: true });
   });
 
@@ -361,12 +370,15 @@ export default async function tasksRoutes(app: FastifyInstance) {
     const user = requireStaff(req);
     const p = parse(userPick, req.body);
     await assignTask(req.params.id, me(user), p.user_id, p.message);
+    notify('assigned', req.params.id, [p.user_id], user.id);
     return { ok: true };
   });
 
   app.post<{ Params: { id: string } }>('/api/admin/tasks/:id/members', async (req) => {
     const user = requireStaff(req);
-    const name = await invite(req.params.id, me(user), parse(userPick, req.body).user_id);
+    const pick = parse(userPick, req.body).user_id;
+    const name = await invite(req.params.id, me(user), pick);
+    notify('invited', req.params.id, [pick], user.id);
     return { ok: true, name };
   });
 
