@@ -498,7 +498,7 @@ export default async function adminPages(app: FastifyInstance) {
             <td class="nowrap actions">${
               u.id === user.id
                 ? html`<a href="/admin/account">Change password</a>`
-                : html`<button class="link" data-api="/api/admin/users/${u.id}/password" data-prompt="New password for ${u.name} (at least 10 characters):" data-prompt-key="password" data-ok="Password reset">Reset password</button>
+                : html`<button class="link" data-api="/api/admin/users/${u.id}/password" data-prompt="New password for ${u.name}" data-prompt-type="password" data-prompt-key="password" data-ok="Password reset">Reset password</button>
                    ${u.is_developer || u.is_manager ? '' : u.role === 'technician'
                      ? html`<button class="link" data-api="/api/admin/users/${u.id}/role" data-body='${raw(JSON.stringify({ role: 'user' }))}' data-confirm="Make ${u.name} a normal user? They will see everything in the backend." data-done="reload" data-ok="Access changed">Make user</button>`
                      : html`<button class="link" data-api="/api/admin/users/${u.id}/role" data-body='${raw(JSON.stringify({ role: 'technician' }))}' data-confirm="Make ${u.name} a technician? They will only see the site reports they started." data-done="reload" data-ok="Access changed">Make technician</button>`}
@@ -530,7 +530,8 @@ export default async function adminPages(app: FastifyInstance) {
           <label class="fld"><span>Access</span><select name="role">
             <option value="user">User (project manager): everything in the backend</option>
             <option value="technician">Technician: only their own site reports</option></select></label>
-          <label class="fld"><span>Temporary password</span><input name="password" type="text" required minlength="10" autocomplete="new-password"></label>
+          <label class="fld"><span>Temporary password</span><input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
+          <label class="fld"><span>Confirm temporary password</span><input type="password" data-match="password" required autocomplete="new-password"></label>
           <p class="hint">Give them this password; they can change it under their name at the top right.</p>
           <p class="form-msg"></p>
           <button class="btn btn-primary" type="submit">Add user</button>
@@ -620,7 +621,8 @@ export default async function adminPages(app: FastifyInstance) {
       <form data-api="/api/auth/password" data-ok="Password changed" data-reset class="stack-form">
         <label class="fld"><span>Current password</span><input name="current" type="password" required autocomplete="current-password"></label>
         <label class="fld"><span>New password</span><input name="next" type="password" required minlength="10" autocomplete="new-password"></label>
-        <p class="hint">At least 10 characters. Your other devices are signed out.</p>
+        <label class="fld"><span>Confirm new password</span><input type="password" data-match="next" required autocomplete="new-password"></label>
+        <p class="hint">At least 10 characters. Type the new password twice to make sure it is right. Your other devices are signed out.</p>
         <p class="form-msg"></p>
         <button class="btn btn-primary" type="submit">Change password</button>
       </form></section>`;

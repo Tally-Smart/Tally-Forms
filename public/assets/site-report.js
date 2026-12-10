@@ -52,6 +52,15 @@
     $('p', authBox).textContent = (idle ? 'You were signed out because nothing happened for a while. ' : 'You are signed out. ') +
       'Your report is safe: anything not saved yet stays on this screen and is saved once you sign in.';
     const f = $('form', authBox);
+    // Eye button to show/hide the password.
+    const pw = f.password, wrap = el('span', 'pw-wrap'), eye = el('button', 'pw-eye');
+    pw.replaceWith(wrap); wrap.append(pw, eye);
+    eye.type = 'button';
+    eye.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M4 4l16 16"/></svg>';
+    const showPw = on => { pw.type = on ? 'text' : 'password'; eye.classList.toggle('on', on); eye.setAttribute('aria-pressed', String(on)); eye.setAttribute('aria-label', on ? 'Hide password' : 'Show password'); eye.title = on ? 'Hide password' : 'Show password'; };
+    showPw(false);
+    eye.addEventListener('click', () => { showPw(pw.type === 'password'); pw.focus(); });
     if (CFG.email) f.email.value = CFG.email;
     f.addEventListener('submit', async e => {
       e.preventDefault();

@@ -106,3 +106,10 @@
 
 /* ---------- Save and continue later (v0.1.19) ---------- */
 @media (max-width: 640px){ #editor .actions{flex-direction:column;align-items:stretch} #editor .actions .btn{width:100%} }
+/* Sign in again: eye button to show/hide the password */
+.auth-box .field span.pw-wrap{position:relative;display:flex;font:inherit;color:inherit}
+.pw-wrap .input{padding-right:46px}
+.pw-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:38px;height:36px;display:grid;place-items:center;border:0;background:none;color:var(--label);cursor:pointer;border-radius:var(--radius-sm)}
+.pw-eye:hover,.pw-eye:focus-visible{color:var(--text);background:rgba(0,0,0,.06)}
+.pw-eye .eye-slash{display:none}
+.pw-eye.on .eye-slash{display:inline}

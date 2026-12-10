@@ -34,6 +34,70 @@
     else if (done) location.href = done;
   }
 
+  /* ---------- Passwords: an eye button to show what was typed, and "confirm" boxes that must match ---------- */
+  const EYE = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M4 4l16 16"/></svg>';
+  function addEye(input) {
+    if (input.dataset.eye) return;
+    input.dataset.eye = '1';
+    const wrap = document.createElement('span'); wrap.className = 'pw-wrap';
+    input.replaceWith(wrap); wrap.append(input);
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'pw-eye'; b.innerHTML = EYE;
+    const show = on => {
+      input.type = on ? 'text' : 'password';
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+      b.setAttribute('aria-label', on ? 'Hide password' : 'Show password'); b.title = on ? 'Hide password' : 'Show password';
+    };
+    show(false);
+    b.addEventListener('click', e => { e.preventDefault(); show(input.type === 'password'); input.focus(); });
+    if (input.form) input.form.addEventListener('reset', () => show(false));
+    wrap.append(b);
+  }
+  function wirePasswords(root) {
+    $$('input[type=password]', root).forEach(addEye);
+    $$('input[data-match]', root).forEach(c => {
+      const other = c.form && c.form.elements[c.dataset.match];
+      if (!other || c.dataset.matchWired) return;
+      c.dataset.matchWired = '1';
+      const check = () => c.setCustomValidity(c.value && c.value !== other.value ? 'The two passwords do not match' : '');
+      c.addEventListener('input', check); other.addEventListener('input', check);
+    });
+  }
+  const mismatch = form => $$('input[data-match]', form).some(c => c.form.elements[c.dataset.match] && c.value !== c.form.elements[c.dataset.match].value);
+  wirePasswords(document);
+
+  // A small box asking for a new password twice (used by Reset password on the Users page).
+  function askNewPassword(title) {
+    return new Promise(resolve => {
+      const back = document.createElement('div'); back.className = 'idle-warn';
+      back.innerHTML = '<form class="idle-box pw-box stack-form" role="dialog" aria-modal="true" aria-labelledby="pw-h" novalidate>' +
+        '<h2 id="pw-h"></h2>' +
+        '<label class="fld"><span>New password</span><input name="next" type="password" required minlength="10" autocomplete="new-password"></label>' +
+        '<label class="fld"><span>Confirm new password</span><input type="password" data-match="next" required autocomplete="new-password"></label>' +
+        '<p class="hint">At least 10 characters. Type it twice to make sure it is right.</p><p class="form-msg"></p>' +
+        '<div class="pw-actions"><button type="button" class="btn btn-ghost" data-cancel>Cancel</button><button type="submit" class="btn btn-primary">Set password</button></div></form>';
+      const f = $('form', back);
+      $('h2', f).textContent = title;
+      wirePasswords(f);
+      const done = v => { back.remove(); document.removeEventListener('keydown', esc, true); resolve(v); };
+      const esc = e => { if (e.key === 'Escape') { e.preventDefault(); done(null); } };
+      document.addEventListener('keydown', esc, true);
+      back.addEventListener('mousedown', e => { if (e.target === back) done(null); });
+      $('[data-cancel]', f).addEventListener('click', () => done(null));
+      f.addEventListener('submit', e => {
+        e.preventDefault();
+        const msg = $('.form-msg', f);
+        if (f.next.value.length < 10) { msg.textContent = 'The password must be at least 10 characters.'; return f.next.focus(); }
+        if (mismatch(f)) { msg.textContent = 'The two passwords do not match. Type them again.'; return $('[data-match]', f).focus(); }
+        done(f.next.value);
+      });
+      document.body.append(back);
+      f.next.focus();
+    });
+  }
+
   // Filter and Sort dropdowns on the Submissions list apply as soon as a choice is made (back to page 1).
   $$('select[data-autosubmit]').forEach(sel => sel.addEventListener('change', () => sel.form && sel.form.submit()));
 
@@ -45,6 +109,11 @@
     const opts = sub || form;
     if (opts.dataset.confirm && !confirm(opts.dataset.confirm)) return;
     const msg = $('.form-msg', form); if (msg) msg.textContent = '';
+    if (mismatch(form)) {
+      const m = 'The two passwords do not match. Type them again.';
+      if (msg) msg.textContent = m; else toast(m);
+      return $('input[data-match]', form).focus();
+    }
     const body = {};
     new FormData(form).forEach((v, k) => { body[k] = v; });
     const btns = $$('[type=submit]', form); btns.forEach(b => { b.disabled = true; });
@@ -62,7 +131,7 @@
     if (b.dataset.confirm && !confirm(b.dataset.confirm)) return;
     let body = b.dataset.body ? JSON.parse(b.dataset.body) : (b.dataset.method === 'DELETE' ? undefined : {});
     if (b.dataset.prompt) {
-      const v = prompt(b.dataset.prompt);
+      const v = b.dataset.promptType === 'password' ? await askNewPassword(b.dataset.prompt) : prompt(b.dataset.prompt);
       if (v === null) return;
       body = { ...(body || {}), [b.dataset.promptKey || 'value']: v };
     }
@@ -101,7 +170,7 @@
   const idleMinutes = Number(document.body.dataset.idleMinutes || 0);
   const DRAFT_KEY = 'tf_unsaved:' + location.pathname + location.search;
   const draftForms = () => $$('form[data-api]').filter(f => !f.closest('.login'));
-  const keepable = el => el.name && !el.disabled && !['password', 'file', 'submit', 'button', 'hidden'].includes(el.type);
+  const keepable = el => el.name && !el.disabled && !el.dataset.eye && !['password', 'file', 'submit', 'button', 'hidden'].includes(el.type);
 
   draftForms().forEach(f => ['input', 'change'].forEach(ev => f.addEventListener(ev, () => { f.dataset.dirty = '1'; })));
 
