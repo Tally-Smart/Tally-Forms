@@ -67,6 +67,9 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
     old). The manager uploads the employment contract and adds official warnings (verbal, written, final written; date,
     what for, details, optional signed PDF) on the Employees page. The employee sees their own contract and warnings
     read-only. Personal information has separate ID and passport numbers and an employment start date (length shown).
+    Passport copies: the employee uploads a scan or photo (PDF, JPG or PNG) of each passport they travel on (up to 5),
+    with its expiry date, so management can book flights. The manager sees them on the Employees page (expiry flagged
+    6 months ahead; "No passport" pill). Only the employee and the manager/developer can open them.
   - Users: only the manager and the developer add users or change access. Each user has an **Edit** page (`/admin/users/<id>/edit`):
     name, email (login), job title, hard password reset (no old password needed), access, disable and delete. Users change
     their own password under their name, which needs their current password. Others see the list only.

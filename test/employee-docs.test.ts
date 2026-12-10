@@ -54,3 +54,20 @@ test('technicians cannot reach employee documents', () => {
   assert.equal(technicianMay('GET', '/admin/documents/0f8fad5b-d9cb-469f-a165-70867728950e'), false);
   assert.equal(technicianMay('POST', '/api/admin/portal/cv'), false);
 });
+
+import { passportState, sniffPassport } from '../src/employees/documents.js';
+
+test('passport copies: PDF, JPG or PNG only, judged by the bytes', () => {
+  assert.equal(sniffPassport(Buffer.from('%PDF-1.7 xxxxxx'))?.ext, 'pdf');
+  assert.equal(sniffPassport(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0]))?.mime, 'image/jpeg');
+  assert.equal(sniffPassport(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]))?.mime, 'image/png');
+  assert.equal(sniffPassport(Buffer.from('<svg onload=x>  ')), null);
+  assert.equal(sniffPassport(Buffer.from('PK\x03\x04word/....')), null);
+});
+
+test('passport expiry: expired, under 6 months, fine, or none', () => {
+  assert.equal(passportState('2026-12-01', '2026-12-10'), 'expired');
+  assert.equal(passportState('2027-03-01', '2026-12-10'), 'soon');
+  assert.equal(passportState('2030-01-01', '2026-12-10'), 'ok');
+  assert.equal(passportState(null, '2026-12-10'), 'none');
+});
