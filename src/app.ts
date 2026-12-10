@@ -16,6 +16,7 @@ import calloutRoutes from './routes/callouts.js';
 import leaveRoutes from './routes/leave.js';
 import overtimeRoutes from './routes/overtime.js';
 import managerRoutes from './routes/manager.js';
+import subcontractorRoutes from './routes/subcontractors.js';
 import portalRoutes from './routes/portal.js';
 import employeeRoutes from './routes/employees.js';
 
@@ -40,7 +41,7 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   app.setErrorHandler((err: any, req, reply) => {
     if (err instanceof HttpError) return reply.status(err.statusCode).send({ error: err.message, details: err.details });
-    if (err.statusCode === 413) return reply.status(413).send({ error: 'The form is too large to send. Try fewer or smaller signatures.' });
+    if (err.statusCode === 413) return reply.status(413).send({ error: req.url.includes('/certificates') ? 'That PDF is too large (10 MB at most).' : 'The form is too large to send. Try fewer or smaller signatures.' });
     if (err.code === '23505') return reply.status(409).send({ error: 'That already exists' });
     if (err.statusCode && err.statusCode < 500) return reply.status(err.statusCode).send({ error: err.message });
     req.log.error(err);
@@ -65,6 +66,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(leaveRoutes);
   await app.register(overtimeRoutes);
   await app.register(managerRoutes);
+  await app.register(subcontractorRoutes);
   await app.register(portalRoutes);
   await app.register(employeeRoutes);
 

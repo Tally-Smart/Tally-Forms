@@ -17,6 +17,8 @@ const ICON: Record<string, string> = {
   leave: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M9 15l2 2 4-4"/>',
   overtime: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M9.5 2.5h5M12 2.5V5"/>',
   manager: '<path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  subcontractor: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M8 13h8M12 11v4"/>',
+  cert: '<circle cx="12" cy="9" r="5"/><path d="M9 13.5 8 21l4-2 4 2-1-7.5"/><path d="m10 9 1.5 1.5L14 8"/>',
   portal: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/>',
   employees: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2.5"/><path d="M5.5 17c.5-2 1.9-3 3.5-3s3 1 3.5 3"/><path d="M15 9h3M15 13h3"/>',
   profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6.5 8-6.5s7.2 2.5 8 6.5"/>',
@@ -46,8 +48,11 @@ const NAV = [
 /** Tabs only the manager sees. Leave, overtime and employees are pages inside the Manager portal. */
 const MANAGER_ONLY = new Set(['manager']);
 
-/** Technicians see only their own site reports. */
-const TECH_NAV = [{ id: 'site-reports', href: '/admin/site-reports', label: 'My site reports' }];
+/** Technicians see only their own site reports and their Subcontractor portal. */
+const TECH_NAV = [
+  { id: 'site-reports', href: '/admin/site-reports', label: 'My site reports' },
+  { id: 'subcontractor', href: '/admin/subcontractor', label: 'Subcontractor portal' },
+];
 
 /** Summary card with a ring gauge, like the Tally Smart overview. part/whole fill the ring; colour is the ring's stroke. */
 export function statCard(opts: { value: number; label: string; sub: string; part?: number; whole?: number; tone?: 'red' | 'green' | 'amber' | 'grey' }): Raw {

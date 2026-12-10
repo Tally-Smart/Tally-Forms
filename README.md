@@ -62,7 +62,11 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
     employee can cancel while in review. References OT-001. **Excel report**: hours per person per month by rate, every
     request and every day.
   - Manager portal (`/admin/manager`, manager only; the developer too while `DEVELOPER_HAS_MANAGER_RIGHTS` is on) – cards
-    for **Employees**, **Leave requests** and **Overtime requests**, with how many are waiting for review.
+    for **Employees**, **Subcontractors**, **Leave requests** and **Overtime requests**, with how many are waiting for review.
+  - Subcontractor portal (`/admin/subcontractor`, technicians only, instead of the Employee portal: no leave or overtime) –
+    **Personal information** (same card as employees) and **Certification**: upload PDF certificates (10 MB each, up to 50)
+    with an optional expiry date. Only the technician and the manager see them; the manager's **Subcontractors** page lists
+    every technician with their details and certificates, flagging expired ones and those expiring within 30 days.
   - Users, Settings, Audit log. Settings has **Appearance** (Light, Dark or Same as device; remembered per device)
     and **Clear submissions**: pick a From and To date, check how many submissions (per form) that is, then enter
     your password again to delete them with their PDFs and Excel rows. Five wrong passwords sign you out. Each clear

@@ -439,3 +439,20 @@ td.roles .pill+.pill{margin-left:6px}
 .pw-box .hint{margin:0}
 .pw-box .form-msg{color:var(--bad);margin:0}
 .pw-actions{display:flex;gap:8px;justify-content:flex-end}
+
+/* Subcontractor portal: certificate upload and list. */
+.cert-up{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin:4px 0 6px}
+.cert-up .fld.grow{flex:1 1 260px}
+.cert-up .fld.file input{padding:7px 8px;max-width:100%}
+.cert-up .form-msg{flex-basis:100%;margin:0}
+.cert-up .form-msg:empty{display:none}
+.certs .ref{display:inline-flex;align-items:center;gap:6px;overflow-wrap:anywhere;white-space:normal}
+.certs td{vertical-align:middle}
+.emp-certs{margin-bottom:14px}
+.emp-certs .table-wrap{margin-top:6px}
+.cert-empty{margin:6px 0 0}
+@media (max-width:560px){.cert-up>*{flex:1 1 100%}.cert-up .btn{width:100%;justify-content:center}
+  .certs th:nth-child(3),.certs td:nth-child(3),.certs th:nth-child(4),.certs td:nth-child(4){display:none}
+  .certs td,.certs th{padding:10px}.certs .ref{min-width:110px}.certs .pill{white-space:normal}}
+.portal-forms.mgr-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:900px){.portal-forms.mgr-cards{grid-template-columns:1fr}}

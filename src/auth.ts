@@ -116,12 +116,18 @@ export function registerAuth(app: FastifyInstance): void {
   });
 }
 
-const TECH_PAGES = [/^\/admin\/site-reports\/?$/, /^\/admin\/site-reports\/(new|[0-9a-f-]{36})\/?$/i, /^\/admin\/account\/?$/, /^\/admin\/login\/?$/];
+const TECH_PAGES = [
+  /^\/admin\/site-reports\/?$/, /^\/admin\/site-reports\/(new|[0-9a-f-]{36})\/?$/i, /^\/admin\/account\/?$/, /^\/admin\/login\/?$/,
+  // Subcontractor portal: their own personal information and certificates.
+  /^\/admin\/subcontractor(\/profile)?\/?$/, /^\/admin\/certificates\/[0-9a-f-]{36}\/?$/i,
+];
 const TECH_API = /^\/api\/admin\/site-reports(\/[0-9a-f-]{36}(\/(files(\/[0-9a-f-]{36})?|submit|pdf))?)?\/?$/i;
 
 /** What a technician may open. Everything else in the backend is for normal users only. */
+const TECH_PORTAL_API = /^\/api\/admin\/subcontractor\/(profile|certificates(\/[0-9a-f-]{36})?)\/?$/i;
+
 export function technicianMay(method: string, path: string): boolean {
-  if (path.startsWith('/api/admin/')) return TECH_API.test(path);
+  if (path.startsWith('/api/admin/')) return TECH_API.test(path) || TECH_PORTAL_API.test(path);
   return (method === 'GET' || method === 'HEAD') && TECH_PAGES.some((r) => r.test(path));
 }
 

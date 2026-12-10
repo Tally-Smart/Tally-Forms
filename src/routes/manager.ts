@@ -4,9 +4,10 @@ import { html } from '../lib/html.js';
 import { currentManager } from '../leave/model.js';
 import { fmtHours } from '../overtime/model.js';
 import { adminPage, icon } from '../views/layout.js';
+import { subcontractorCounts } from './subcontractors.js';
 
 // Manager portal: the manager's own tab (the developer has it too, for now). Cards open the
-// Employees page and the Leave and Overtime requests, where the manager accepts or denies.
+// Employees and Subcontractors pages and the Leave and Overtime requests, where the manager accepts or denies.
 
 export default async function managerRoutes(app: FastifyInstance) {
   app.get('/admin/manager', async (req, reply) => {
@@ -26,15 +27,22 @@ export default async function managerRoutes(app: FastifyInstance) {
       )
     ).rows[0];
     const mgr = await currentManager();
+    const sc = await subcontractorCounts();
     const waiting = (n: number) => (n ? html`<span class="pill wait">${n} waiting for you</span>` : html`<span class="pill ok">Nothing waiting</span>`);
 
     const body = html`
-      <p class="hint">${mgr && mgr.id !== user.id ? html`Only the manager (<b>${mgr.name}</b>) and you (developer, with manager rights) see this.` : 'Only you (the manager) see this.'} Open a card to review requests or see your employees.</p>
-      <div class="portal-forms">
+      <p class="hint">${mgr && mgr.id !== user.id ? html`Only the manager (<b>${mgr.name}</b>) and you (developer, with manager rights) see this.` : 'Only you (the manager) see this.'} Open a card to review requests or see your employees and subcontractors.</p>
+      <div class="portal-forms mgr-cards">
         <a class="pcard" href="/admin/employees">
           <span class="pcard-ico">${icon('employees')}</span>
           <span><b>Employees</b><small>Personal information and leave days left for each employee.
             <span class="pill">${c.employees} employee${c.employees === 1 ? '' : 's'} · ${c.filled} filled in</span></small></span>
+          <span class="btn btn-ghost">Open</span>
+        </a>
+        <a class="pcard" href="/admin/subcontractors">
+          <span class="pcard-ico">${icon('subcontractor')}</span>
+          <span><b>Subcontractors</b><small>Technicians' personal information and certificates.
+            <span class="pill">${sc.techs} technician${sc.techs === 1 ? '' : 's'} · ${sc.certs} certificate${sc.certs === 1 ? '' : 's'}</span>${sc.expired ? html` <span class="pill bad">${sc.expired} expired</span>` : ''}${sc.soon ? html` <span class="pill warn">${sc.soon} expiring soon</span>` : ''}</small></span>
           <span class="btn btn-ghost">Open</span>
         </a>
         <a class="pcard" href="/admin/leave">
