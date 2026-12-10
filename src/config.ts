@@ -40,6 +40,8 @@ export const config = {
   },
   /** The one backend user who tracks suggestions (sets their status). Used only while nobody is the developer. */
   developerEmail: str('DEVELOPER_EMAIL', 'jandre@tallysolutions.co.za').trim().toLowerCase(),
+  /** The one backend user who accepts or denies leave. Used only while nobody is the manager. */
+  managerEmail: str('MANAGER_EMAIL', 'jandre@tallysolutions.co.za').trim().toLowerCase(),
   logLevel: str('LOG_LEVEL', 'info'),
   /** PDFs and the Excel workbook. A Docker volume in production. */
   dataDir: str('DATA_DIR', root('data/')),
