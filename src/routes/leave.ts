@@ -8,6 +8,7 @@ import { html, raw } from '../lib/html.js';
 import { renderPdf } from '../lib/pdf.js';
 import { leaveDocumentHtml, leavePdfName } from '../leave/document.js';
 import { publicHolidays } from '../leave/holidays.js';
+import { fmtDays, getProfile } from '../employees/model.js';
 import {
   LEAVE_EXCEL_NAME, NOTICE_DAYS, STATUSES, STATUS_TONE, TYPES, cancelLeave, createLeave, currentManager, datesText, daysText, decide, decisionSchema,
   emailLeave, fmtDay, getLeave, isoOf, leaveEvents, leaveWorkbook, newLeaveSchema, reference, todaySA, workingDays, type LeaveMailKind, type LeaveRow, type LeaveStatus, type LeaveType,
@@ -87,17 +88,12 @@ export default async function leaveRoutes(app: FastifyInstance) {
     // Everyone's leave is for the manager only. Everyone else has their own in the Employee portal.
     if (!user.isManager) return reply.redirect('/admin/portal');
     const view: View = (req.query.view ?? '') in VIEWS ? (req.query.view as View) : 'in_review';
-    const who = req.query.who === 'mine' ? 'mine' : '';
     const type = (req.query.type ?? '') in TYPES ? (req.query.type as LeaveType) : '';
     const q = (req.query.q ?? '').trim().slice(0, 100);
     const page = Math.max(1, Number.parseInt(req.query.page ?? '1', 10) || 1);
 
     const params: unknown[] = [VIEWS[view].statuses];
     const where = ['l.status = ANY($1::text[])'];
-    if (who) {
-      params.push(user.id);
-      where.push(`l.user_id = $${params.length}`);
-    }
     if (type) {
       params.push(type);
       where.push(`l.leave_type = $${params.length}`);
@@ -119,48 +115,46 @@ export default async function leaveRoutes(app: FastifyInstance) {
     ).rows;
     const year = todaySA().slice(0, 4);
     const c = (
-      await query<{ total: number; in_review: number; accepted: number; denied: number; cancelled: number; my_days: number; my_review: number; away_today: number }>(
+      await query<{ total: number; in_review: number; accepted: number; denied: number; cancelled: number; days_year: number; short_review: number; away_today: number }>(
         `SELECT count(*)::int AS total,
                 count(*) FILTER (WHERE status = 'in_review')::int AS in_review,
                 count(*) FILTER (WHERE status = 'accepted')::int AS accepted,
                 count(*) FILTER (WHERE status = 'denied')::int AS denied,
                 count(*) FILTER (WHERE status = 'cancelled')::int AS cancelled,
-                coalesce(sum(days) FILTER (WHERE status = 'accepted' AND user_id = $1 AND extract(year FROM start_date) = $2), 0)::int AS my_days,
-                count(*) FILTER (WHERE status = 'in_review' AND user_id = $1)::int AS my_review,
-                count(*) FILTER (WHERE status = 'accepted' AND $3::date BETWEEN start_date AND end_date)::int AS away_today
+                coalesce(sum(days) FILTER (WHERE status = 'accepted' AND extract(year FROM start_date) = $1), 0)::int AS days_year,
+                count(*) FILTER (WHERE status = 'in_review' AND short_notice)::int AS short_review,
+                count(*) FILTER (WHERE status = 'accepted' AND $2::date BETWEEN start_date AND end_date)::int AS away_today
            FROM leave_requests`,
-        [user.id, Number(year), todaySA()],
+        [Number(year), todaySA()],
       )
     ).rows[0];
     const viewCount: Record<View, number> = { in_review: c.in_review, accepted: c.accepted, denied: c.denied, cancelled: c.cancelled, all: c.total };
     const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-    const qs = (o: Record<string, string>) => `?${new URLSearchParams({ view, who, type, q, ...o })}`;
+    const qs = (o: Record<string, string>) => `?${new URLSearchParams({ view, type, q, ...o })}`;
     const body = html`
       <div class="stats">
         ${statCard({ value: c.in_review, label: 'In review', sub: c.in_review ? 'waiting for you' : 'nothing waiting', part: c.in_review, whole: Math.max(c.total, 1), tone: c.in_review ? 'amber' : 'grey' })}
         ${statCard({ value: c.away_today, label: 'On leave today', sub: c.away_today === 1 ? 'person, accepted leave' : 'people, accepted leave', part: c.away_today, whole: Math.max(c.away_today, 1), tone: 'grey' })}
-        ${statCard({ value: c.my_days, label: 'Your days', sub: `accepted in ${year}`, part: c.my_days, whole: Math.max(c.my_days, 1), tone: 'green' })}
-        ${statCard({ value: c.my_review, label: 'Yours in review', sub: c.my_review ? 'you can still cancel' : 'none waiting', part: c.my_review, whole: Math.max(c.my_review, 1), tone: c.my_review ? 'amber' : 'grey' })}
+        ${statCard({ value: c.short_review, label: 'Short notice', sub: c.short_review ? 'in review, under 2 days ahead' : 'none waiting', part: c.short_review, whole: Math.max(c.in_review, 1), tone: c.short_review ? 'red' : 'grey' })}
+        ${statCard({ value: c.days_year, label: 'Days accepted', sub: `everyone, in ${year}`, part: c.days_year, whole: Math.max(c.days_year, 1), tone: 'green' })}
       </div>
       <p class="hint">Everyone's leave requests. Only you (the manager) see this page: open a request to accept or deny it, and the employee is emailed.
-        Employees apply and see their own requests in the <a href="/admin/portal">Employee portal</a>. Days count weekdays, less public holidays.</p>
+        Nobody applies here: everyone, you too, applies and sees their own requests in the <a href="/admin/portal">Employee portal</a>. Days count weekdays, less public holidays.</p>
       <div class="tabs">${(Object.keys(VIEWS) as View[]).map(
         (v) => html`<a href="${qs({ view: v, page: '1' })}" class="${v === view ? 'on' : ''}">${VIEWS[v].label}<i>${viewCount[v]}</i></a>`,
       )}</div>
       <form class="filters" method="get" action="/admin/leave">
         <input type="hidden" name="view" value="${view}">
         <label class="fld grow"><span>Search</span><input name="q" value="${q}" placeholder="Name, reason, LV-001…"></label>
-        <label class="fld"><span>Whose</span><select name="who"><option value="">Everyone</option><option value="mine"${who ? raw(' selected') : ''}>Only mine</option></select></label>
         <label class="fld"><span>Type</span><select name="type"><option value="">All types</option>${(Object.keys(TYPES) as LeaveType[]).map(
           (k) => html`<option value="${k}"${k === type ? raw(' selected') : ''}>${TYPES[k]}</option>`,
         )}</select></label>
         <button class="btn btn-dark" type="submit">Search</button>
-        ${q || who || type ? html`<a class="btn btn-ghost" href="/admin/leave?view=${view}">Clear</a>` : ''}
+        ${q || type ? html`<a class="btn btn-ghost" href="/admin/leave?view=${view}">Clear</a>` : ''}
         <span class="right"></span>
         <a class="btn btn-ghost" href="/admin/leave/excel" title="Leave report: days per person per year, and every request">${icon('download')}Excel report</a>
-        <a class="btn btn-primary" href="/admin/portal/leave/new">${icon('plus')}Apply for leave</a>
       </form>
-      <p class="muted">${total} ${total === 1 ? 'request' : 'requests'}${q || who || type ? ' match' : ''}</p>
+      <p class="muted">${total} ${total === 1 ? 'request' : 'requests'}${q || type ? ' match' : ''}</p>
       <div class="table-wrap"><table class="grid leave">
         <thead><tr><th>Ref</th><th>Employee</th><th>Type</th><th>Dates</th><th>Days</th><th>Applied</th><th>Status</th></tr></thead>
         <tbody>${
@@ -175,7 +169,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
                   <td class="nowrap">${fmtDateTime(l.created_at)}</td>
                   <td class="nowrap">${leavePill(l.status)} ${shortFlag(l)}</td></tr>`,
               )
-            : html`<tr><td colspan="7" class="empty">No ${view === 'all' ? '' : VIEWS[view].label.toLowerCase() + ' '}leave requests${q || who || type ? ' match your search' : ' yet'}.</td></tr>`
+            : html`<tr><td colspan="7" class="empty">No ${view === 'all' ? '' : VIEWS[view].label.toLowerCase() + ' '}leave requests${q || type ? ' match your search' : ' yet'}.</td></tr>`
         }</tbody></table></div>
       ${pages > 1 ? html`<div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="${qs({ page: String(page - 1) })}">← Previous</a>` : ''}<span>Page ${page} of ${pages}</span>${page < pages ? html`<a class="btn btn-ghost" href="${qs({ page: String(page + 1) })}">Next →</a>` : ''}</div>` : ''}`;
     return send(reply, adminPage({ title: 'Leave', active: 'leave', user, body, scripts: SCRIPTS }));
@@ -249,6 +243,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
     if (!l || !canSee(user, l)) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/portal">Employee portal</a></p>');
     const events = await leaveEvents(l.id);
     const hols = workingDays(isoOf(l.start_date), isoOf(l.end_date)).holidays;
+    const left = user.isManager && l.user_id ? (await getProfile(l.user_id))?.leave_days_left ?? null : null;
     const ref = reference(l.number);
     const mine = l.user_id === user.id;
     const manager = await currentManager();
@@ -285,7 +280,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
           <div class="info">
             <div><span>Employee</span><b>${l.employee_name}</b><small>${l.employee_email}</small></div>
             <div><span>Type</span><b>${TYPES[l.leave_type]}</b></div>
-            <div><span>Days</span><b>${daysText(l.days)}</b>${l.short_notice ? html`<small>${shortFlag(l)}</small>` : ''}</div>
+            <div><span>Days</span><b>${daysText(l.days)}</b>${l.short_notice ? html`<small>${shortFlag(l)}</small>` : ''}${user.isManager ? html`<small>${left === null ? html`Leave days left not set (<a href="/admin/employees">Employees</a>)` : html`${fmtDays(left)} leave days left (<a href="/admin/employees">Employees</a>)`}</small>` : ''}</div>
           </div>
           <section class="card">
             <h2>Leave information</h2>

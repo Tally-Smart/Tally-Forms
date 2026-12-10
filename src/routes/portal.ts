@@ -3,6 +3,7 @@ import { query } from '../db.js';
 import { html } from '../lib/html.js';
 import { NOTICE_DAYS, TYPES, currentManager, datesText, todaySA, reference, type LeaveRow } from '../leave/model.js';
 import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
+import { completeness, getProfile } from '../employees/model.js';
 import { leavePill, shortFlag } from './leave.js';
 
 // Employee portal: each signed-in employee's own forms (leave now; overtime, personal information later).
@@ -27,6 +28,9 @@ export default async function portalRoutes(app: FastifyInstance) {
       )
     ).rows[0];
     const manager = await currentManager();
+    const profile = await getProfile(user.id);
+    const done = profile?.info_updated_at ? completeness(profile.info) : null;
+    const left = profile?.leave_days_left ?? null;
 
     const body = html`
       <p class="hint">Your own forms. What you submit here is only seen by you${manager ? html` and <b>${manager.name}</b> (manager)` : ' and the manager'}.</p>
@@ -36,11 +40,18 @@ export default async function portalRoutes(app: FastifyInstance) {
           <span><b>Apply for leave</b><small>Sick, vacation, family responsibility, unpaid or other leave. Non-sick leave at least ${NOTICE_DAYS} days ahead.</small></span>
           <span class="btn btn-primary">${icon('plus')}Apply</span>
         </a>
+        <a class="pcard" href="/admin/portal/profile">
+          <span class="pcard-ico">${icon('profile')}</span>
+          <span><b>Personal information</b><small>Contact details, date of birth, medical aid and next of kin.
+            ${done ? html`<span class="pill ${done.filled === done.total ? 'ok' : 'warn'}">${done.filled === done.total ? 'Complete' : `${done.filled} of ${done.total} filled in`}</span>` : html`<span class="pill bad">Not filled in yet</span>`}</small></span>
+          <span class="btn btn-ghost">${done ? 'Update' : 'Fill in'}</span>
+        </a>
       </div>
 
       <section class="card">
         <div class="card-h"><h2>My leave</h2></div>
         <div class="stats">
+          ${statCard({ value: left === null ? 0 : Number(left), label: 'Leave days left', sub: left === null ? `not set yet by ${manager?.name ?? 'the manager'}` : `set by ${profile?.leave_days_updated_by || 'the manager'}`, part: 1, whole: 1, tone: left === null ? 'grey' : 'green' })}
           ${statCard({ value: c.days, label: 'Days taken', sub: `accepted leave in ${year}`, part: c.days, whole: Math.max(c.days, 1), tone: 'green' })}
           ${statCard({ value: c.review, label: 'In review', sub: c.review ? `waiting for ${manager?.name ?? 'the manager'}` : 'nothing waiting', part: c.review, whole: Math.max(c.review, 1), tone: c.review ? 'amber' : 'grey' })}
           ${statCard({ value: c.upcoming, label: 'Coming up', sub: 'accepted, not over yet', part: c.upcoming, whole: Math.max(c.upcoming, 1), tone: 'grey' })}
