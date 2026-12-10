@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { technicianMay } from '../src/auth.js';
-import { STATUSES, TYPES, addDays, decisionSchema, isShortNotice, leaveMail, newLeaveSchema, reference, todaySA, weekdaysBetween, type LeaveRow } from '../src/leave/model.js';
+import { easterSunday, publicHolidays } from '../src/leave/holidays.js';
+import { STATUSES, TYPES, addDays, decisionSchema, isShortNotice, leaveMail, newLeaveSchema, reference, todaySA, workingDays, workingDaysBetween, type LeaveRow } from '../src/leave/model.js';
 
 const SIG = { type: 'typed', text: 'Chris Scrooby' };
 
@@ -15,12 +16,12 @@ test('the form has the five types from the paper form and the agreed statuses', 
   assert.deepEqual(Object.values(STATUSES), ['In review', 'Accepted', 'Denied', 'Cancelled']);
 });
 
-test('days count weekdays only, both ends included', () => {
-  assert.equal(weekdaysBetween('2025-07-25', '2025-07-25'), 1); // Friday (the paper example)
-  assert.equal(weekdaysBetween('2025-07-25', '2025-07-28'), 2); // Fri to Mon
-  assert.equal(weekdaysBetween('2025-07-26', '2025-07-27'), 0); // weekend only
-  assert.equal(weekdaysBetween('2026-12-14', '2026-12-25'), 10); // two full weeks
-  assert.equal(weekdaysBetween('2026-12-25', '2026-12-14'), 0); // backwards
+test('days count weekdays, both ends included', () => {
+  assert.equal(workingDaysBetween('2025-07-25', '2025-07-25'), 1); // Friday (the paper example)
+  assert.equal(workingDaysBetween('2025-07-25', '2025-07-28'), 2); // Fri to Mon
+  assert.equal(workingDaysBetween('2025-07-26', '2025-07-27'), 0); // weekend only
+  assert.equal(workingDaysBetween('2026-12-07', '2026-12-11'), 5); // a plain week
+  assert.equal(workingDaysBetween('2026-12-25', '2026-12-14'), 0); // backwards
 });
 
 test('non-sick leave less than 2 days ahead is short notice; sick leave never is', () => {
@@ -73,4 +74,28 @@ test('emails say what happened and escape what people typed', () => {
   assert.match(d.subject, /accepted/);
   assert.match(d.text, /Manager note: Enjoy/);
   assert.match(d.text, /5 working days/);
+});
+
+test('South African public holidays, with the Monday off when one falls on a Sunday', () => {
+  assert.equal(easterSunday(2026), '2026-04-05');
+  assert.equal(easterSunday(2027), '2027-03-28');
+  const y2026 = publicHolidays(2026).map((h) => h.date);
+  assert.deepEqual(y2026, [
+    '2026-01-01', '2026-03-21', '2026-04-03', '2026-04-06', '2026-04-27', '2026-05-01',
+    '2026-06-16', '2026-08-09', '2026-08-10', '2026-09-24', '2026-12-16', '2026-12-25', '2026-12-26',
+  ]); // Women's Day 9 Aug 2026 is a Sunday, so Monday 10 Aug is off
+  // 2022: Christmas on Sunday, Day of Goodwill on Monday, so Tuesday 27 Dec was the holiday.
+  assert.ok(publicHolidays(2022).some((h) => h.date === '2022-12-27'));
+});
+
+test('public holidays on weekdays are not counted as leave days', () => {
+  // Thu 10 Dec to Tue 22 Dec 2026: 9 weekdays, less Wed 16 Dec (Day of Reconciliation) = 8.
+  const r = workingDays('2026-12-10', '2026-12-22');
+  assert.equal(r.days, 8);
+  assert.deepEqual(r.holidays.map((h) => h.name), ['Day of Reconciliation']);
+  // Christmas week 2026: Fri 25 and Sat 26 Dec. Mon 21 to Fri 25 = 4 days.
+  assert.equal(workingDaysBetween('2026-12-21', '2026-12-25'), 4);
+  // Only a public holiday: no working days, so the form refuses it.
+  assert.equal(workingDaysBetween('2026-12-16', '2026-12-16'), 0);
+  assert.equal(newLeaveSchema.safeParse({ leave_type: 'sick', start_date: '2026-12-16', end_date: '2026-12-16', signature: SIG }).success, false);
 });

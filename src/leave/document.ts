@@ -59,7 +59,7 @@ export function leaveDocumentHtml(l: LeaveRow): string {
         ${c('No. of days', html`<div class="val">${daysText(l.days)}${l.short_notice ? html`<span class="flag">Less than ${NOTICE_DAYS} days' notice</span>` : ''}</div>`, true)}
         ${c('Reason for absence', val(l.reason, true), true)}
       </div>
-      <p class="rule">You must submit requests for absences, other than sick leave, two days prior to the first day you will be absent. Days count weekdays only.</p>
+      <p class="rule">You must submit requests for absences, other than sick leave, two days prior to the first day you will be absent. Days count weekdays, less South African public holidays.</p>
     </section>
     <section class="sec"><h2 class="sec-h"><span class="badge">02</span>Employee signature</h2>
       <div class="cells">
