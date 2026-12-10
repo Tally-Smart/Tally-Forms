@@ -16,6 +16,8 @@ const ICON: Record<string, string> = {
   'site-reports': '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/>',
   leave: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M9 15l2 2 4-4"/>',
   portal: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/>',
+  employees: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2.5"/><path d="M5.5 17c.5-2 1.9-3 3.5-3s3 1 3.5 3"/><path d="M15 9h3M15 13h3"/>',
+  profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6.5 8-6.5s7.2 2.5 8 6.5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -37,7 +39,11 @@ const NAV = [
   { id: 'settings', href: '/admin/settings', label: 'Settings' },
   { id: 'audit', href: '/admin/audit', label: 'Audit log' },
   { id: 'portal', href: '/admin/portal', label: 'Employee portal' },
+  { id: 'employees', href: '/admin/employees', label: 'Employees' },
 ];
+
+/** Tabs only the manager sees. */
+const MANAGER_ONLY = new Set(['leave', 'employees']);
 
 /** Technicians see only their own site reports. */
 const TECH_NAV = [{ id: 'site-reports', href: '/admin/site-reports', label: 'My site reports' }];
@@ -74,7 +80,7 @@ export function adminPage(opts: { title: string; active: string; user: SessionUs
   return html`<!DOCTYPE html><html lang="en"><head>${HEAD(opts.title)}</head><body data-idle-minutes="${config.sessionIdleMinutes}">
 <header class="bar-top">
   <a class="logo" href="${opts.user.isTechnician ? '/admin/site-reports' : '/admin'}"><img src="/assets/tally-icon.png" alt=""><span><b>Tally</b> Forms</span></a>
-  <nav class="nav">${(opts.user.isTechnician ? TECH_NAV : NAV.filter((n) => n.id !== 'leave' || opts.user.isManager)).map((n) => html`<a href="${n.href}" class="${n.id === opts.active ? 'on' : ''}">${icon(n.id)}${n.label}</a>`)}</nav>
+  <nav class="nav">${(opts.user.isTechnician ? TECH_NAV : NAV.filter((n) => !MANAGER_ONLY.has(n.id) || opts.user.isManager)).map((n) => html`<a href="${n.href}" class="${n.id === opts.active ? 'on' : ''}">${icon(n.id)}${n.label}</a>`)}</nav>
   <div class="me">
     <a class="who" href="/admin/account" title="Your account"><span class="av">${opts.user.name.trim().charAt(0).toUpperCase()}</span>${opts.user.name}${opts.user.isTechnician ? html` <span class="pill tech">Technician</span>` : ''}</a>
     <button type="button" class="btn btn-quiet sm" data-install hidden title="Install Tally Forms as an app on this computer">Install app</button>

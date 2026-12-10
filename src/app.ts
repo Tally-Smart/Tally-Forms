@@ -15,6 +15,7 @@ import siteReportRoutes from './routes/site-reports.js';
 import calloutRoutes from './routes/callouts.js';
 import leaveRoutes from './routes/leave.js';
 import portalRoutes from './routes/portal.js';
+import employeeRoutes from './routes/employees.js';
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -61,6 +62,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(calloutRoutes);
   await app.register(leaveRoutes);
   await app.register(portalRoutes);
+  await app.register(employeeRoutes);
 
   app.setNotFoundHandler((req, reply) => {
     if (req.method === 'GET' && !req.url.startsWith('/api/')) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/">Tally Forms</a></p>');

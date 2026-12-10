@@ -99,3 +99,23 @@ test('public holidays on weekdays are not counted as leave days', () => {
   assert.equal(workingDaysBetween('2026-12-16', '2026-12-16'), 0);
   assert.equal(newLeaveSchema.safeParse({ leave_type: 'sick', start_date: '2026-12-16', end_date: '2026-12-16', signature: SIG }).success, false);
 });
+
+test('personal information is checked and trimmed; unknown fields are dropped', async () => {
+  const { cleanInfo, completeness, age } = await import('../src/employees/model.js');
+  const ok = cleanInfo({ full_names: '  Chris Scrooby ', cell: '082 123 4567', personal_email: 'Chris@Example.com', date_of_birth: '1990-05-01', is_manager: true, hack: 'x' });
+  assert.ok('info' in ok);
+  assert.deepEqual(ok.info, { full_names: 'Chris Scrooby', date_of_birth: '1990-05-01', cell: '082 123 4567', personal_email: 'chris@example.com' });
+  assert.equal(completeness(ok.info).filled, 3);
+  assert.ok('error' in cleanInfo({ cell: 'call me' }));
+  assert.ok('error' in cleanInfo({ personal_email: 'nope' }));
+  assert.ok('error' in cleanInfo({ date_of_birth: '2999-01-01' }));
+  assert.ok('error' in cleanInfo({ date_of_birth: '1990-02-30' }));
+  assert.equal(age('1990-05-01', new Date(2026, 11, 10)), 36);
+});
+
+test('technicians cannot reach the employee portal or the Employees tab', () => {
+  assert.equal(technicianMay('GET', '/admin/portal'), false);
+  assert.equal(technicianMay('GET', '/admin/portal/profile'), false);
+  assert.equal(technicianMay('GET', '/admin/employees'), false);
+  assert.equal(technicianMay('POST', '/api/admin/portal/profile'), false);
+});

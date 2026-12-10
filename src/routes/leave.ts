@@ -8,6 +8,7 @@ import { html, raw } from '../lib/html.js';
 import { renderPdf } from '../lib/pdf.js';
 import { leaveDocumentHtml, leavePdfName } from '../leave/document.js';
 import { publicHolidays } from '../leave/holidays.js';
+import { fmtDays, getProfile } from '../employees/model.js';
 import {
   LEAVE_EXCEL_NAME, NOTICE_DAYS, STATUSES, STATUS_TONE, TYPES, cancelLeave, createLeave, currentManager, datesText, daysText, decide, decisionSchema,
   emailLeave, fmtDay, getLeave, isoOf, leaveEvents, leaveWorkbook, newLeaveSchema, reference, todaySA, workingDays, type LeaveMailKind, type LeaveRow, type LeaveStatus, type LeaveType,
@@ -242,6 +243,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
     if (!l || !canSee(user, l)) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/portal">Employee portal</a></p>');
     const events = await leaveEvents(l.id);
     const hols = workingDays(isoOf(l.start_date), isoOf(l.end_date)).holidays;
+    const left = user.isManager && l.user_id ? (await getProfile(l.user_id))?.leave_days_left ?? null : null;
     const ref = reference(l.number);
     const mine = l.user_id === user.id;
     const manager = await currentManager();
@@ -278,7 +280,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
           <div class="info">
             <div><span>Employee</span><b>${l.employee_name}</b><small>${l.employee_email}</small></div>
             <div><span>Type</span><b>${TYPES[l.leave_type]}</b></div>
-            <div><span>Days</span><b>${daysText(l.days)}</b>${l.short_notice ? html`<small>${shortFlag(l)}</small>` : ''}</div>
+            <div><span>Days</span><b>${daysText(l.days)}</b>${l.short_notice ? html`<small>${shortFlag(l)}</small>` : ''}${user.isManager ? html`<small>${left === null ? html`Leave days left not set (<a href="/admin/employees">Employees</a>)` : html`${fmtDays(left)} leave days left (<a href="/admin/employees">Employees</a>)`}</small>` : ''}</div>
           </div>
           <section class="card">
             <h2>Leave information</h2>

@@ -1,0 +1,164 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { requireManager, requireStaff, type SessionUser } from '../auth.js';
+import { query } from '../db.js';
+import { audit } from '../lib/audit.js';
+import { HttpError } from '../lib/errors.js';
+import { html, raw } from '../lib/html.js';
+import { SECTIONS, age, cleanInfo, completeness, fmtDays, getProfile, saveInfo, setLeaveDays, type Info, type InfoField } from '../employees/model.js';
+import { fmtDay, todaySA } from '../leave/model.js';
+import { adminPage, fmtDateTime } from '../views/layout.js';
+
+// Personal information: each employee fills in their own in the Employee portal.
+// Employees tab: the manager sees everyone's (users, not technicians) and keeps their leave days left.
+
+function pageUser(req: FastifyRequest, reply: FastifyReply): SessionUser | null {
+  if (req.user && !req.user.isTechnician) return req.user;
+  if (req.user) {
+    void reply.redirect('/admin/site-reports');
+    return null;
+  }
+  void reply.redirect(`/admin/login?next=${encodeURIComponent(req.url)}${req.sessionIdleExpired ? '&idle=1' : ''}`);
+  return null;
+}
+
+const send = (reply: FastifyReply, page: string) => reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(page);
+
+function input(f: InfoField, v: string) {
+  const common = html`name="${f.name}" maxlength="${f.max ?? 150}"${f.placeholder ? html` placeholder="${f.placeholder}"` : ''}`;
+  if (f.type === 'textarea') return html`<textarea ${common} rows="3">${v}</textarea>`;
+  return html`<input type="${f.type ?? 'text'}" ${common} value="${v}"${f.type === 'date' ? raw(` max="${todaySA()}"`) : ''}${f.type === 'tel' ? raw(' inputmode="tel" autocomplete="tel"') : ''}>`;
+}
+
+function shown(f: InfoField, v: string) {
+  if (!v) return html`<span class="muted">—</span>`;
+  if (f.type === 'date') {
+    const a = age(v);
+    return html`${fmtDay(v)}${a !== null ? html` <small class="muted">(${a})</small>` : ''}`;
+  }
+  if (f.type === 'tel') return html`<a href="tel:${v.replace(/[^\d+]/g, '')}">${v}</a>`;
+  if (f.type === 'email') return html`<a href="mailto:${v}">${v}</a>`;
+  return html`<span class="pre">${v}</span>`;
+}
+
+const leaveDaysSchema = z.object({ days: z.union([z.string(), z.number()]).optional() });
+
+export default async function employeeRoutes(app: FastifyInstance) {
+  // ------------------------------------------------------------------ the employee's own form
+  app.get('/admin/portal/profile', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    const p = await getProfile(user.id);
+    const info: Info = p?.info ?? {};
+    const body = html`
+      <div class="toolbar"><a class="btn btn-ghost" href="/admin/portal">← Employee portal</a></div>
+      <form class="profile-form" data-api="/api/admin/portal/profile" data-ok="Personal information saved" data-done="/admin/portal">
+        <p class="hint">Only you and the manager can see this. Keep it up to date so we can reach you, and your family, when it matters.
+          ${p?.info_updated_at ? html`Last saved ${fmtDateTime(p.info_updated_at)}.` : ''}</p>
+        ${SECTIONS.map(
+          (s) => html`<section class="card">
+            <h2>${s.title}</h2>
+            ${s.hint ? html`<p class="hint">${s.hint}</p>` : ''}
+            <div class="pgrid">${s.fields.map((f) => html`<label class="fld ${f.span ? 'span' : ''}"><span>${f.label}</span>${input(f, info[f.name] ?? '')}</label>`)}</div>
+          </section>`,
+        )}
+        <p class="form-msg"></p>
+        <div class="review-actions"><a class="btn btn-ghost" href="/admin/portal">Cancel</a><button class="btn btn-primary" type="submit">Save personal information</button></div>
+      </form>`;
+    return send(reply, adminPage({ title: 'Personal information', kicker: 'Employee portal', active: 'portal', user, body }));
+  });
+
+  app.post('/api/admin/portal/profile', async (req) => {
+    const user = requireStaff(req);
+    const r = cleanInfo(req.body);
+    if ('error' in r) throw new HttpError(400, r.error);
+    await saveInfo(user.id, r.info);
+    // The values themselves are personal: the audit log only records that they changed.
+    await audit(req, { action: 'profile.update', summary: `${user.name} updated their personal information` });
+    return { ok: true };
+  });
+
+  // ------------------------------------------------------------------ Employees (manager only)
+  app.get('/admin/employees', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    if (!user.isManager) return reply.redirect('/admin/portal');
+    const year = Number(todaySA().slice(0, 4));
+    const rows = (
+      await query<{
+        id: string; name: string; email: string; is_manager: boolean; is_developer: boolean;
+        info: Info | null; info_updated_at: Date | null; leave_days_left: string | null; leave_days_updated_at: Date | null; leave_days_updated_by: string | null;
+        taken: number; review: number;
+      }>(
+        `SELECT u.id, u.name, u.email, u.is_manager, u.is_developer,
+                p.info, p.info_updated_at, p.leave_days_left, p.leave_days_updated_at, p.leave_days_updated_by,
+                coalesce((SELECT sum(days) FROM leave_requests l WHERE l.user_id = u.id AND l.status = 'accepted' AND extract(year FROM l.start_date) = $1), 0)::int AS taken,
+                coalesce((SELECT sum(days) FROM leave_requests l WHERE l.user_id = u.id AND l.status = 'in_review'), 0)::int AS review
+           FROM users u LEFT JOIN employee_profiles p ON p.user_id = u.id
+          WHERE u.active AND u.role = 'user'
+          ORDER BY u.name`,
+        [year],
+      )
+    ).rows;
+
+    const card = (e: (typeof rows)[number]) => {
+      const info = e.info ?? {};
+      const c = completeness(info);
+      return html`<article class="card emp" data-name="${e.name.toLowerCase()} ${e.email}">
+        <header class="emp-h">
+          <span class="av big">${e.name.trim().charAt(0).toUpperCase()}</span>
+          <div class="grow"><h2>${e.name}${e.is_manager ? html` <span class="pill mgr">Manager</span>` : ''}${e.is_developer ? html` <span class="pill dev">Developer</span>` : ''}</h2>
+            <small class="muted">${e.email}</small></div>
+          ${e.info_updated_at
+            ? html`<span class="pill ${c.filled === c.total ? 'ok' : 'warn'}" title="Updated ${fmtDateTime(e.info_updated_at)}">${c.filled === c.total ? 'Complete' : `${c.filled} of ${c.total} filled in`}</span>`
+            : html`<span class="pill bad">Not filled in yet</span>`}
+        </header>
+        <form class="emp-leave" data-api="/api/admin/employees/${e.id}/leave-days" data-ok="Leave days saved for ${e.name}" data-done="reload">
+          <label class="fld"><span>Leave days left</span><input name="days" type="number" step="0.5" min="0" max="365" value="${fmtDays(e.leave_days_left)}" placeholder="e.g. 15"></label>
+          <button class="btn btn-dark" type="submit">Save</button>
+          <div class="emp-leave-meta">
+            <small><b>${e.taken}</b> day${e.taken === 1 ? '' : 's'} accepted in ${year}${e.review ? html` · <b>${e.review}</b> in review` : ''}</small>
+            ${e.leave_days_updated_at ? html`<small class="muted">Set by ${e.leave_days_updated_by} on ${fmtDateTime(e.leave_days_updated_at)}</small>` : html`<small class="muted">Not set yet</small>`}
+          </div>
+        </form>
+        ${e.info_updated_at
+          ? html`<div class="emp-secs">${SECTIONS.map(
+              (s) => html`<section><h3>${s.title}</h3><dl class="kv sm">${s.fields.map((f) => html`<dt>${f.label}</dt><dd>${shown(f, info[f.name] ?? '')}</dd>`)}</dl></section>`,
+            )}</div>
+            <p class="muted emp-upd">Updated by ${e.name.split(' ')[0]} on ${fmtDateTime(e.info_updated_at)}</p>`
+          : html`<p class="muted">${e.name.split(' ')[0]} hasn't filled in their personal information yet. They do this under Employee portal &gt; Personal information.</p>`}
+      </article>`;
+    };
+
+    const filled = rows.filter((r) => r.info_updated_at).length;
+    const body = html`
+      <p class="hint">Everyone with a user login (technicians are not listed). Each person fills in their own personal information in the Employee portal; only you (the manager) see it here.
+        Set <b>Leave days left</b> for each employee: they see this number in their portal. It is not lowered automatically when leave is accepted.</p>
+      <div class="filters emp-tools">
+        <label class="fld grow"><span>Find an employee</span><input type="search" class="emp-find" placeholder="Name or email"></label>
+        <span class="muted">${rows.length} employee${rows.length === 1 ? '' : 's'} · ${filled} filled in</span>
+      </div>
+      <div class="emp-list">${rows.length ? rows.map(card) : html`<p class="muted">No users yet.</p>`}</div>
+      <script>${raw(`(function(){var i=document.querySelector('.emp-find');if(!i)return;i.addEventListener('input',function(){var q=i.value.trim().toLowerCase();document.querySelectorAll('.emp').forEach(function(c){c.hidden=q&&c.dataset.name.indexOf(q)<0})})})()`)}</script>`;
+    return send(reply, adminPage({ title: 'Employees', active: 'employees', user, body }));
+  });
+
+  app.post<{ Params: { id: string } }>('/api/admin/employees/:id/leave-days', async (req) => {
+    const me = requireManager(req);
+    if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) throw new HttpError(404, 'Employee not found');
+    const u = (await query<{ id: string; name: string }>(`SELECT id, name FROM users WHERE id = $1 AND role = 'user'`, [req.params.id])).rows[0];
+    if (!u) throw new HttpError(404, 'Employee not found');
+    const r = leaveDaysSchema.safeParse(req.body);
+    const rawDays = r.success ? String(r.data.days ?? '').trim() : '';
+    let days: number | null = null;
+    if (rawDays !== '') {
+      days = Number(rawDays);
+      if (!Number.isFinite(days) || days < 0 || days > 365) throw new HttpError(400, 'Leave days left must be a number from 0 to 365');
+      if (Math.round(days * 2) !== days * 2) throw new HttpError(400, 'Leave days left can be whole or half days (e.g. 12 or 12.5)');
+    }
+    await setLeaveDays(u.id, days, me.name);
+    await audit(req, { action: 'employee.leave_days', summary: `${me.name} set leave days left for ${u.name} to ${days === null ? '(blank)' : fmtDays(days)}` });
+    return { ok: true };
+  });
+}
+
