@@ -40,7 +40,7 @@ const NAV = [
   { id: 'submissions', href: '/admin/submissions', label: 'Submissions' },
   { id: 'callouts', href: '/admin/callouts', label: 'Callouts' },
   { id: 'forms', href: '/admin/forms', label: 'Forms & links' },
-  { id: 'suggestions', href: '/admin/suggestions', label: 'Suggestions' },
+  { id: 'suggestions', href: '/admin/suggestions', label: 'Development suggestions' },
   { id: 'users', href: '/admin/users', label: 'Users' },
   { id: 'settings', href: '/admin/settings', label: 'Settings' },
   { id: 'audit', href: '/admin/audit', label: 'Audit log' },

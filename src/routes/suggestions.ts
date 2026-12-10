@@ -147,7 +147,7 @@ export default async function suggestionRoutes(app: FastifyInstance) {
             : html`<tr><td colspan="6" class="empty">No ${view === 'all' ? '' : VIEWS[view].label.toLowerCase() + ' '}suggestions${q || kind ? ' match your search' : ' yet'}. <a href="/admin/suggestions/new">Make a suggestion</a></td></tr>`
         }</tbody></table></div>
       ${pages > 1 ? html`<div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="${qs({ page: String(page - 1) })}">← Previous</a>` : ''}<span>Page ${page} of ${pages}</span>${page < pages ? html`<a class="btn btn-ghost" href="${qs({ page: String(page + 1) })}">Next →</a>` : ''}</div>` : ''}`;
-    return send(reply, adminPage({ title: 'Suggestions', active: 'suggestions', user, body, scripts: SCRIPTS }));
+    return send(reply, adminPage({ title: 'Development suggestions', active: 'suggestions', user, body, scripts: SCRIPTS }));
   });
 
   // ------------------------------------------------------------------ new suggestion (the form)
@@ -186,7 +186,7 @@ export default async function suggestionRoutes(app: FastifyInstance) {
         <p class="form-msg"></p>
         <div class="review-actions"><a class="btn btn-ghost" href="/admin/suggestions">Cancel</a><button class="btn btn-primary" type="submit">Send suggestion</button></div>
       </form>`;
-    return send(reply, adminPage({ title: 'New suggestion', kicker: 'Suggestions', active: 'suggestions', user, body, scripts: SCRIPTS }));
+    return send(reply, adminPage({ title: 'New suggestion', kicker: 'Development suggestions', active: 'suggestions', user, body, scripts: SCRIPTS }));
   });
 
   // ------------------------------------------------------------------ one suggestion
@@ -194,7 +194,7 @@ export default async function suggestionRoutes(app: FastifyInstance) {
     const user = pageUser(req, reply);
     if (!user) return;
     const s = await getSuggestion(req.params.id);
-    if (!s) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/suggestions">Suggestions</a></p>');
+    if (!s) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/suggestions">Development suggestions</a></p>');
     const files = (await query<{ id: string; name: string }>('SELECT id, name FROM suggestion_files WHERE suggestion_id = $1 ORDER BY position', [s.id])).rows;
     const events = (await query<{ at: Date; user_name: string; status: Status; note: string; released_in: string }>('SELECT at, user_name, status, note, released_in FROM suggestion_events WHERE suggestion_id = $1 ORDER BY at, id', [s.id])).rows;
     const ref = reference(s.number);
@@ -256,7 +256,7 @@ export default async function suggestionRoutes(app: FastifyInstance) {
           </section>
         </aside>
       </div>`;
-    return send(reply, adminPage({ title: `${ref} · ${s.title}`, kicker: 'Suggestions', active: 'suggestions', user, body, scripts: SCRIPTS }));
+    return send(reply, adminPage({ title: `${ref} · ${s.title}`, kicker: 'Development suggestions', active: 'suggestions', user, body, scripts: SCRIPTS }));
   });
 
   app.get<{ Params: { id: string; fid: string } }>('/admin/suggestions/:id/files/:fid', async (req, reply) => {
