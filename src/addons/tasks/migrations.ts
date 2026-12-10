@@ -100,11 +100,6 @@ CREATE TABLE tasks_push_prefs (
 );
 `,
   },
-  {
-    // v0.1.36: notifications show who and which task; this lets a person keep the old generic wording.
-    name: '003_push_details',
-    sql: `ALTER TABLE tasks_push_prefs ADD COLUMN hide_details boolean NOT NULL DEFAULT false;`,
-  },
 ];
 
 /** Drops everything the add-on made. Only for removing it for good (see remove.ts). */

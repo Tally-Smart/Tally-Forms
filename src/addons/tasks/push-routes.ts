@@ -5,7 +5,7 @@ import { html } from '../../lib/html.js';
 import { adminPage, fmtDateTime } from '../../views/layout.js';
 import { parse } from './model.js';
 import {
-  DEADLINE_HOUR, EVENTS, WORDING, devices, endpointSchema, getPrefs, payloadFor, prefsSchema, publicKey, removeSubscription, saveSubscription, savePrefs, sendTo,
+  DEADLINE_HOUR, EVENTS, devices, endpointSchema, getPrefs, payloadFor, prefsSchema, publicKey, removeSubscription, saveSubscription, savePrefs, sendTo,
   subscriptionSchema, type PushEvent,
 } from './push.js';
 
@@ -44,7 +44,7 @@ export default async function pushRoutes(
             <button type="button" class="btn btn-ghost" data-push-off hidden>Turn off on this device</button>
           </div>
           <p class="hint tk-np-note">Notifications show who it’s from and the task, for example “New task from Chris · TK-0012 · Replace NVR at Site X”.
-            Tick <b>Hide details on the lock screen</b> to get a plain “${WORDING.assigned}” instead. Tap a notification to open the task. Pressing <b>Sign out</b> turns notifications off on this device; being signed out automatically after a few idle minutes doesn’t.</p>
+            Tap a notification to open the task. Pressing <b>Sign out</b> turns notifications off on this device; being signed out automatically after a few idle minutes doesn’t.</p>
         </section>
 
         <form class="card tk-np-prefs" data-api="/api/admin/tasks/push/prefs" data-method="PUT" data-ok="Saved" data-done="reload">
@@ -53,7 +53,6 @@ export default async function pushRoutes(
             (k) => html`<label class="tk-np-check"><input type="checkbox" name="${k}" ${prefs[k] ? 'checked' : ''}><span>${EVENTS[k].label}${EVENTS[k].hint ? html`<small class="muted">${EVENTS[k].hint.replace('06:00', `${String(DEADLINE_HOUR).padStart(2, '0')}:00`)}</small>` : ''}</span></label>`,
           )}
           <hr>
-          <label class="tk-np-check"><input type="checkbox" name="hide_details" ${prefs.hide_details ? 'checked' : ''}><span><b>Hide details on the lock screen</b><small class="muted">Shows only “${WORDING.assigned}”, without the task’s title, who sent it or what they wrote. Good for a shared phone or computer.</small></span></label>
           <label class="tk-np-check"><input type="checkbox" name="muted" ${prefs.muted ? 'checked' : ''}><span><b>Mute all task notifications</b><small class="muted">On every device, until you untick it.</small></span></label>
           <p class="hint">Private to-dos never send notifications, and you’re never notified about something you did yourself. These choices apply to all your devices.</p>
           <p class="form-msg"></p>

@@ -93,8 +93,7 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
     desktop Chrome/Edge, iPhone iOS 16.4+ only from the Home Screen icon). Events: assigned/reassigned, invited, a
     discussion message, a status change on a task you created, and deadlines (due tomorrow / overdue, checked daily at
     06:00 SA time). Each can be switched off, or all muted. Notifications show who, the task ref + title and the start
-    of a message ("New task from Chris" / "TK-0012 · Replace NVR"); ticking "Hide details on the lock screen" gives the
-    generic "You have a new task" instead. Private to-dos and your own actions never notify. Pressing Sign out removes that device; the
+    of a message ("New task from Chris" / "TK-0012 · Replace NVR") for everyone. Private to-dos and your own actions never notify. Pressing Sign out removes that device; the
     idle sign-out doesn't. The server's push keys are made automatically on first start (settings `addon.tasks.vapid`);
     nothing to set in `.env`. Switching Tasks off stops all sending.
   - Users, Settings, Audit log. Settings has **Appearance** (Light, Dark or Same as device; remembered per device)

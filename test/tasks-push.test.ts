@@ -7,7 +7,7 @@ const A = '11111111-1111-1111-1111-111111111111';
 const B = '22222222-2222-2222-2222-222222222222';
 const C = '33333333-3333-3333-3333-333333333333';
 
-test('generic wording (Hide details): no task title or names, and it links to the task', () => {
+test('fallback wording without task details: no title or names, and it links to the task', () => {
   const p = payloadFor('assigned', 'abc-123', { number: 12, title: 'Replace NVR', actor: 'Chris' }).generic;
   assert.equal(p.title, 'Tally Forms');
   assert.equal(p.body, 'You have a new task');
@@ -53,7 +53,7 @@ test('never notify the person who did it, muted people, or people who switched t
 
 test('the settings form: unticked boxes arrive missing and mean off', () => {
   const p = prefsSchema.parse({ assigned: 'on', deadline: 'on' });
-  assert.deepEqual(p, { muted: false, hide_details: false, assigned: true, invited: false, comment: false, status: false, deadline: true });
+  assert.deepEqual(p, { muted: false, assigned: true, invited: false, comment: false, status: false, deadline: true });
 });
 
 test('only real https push addresses are accepted', () => {

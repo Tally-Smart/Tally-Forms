@@ -10,8 +10,7 @@ import { ALL_STATUSES, CLOSED, reference, todaySA, type Status } from './model.j
 // at first start and kept in the settings table, so nothing has to be set up on the server.
 //
 // Jandre's rules (2026-12-10):
-// - Lock screen shows who did it, the task ref + title, and the start of a message (v0.1.36). Each person can tick
-//   "Hide details on the lock screen" to get the generic wording ("You have a new task") instead.
+// - Lock screen shows who did it, the task ref + title, and the start of a message, for everyone (Jandre, v0.1.36).
 // - Five events, all on by default, each can be switched off per person, plus "mute all".
 // - Private to-dos never notify. Nobody is notified about their own action.
 // - Deadline check once a day at 06:00 (South African time).
@@ -28,7 +27,7 @@ export const EVENTS = {
 export type PushEvent = keyof typeof EVENTS;
 type Kind = PushEvent | 'overdue' | 'test';
 
-/** Generic lock-screen text, for people who ticked "Hide details". */
+/** Fallback wording, used only when the task can't be looked up. */
 export const WORDING: Record<Kind, string> = {
   assigned: 'You have a new task',
   invited: 'You were invited to a task',
@@ -88,7 +87,7 @@ export function detailed(kind: Kind, c: Context): { title: string; body: string 
   }
 }
 
-/** Both versions: each device gets the detailed one unless its owner ticked "Hide details". */
+/** The detailed wording, with the generic one kept as a fallback when there is no task context. */
 export function payloadFor(kind: Kind, taskId?: string, c?: Context): { generic: Payload; detailed: Payload } {
   const base = {
     url: taskId ? `/admin/tasks/${taskId}` : '/admin/tasks/notifications',
@@ -150,13 +149,12 @@ export async function devices(userId: string) {
   )).rows;
 }
 
-export type Prefs = { muted: boolean; hide_details: boolean } & Record<PushEvent, boolean>;
-export const DEFAULT_PREFS: Prefs = { muted: false, hide_details: false, assigned: true, invited: true, comment: true, status: true, deadline: true };
+export type Prefs = { muted: boolean } & Record<PushEvent, boolean>;
+export const DEFAULT_PREFS: Prefs = { muted: false, assigned: true, invited: true, comment: true, status: true, deadline: true };
 
 const bool = z.union([z.boolean(), z.string()]).transform((v) => v === true || v === 'true' || v === 'on');
 export const prefsSchema = z.object({
   muted: bool.optional().default(false),
-  hide_details: bool.optional().default(false),
   assigned: bool.optional().default(false),
   invited: bool.optional().default(false),
   comment: bool.optional().default(false),
@@ -165,15 +163,15 @@ export const prefsSchema = z.object({
 });
 
 export async function getPrefs(userId: string): Promise<Prefs> {
-  const r = await one<Prefs>('SELECT muted, hide_details, assigned, invited, comment, status, deadline FROM tasks_push_prefs WHERE user_id = $1', [userId]);
+  const r = await one<Prefs>('SELECT muted, assigned, invited, comment, status, deadline FROM tasks_push_prefs WHERE user_id = $1', [userId]);
   return r ?? { ...DEFAULT_PREFS };
 }
 
 export async function savePrefs(userId: string, p: Prefs): Promise<void> {
   await query(
-    `INSERT INTO tasks_push_prefs (user_id, muted, assigned, invited, comment, status, deadline, hide_details) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-     ON CONFLICT (user_id) DO UPDATE SET muted = $2, assigned = $3, invited = $4, comment = $5, status = $6, deadline = $7, hide_details = $8, updated_at = now()`,
-    [userId, p.muted, p.assigned, p.invited, p.comment, p.status, p.deadline, p.hide_details],
+    `INSERT INTO tasks_push_prefs (user_id, muted, assigned, invited, comment, status, deadline) VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (user_id) DO UPDATE SET muted = $2, assigned = $3, invited = $4, comment = $5, status = $6, deadline = $7, updated_at = now()`,
+    [userId, p.muted, p.assigned, p.invited, p.comment, p.status, p.deadline],
   );
 }
 
@@ -199,7 +197,7 @@ export async function sendTo(userIds: string[], event: PushEvent | 'overdue' | '
   try {
     const rows = (await query<{ endpoint: string; p256dh: string; auth: string; user_id: string } & Prefs>(
       `SELECT s.endpoint, s.p256dh, s.auth, s.user_id,
-              coalesce(p.muted, false) AS muted, coalesce(p.hide_details, false) AS hide_details, coalesce(p.assigned, true) AS assigned, coalesce(p.invited, true) AS invited,
+              coalesce(p.muted, false) AS muted, coalesce(p.assigned, true) AS assigned, coalesce(p.invited, true) AS invited,
               coalesce(p.comment, true) AS comment, coalesce(p.status, true) AS status, coalesce(p.deadline, true) AS deadline
          FROM tasks_push_subscriptions s JOIN users u ON u.id = s.user_id AND u.active AND u.role = 'user'
          LEFT JOIN tasks_push_prefs p ON p.user_id = s.user_id
@@ -207,13 +205,12 @@ export async function sendTo(userIds: string[], event: PushEvent | 'overdue' | '
       [userIds],
     )).rows;
     let sent = 0;
-    const bodies = { generic: JSON.stringify(p.generic), detailed: JSON.stringify(p.detailed) };
+    const body = JSON.stringify(p.detailed);
     await Promise.all(
       rows
         .filter((r) => !prefEvent || (!r.muted && r[prefEvent]))
         .map(async (r) => {
           try {
-            const body = r.hide_details ? bodies.generic : bodies.detailed;
             await sender({ endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } }, body, { TTL: 24 * 3600, urgency: 'high', topic: p.generic.tag.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32), timeout: 10_000 });
             sent++;
             await query('UPDATE tasks_push_subscriptions SET last_ok_at = now(), last_error = NULL WHERE endpoint = $1', [r.endpoint]);
