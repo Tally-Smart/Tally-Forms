@@ -1,3 +1,4 @@
+import { projectsBlock } from './projects.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireUser, type SessionUser } from '../auth.js';
 import { query } from '../db.js';
@@ -89,6 +90,8 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
           <span class="btn btn-primary">${icon('plus')}Upload</span>
         </a>
       </div>
+
+      ${await projectsBlock(user)}
 
       <section class="card" id="certification">
         <div class="card-h"><h2>Certification</h2><span class="right muted">${certs.length} of ${MAX_CERTS}</span></div>

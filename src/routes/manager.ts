@@ -6,6 +6,7 @@ import { fmtHours } from '../overtime/model.js';
 import { adminPage, icon } from '../views/layout.js';
 import { subcontractorCounts } from './subcontractors.js';
 import { boxCounts } from '../suggestion-box/model.js';
+import { projectCounts } from '../projects/model.js';
 
 // Manager portal: the manager's own tab (the developer has it too, for now). Cards open the
 // Employees and Subcontractors pages, the Leave and Overtime requests (accept or deny)
@@ -31,11 +32,18 @@ export default async function managerRoutes(app: FastifyInstance) {
     const mgr = await currentManager();
     const sc = await subcontractorCounts();
     const box = await boxCounts();
+    const pj = await projectCounts();
     const waiting = (n: number) => (n ? html`<span class="pill wait">${n} waiting for you</span>` : html`<span class="pill ok">Nothing waiting</span>`);
 
     const body = html`
       <p class="hint">${mgr && mgr.id !== user.id ? html`Only the manager (<b>${mgr.name}</b>) and you (developer, with manager rights) see this.` : 'Only you (the manager) see this.'} Open a card to review requests, read suggestions or see your employees and subcontractors.</p>
       <div class="portal-forms mgr-cards">
+        <a class="pcard" href="/admin/projects">
+          <span class="pcard-ico">${icon('projects')}</span>
+          <span><b>Projects &amp; small jobs</b><small>Every project and small job, who is in charge and who helps.
+            <span class="pill">${pj.projects} project${pj.projects === 1 ? '' : 's'} · ${pj.jobs} small job${pj.jobs === 1 ? '' : 's'} open</span>${pj.overdue ? html` <span class="pill bad">${pj.overdue} overdue</span>` : ''}${pj.unassigned ? html` <span class="pill warn">${pj.unassigned} with nobody in charge</span>` : ''}</small></span>
+          <span class="btn btn-ghost">Open</span>
+        </a>
         <a class="pcard" href="/admin/employees">
           <span class="pcard-ico">${icon('employees')}</span>
           <span><b>Employees</b><small>Personal information and leave days left for each employee.

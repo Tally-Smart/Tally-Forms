@@ -120,6 +120,8 @@ const TECH_PAGES = [
   /^\/admin\/site-reports\/?$/, /^\/admin\/site-reports\/(new|[0-9a-f-]{36})\/?$/i, /^\/admin\/account\/?$/, /^\/admin\/login\/?$/,
   // Subcontractor portal: their own personal information and certificates.
   /^\/admin\/subcontractor(\/profile)?\/?$/, /^\/admin\/certificates\/[0-9a-f-]{36}\/?$/i,
+  // Projects they are on (read-only).
+  /^\/admin\/projects\/[0-9a-f-]{36}\/?$/i,
 ];
 const TECH_API = /^\/api\/admin\/site-reports(\/[0-9a-f-]{36}(\/(files(\/[0-9a-f-]{36})?|submit|pdf))?)?\/?$/i;
 

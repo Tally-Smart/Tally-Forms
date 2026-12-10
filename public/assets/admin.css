@@ -539,3 +539,24 @@ tr.unread td{font-weight:600}
 .addon-text{display:flex;flex-direction:column;gap:3px;flex:1 1 300px}
 .addon-text b{font:800 15px var(--font-head)}
 .addon-text .pill{align-self:flex-start}
+
+/* Projects & small jobs */
+.kind-seg{margin:0 0 14px}
+.kind-seg a{display:inline-flex;align-items:center;gap:8px;font:700 13px var(--font-head);color:var(--grey-text);padding:8px 16px;border-radius:6px;text-decoration:none}
+.kind-seg a.on{background:var(--card);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.kind-seg a i{font-style:normal;font-size:11px;background:var(--line);border-radius:10px;padding:1px 7px}
+.kind-pick{margin-bottom:4px}
+.proj-cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:start}
+.proj-cols .card{margin:0;display:grid;gap:12px}
+.proj-cols h2,.my-projects h2{display:flex;align-items:center;gap:8px;margin:0}
+.proj-cols h2 .ico,.my-projects h2 .ico{color:var(--red);width:18px;height:18px}
+.pick-h{margin:6px 0 0;font:800 11px var(--font-head);letter-spacing:.08em;text-transform:uppercase;color:var(--label)}
+.pick-list{display:grid;gap:6px;max-height:340px;overflow:auto}
+.pick{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--line);border-radius:var(--radius-sm);cursor:pointer}
+.pick input{width:16px;height:16px;accent-color:var(--red);flex:none}
+.pick span{display:flex;flex-direction:column}
+.pick small{color:var(--muted);font-size:12px}
+.pick:has(input:checked){border-color:var(--red);background:var(--red-soft)}
+.grid small.job{display:block;color:var(--muted);font-size:12px;font-weight:500;margin-top:2px}
+.bad-text{color:var(--bad);font-weight:700}
+@media (max-width:900px){.proj-cols{grid-template-columns:1fr}}

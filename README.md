@@ -74,6 +74,10 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
     **anonymously**. Only the manager reads them (Manager portal card, `/admin/suggestion-box`), sets a status (New, Under
     consideration, Planned, Done, Not taken further) and comments back; the employee is emailed and sees the comments in
     their portal. Anonymous suggestions never show the sender's name to the manager (pages, emails, search, audit log).
+  - Projects & small jobs (Manager portal card, `/admin/projects`): the manager adds projects and small jobs (name, TALQ/job
+    number, client, site, status Active/On hold/Completed, start and due dates, notes), puts one user in charge and ticks
+    contributors (users and technicians). Everyone on one sees it under **My projects** in their Employee or Subcontractor
+    portal (read-only). No emails. Refs PRJ-001 / SJ-001.
   - Upcoming birthdays (Employee portal card): employees and technicians with a birthday in the next 30 days, from the
     date of birth they entered under Personal information. Name and day/month only, never the year or age.
   - Manager portal (`/admin/manager`, manager only; the developer too while `DEVELOPER_HAS_MANAGER_RIGHTS` is on) – cards
