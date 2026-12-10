@@ -1,6 +1,7 @@
 import type { SessionUser } from '../auth.js';
 import { config } from '../config.js';
 import { html, raw, type Raw } from '../lib/html.js';
+import { addonTabsFor } from '../addons/state.js';
 
 // Small outline icons (24px grid, drawn with currentColor), like the Tally Smart console.
 const ICON: Record<string, string> = {
@@ -60,6 +61,20 @@ const TECH_NAV = [
   { id: 'subcontractor', href: '/admin/subcontractor', label: 'Subcontractor portal' },
 ];
 
+type NavItem = { id: string; href: string; label: string; svg?: string };
+
+/** The tabs for this user. Add-on tabs (switched on, for office users) go after Employee portal. */
+function navFor(u: SessionUser): NavItem[] {
+  if (u.isTechnician) return TECH_NAV;
+  const core: NavItem[] = NAV.filter((n) => !MANAGER_ONLY.has(n.id) || u.isManager);
+  const extra: NavItem[] = addonTabsFor(u).map((t) => ({ id: t.id, href: t.href, label: t.label, svg: t.icon }));
+  const at = core.findIndex((n) => n.id === 'portal') + 1 || core.length;
+  return [...core.slice(0, at), ...extra, ...core.slice(at)];
+}
+
+const addonIcon = (svg: string): Raw =>
+  raw(`<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${svg}</svg>`);
+
 /** Summary card with a ring gauge, like the Tally Smart overview. part/whole fill the ring; colour is the ring's stroke. */
 export function statCard(opts: { value: number; label: string; sub: string; part?: number; whole?: number; tone?: 'red' | 'green' | 'amber' | 'grey' }): Raw {
   const pct = opts.whole ? Math.max(0, Math.min(100, Math.round(((opts.part ?? opts.value) / opts.whole) * 100))) : 100;
@@ -92,7 +107,7 @@ export function adminPage(opts: { title: string; active: string; user: SessionUs
   return html`<!DOCTYPE html><html lang="en"><head>${HEAD(opts.title)}</head><body data-idle-minutes="${config.sessionIdleMinutes}">
 <header class="bar-top">
   <a class="logo" href="${opts.user.isTechnician ? '/admin/site-reports' : '/admin'}"><img src="/assets/tally-icon.png" alt=""><span><b>Tally</b> Forms</span></a>
-  <nav class="nav">${(opts.user.isTechnician ? TECH_NAV : NAV.filter((n) => !MANAGER_ONLY.has(n.id) || opts.user.isManager)).map((n) => html`<a href="${n.href}" class="${n.id === opts.active ? 'on' : ''}">${icon(n.id)}${n.label}</a>`)}</nav>
+  <nav class="nav">${navFor(opts.user).map((n) => html`<a href="${n.href}" class="${n.id === opts.active ? 'on' : ''}">${n.svg ? addonIcon(n.svg) : icon(n.id)}${n.label}</a>`)}</nav>
   <div class="me">
     <a class="who" href="/admin/account" title="Your account"><span class="av">${opts.user.name.trim().charAt(0).toUpperCase()}</span>${opts.user.name}${opts.user.isTechnician ? html` <span class="pill tech">Technician</span>` : ''}</a>
     <button type="button" class="btn btn-quiet sm" data-install hidden title="Install Tally Forms as an app on this computer">Install app</button>
@@ -105,7 +120,7 @@ export function adminPage(opts: { title: string; active: string; user: SessionUs
 </main>
 <div class="toast" id="toast"></div>
 <script src="/assets/admin.js"></script>
-${(opts.scripts ?? []).map((src) => html`<script src="${src}"></script>`)}
+${[...addonTabsFor(opts.user).flatMap((t) => t.scripts), ...(opts.scripts ?? [])].map((src) => html`<script src="${src}"></script>`)}
 </body></html>`.value;
 }
 

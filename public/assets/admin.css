@@ -533,3 +533,9 @@ tr.unread td{font-weight:600}
   .user-box .show-sm{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
   .user-box .show-sm .pill{margin:0!important}
 }
+
+/* ---------- Settings > Add-ons (developer only) ---------- */
+.addon-row{display:flex;gap:14px;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid var(--line-2);flex-wrap:wrap}
+.addon-text{display:flex;flex-direction:column;gap:3px;flex:1 1 300px}
+.addon-text b{font:800 15px var(--font-head)}
+.addon-text .pill{align-self:flex-start}
