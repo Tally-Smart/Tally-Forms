@@ -51,6 +51,7 @@ test('a position must be on one of the report\'s own drawings', () => {
 const photo = (id: string, description: string, pin?: [string, number, number]): ReportFile => ({
   id, kind: 'photo', position: Number(id.slice(1)), name: '', mime: 'image/png', width: 1, height: 1, description,
   pin_drawing: pin?.[0] ?? null, pin_x: pin?.[1] ?? null, pin_y: pin?.[2] ?? null,
+  taken_at: null, taken_source: null, lat: null, lng: null, geo_accuracy: null, geo_source: null,
 });
 
 test('final submit needs the site details, a photo and every description', () => {

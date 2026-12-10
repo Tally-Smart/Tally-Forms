@@ -8,7 +8,7 @@ import { displayValue, searchText } from '../forms/validate.js';
 import type { FormData, FormDef } from '../forms/types.js';
 import { documentHtml } from '../views/document.js';
 import { siteReportHtml } from '../views/site-report-document.js';
-import type { ReportFileWithBytes } from '../site-report/model.js';
+import { listFilesWithBytes } from '../site-report/model.js';
 import { esc } from './html.js';
 import { shortCode } from './crypto.js';
 import { rebuildExcel, type ExcelRow } from './excel.js';
@@ -168,12 +168,7 @@ export async function finaliseSubmission(sub: SubmissionRow, def: FormDef, data:
 /** The submission as a document (HTML), for the PDF and the backend view. */
 export async function renderDocument(def: FormDef, sub: SubmissionRow): Promise<string> {
   if (def.kind === 'site-report') {
-    const files = await query<ReportFileWithBytes>(
-      `SELECT id, kind, position, name, mime, width, height, description, pin_drawing, pin_x, pin_y, bytes
-         FROM submission_files WHERE submission_id = $1 ORDER BY kind, position`,
-      [sub.id],
-    );
-    return siteReportHtml(def, sub, files.rows);
+    return siteReportHtml(def, sub, await listFilesWithBytes(sub.id));
   }
   if (def.kind === 'callout') {
     const photos = await query<{ name: string; mime: string; bytes: Buffer }>(

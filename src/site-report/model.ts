@@ -27,13 +27,58 @@ export interface ReportFile {
   pin_drawing: string | null;
   pin_x: number | null;
   pin_y: number | null;
+  /** When and where a photo was taken (see cleanStamp). */
+  taken_at: Date | null;
+  taken_source: 'photo' | 'device' | 'file' | null;
+  lat: number | null;
+  lng: number | null;
+  geo_accuracy: number | null;
+  geo_source: 'photo' | 'device' | null;
+}
+
+export interface PhotoStamp {
+  taken_at: Date | null;
+  taken_source: 'photo' | 'device' | 'file' | null;
+  lat: number | null;
+  lng: number | null;
+  geo_accuracy: number | null;
+  geo_source: 'photo' | 'device' | null;
+}
+
+const NO_STAMP: PhotoStamp = { taken_at: null, taken_source: null, lat: null, lng: null, geo_accuracy: null, geo_source: null };
+
+/**
+ * Time and place a photo was taken, as sent by the page with the upload (query string):
+ * taken_at (ISO time), taken_src (photo = its EXIF, device = the phone's clock when added,
+ * file = the file's date), lat, lng, acc (metres), geo_src (photo | device). Anything that does not
+ * make sense is left out rather than refused, so a photo is never lost over its stamp.
+ */
+export function cleanStamp(q: Record<string, unknown>): PhotoStamp {
+  const out: PhotoStamp = { ...NO_STAMP };
+  const t = typeof q.taken_at === 'string' ? new Date(q.taken_at) : null;
+  // Not before digital cameras, and not more than a day in the future (a phone's clock can be off).
+  if (t && !Number.isNaN(t.getTime()) && t.getUTCFullYear() >= 1990 && t.getTime() < Date.now() + 86_400_000) {
+    out.taken_at = t;
+    out.taken_source = q.taken_src === 'photo' || q.taken_src === 'file' ? q.taken_src : 'device';
+  }
+  const lat = Number(q.lat);
+  const lng = Number(q.lng);
+  if (q.lat !== undefined && q.lng !== undefined && q.lat !== '' && q.lng !== '' && Number.isFinite(lat) && Number.isFinite(lng)
+      && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0)) {
+    out.lat = Math.round(lat * 1e6) / 1e6;
+    out.lng = Math.round(lng * 1e6) / 1e6;
+    out.geo_source = q.geo_src === 'photo' ? 'photo' : 'device';
+    const acc = Number(q.acc);
+    out.geo_accuracy = q.acc !== undefined && q.acc !== '' && Number.isFinite(acc) && acc >= 0 ? Math.min(Math.round(acc), 100000) : null;
+  }
+  return out;
 }
 
 export interface ReportFileWithBytes extends ReportFile {
   bytes: Buffer;
 }
 
-const FILE_COLS = 'id, kind, position, name, mime, width, height, description, pin_drawing, pin_x, pin_y';
+const FILE_COLS = 'id, kind, position, name, mime, width, height, description, pin_drawing, pin_x, pin_y, taken_at, taken_source, lat, lng, geo_accuracy, geo_source';
 
 /** Same form, but nothing is required yet: a draft can be saved half filled in. */
 const draftDef: FormDef = { ...siteReport, fields: siteReport.fields.map((f) => ({ ...f, required: false })) };
@@ -106,7 +151,8 @@ export class ReportError extends Error {
   }
 }
 
-export async function addFile(sub: SubmissionRow, kind: 'drawing' | 'photo', info: ImageInfo, bytes: Buffer, name: string): Promise<ReportFile> {
+export async function addFile(sub: SubmissionRow, kind: 'drawing' | 'photo', info: ImageInfo, bytes: Buffer, name: string, stamp: PhotoStamp = NO_STAMP): Promise<ReportFile> {
+  const st = kind === 'photo' ? stamp : NO_STAMP;
   return tx(async (c) => {
     // Lock the report so two uploads at once get different positions.
     await c.query('SELECT 1 FROM submissions WHERE id = $1 FOR UPDATE', [sub.id]);
@@ -118,9 +164,11 @@ export async function addFile(sub: SubmissionRow, kind: 'drawing' | 'photo', inf
     const max = kind === 'drawing' ? MAX_DRAWINGS : MAX_PHOTOS;
     if (n!.n >= max) throw new ReportError(`No more than ${max} ${kind}s per report.`);
     const f = await one<ReportFile>(
-      `INSERT INTO submission_files (submission_id, kind, position, name, mime, width, height, bytes)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${FILE_COLS}`,
-      [sub.id, kind, n!.last + 1, name.trim().slice(0, MAX_NAME), info.mime, info.width, info.height, bytes],
+      `INSERT INTO submission_files (submission_id, kind, position, name, mime, width, height, bytes,
+                                     taken_at, taken_source, lat, lng, geo_accuracy, geo_source)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING ${FILE_COLS}`,
+      [sub.id, kind, n!.last + 1, name.trim().slice(0, MAX_NAME), info.mime, info.width, info.height, bytes,
+        st.taken_at, st.taken_source, st.lat, st.lng, st.geo_accuracy, st.geo_source],
       c,
     );
     await refreshCounts(sub, sub.data, c);

@@ -25,6 +25,10 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
   make the **Final submit**: reference `SR-261209-AB12`, the PDF and the Excel row. **Email now** sends it, as for the other
   forms. The technician then sees it as Final and can open the PDF. If the 5-minute idle sign-out hits while a report is open,
   the editor asks for the password again on the spot and nothing on screen is lost.
+  **Photo time and location** (v0.1.18): each photo keeps when and where it was taken, shown under it in the editor and
+  the PDF (with a map link). Read from the photo's EXIF data where present; otherwise the phone's clock and GPS when
+  the photo is added (Take photo, or a gallery photo from the last 30 minutes). Location blocked or no fix: the photo
+  is still added and shows "Location not available".
   Drawings and photos are kept in the database (`submission_files`). The backend shows unsubmitted reports as **In progress**.
 - **Callout** (`/f/callout`, for clients). A client logs a fault or service request: company, contact, site, system,
   urgency (Low / Normal / Urgent, no response time promised), where on site, what's wrong and up to 6 photos (shrunk on the

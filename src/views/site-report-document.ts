@@ -2,7 +2,7 @@ import { config } from '../config.js';
 import type { FormDef } from '../forms/types.js';
 import { displayValue } from '../forms/validate.js';
 import { html, raw, type Raw } from '../lib/html.js';
-import type { ReportFileWithBytes } from '../site-report/model.js';
+import type { ReportFile, ReportFileWithBytes } from '../site-report/model.js';
 import { CSS, logoDataUri, type DocSubmission } from './document.js';
 
 // The Site Report as a document (PDF and backend view): site details, each drawing with every
@@ -64,10 +64,32 @@ const SR_CSS = `
 .ph-h{display:flex;align-items:center;gap:8px;font-size:7pt;font-weight:800;letter-spacing:.17em;text-transform:uppercase;color:#6B6B74}
 .ph-num{background:#D60000;color:#fff;font-size:11pt;letter-spacing:0;min-width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;padding:0 5px}
 .ph-desc{white-space:pre-wrap;word-break:break-word;line-height:1.4}
+.ph-stamp{font-size:8pt;color:#3F3F46;line-height:1.45;border-left:2px solid #D60000;padding-left:7px}
+.ph-stamp a{color:#3F3F46}
+.ph-stamp small{color:#8A8A93;font-size:7pt}
 .snip{position:relative;width:${SNIP_W}px;max-width:100%;height:${SNIP_H}px;border:1px solid #BDBDC4;overflow:hidden;background-color:#fff;background-repeat:no-repeat;margin-top:auto}
 .snip-cap{font-size:7.5pt;color:#6B6B74}
 .nopin{font-size:8.5pt;color:#9A9AA2;font-style:italic;margin-top:auto}
 `;
+
+const SOURCE: Record<string, string> = { photo: 'from the photo', device: 'phone, when added', file: 'file date' };
+
+/** "10 Dec 2026, 08:41:05" in South African time. */
+export function fmtTaken(d: Date): string {
+  return d.toLocaleString('en-ZA', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'Africa/Johannesburg' });
+}
+
+/** When and where a photo was taken, under its description. */
+export function stampHtml(p: Pick<ReportFile, 'taken_at' | 'taken_source' | 'lat' | 'lng' | 'geo_accuracy' | 'geo_source'>): Raw {
+  const time = p.taken_at
+    ? html`<div>Taken ${fmtTaken(new Date(p.taken_at))} <small>(${SOURCE[p.taken_source ?? 'device']})</small></div>`
+    : html`<div>Time not available</div>`;
+  const place =
+    p.lat != null && p.lng != null
+      ? html`<div>Location <a href="https://www.google.com/maps?q=${p.lat.toFixed(6)},${p.lng.toFixed(6)}">${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}</a>${p.geo_accuracy != null ? ` ±${Math.round(p.geo_accuracy)} m` : ''} <small>(${SOURCE[p.geo_source ?? 'device']})</small></div>`
+      : html`<div>Location not available</div>`;
+  return html`<div class="ph-stamp">${time}${place}</div>`;
+}
 
 export function siteReportHtml(def: FormDef, sub: DocSubmission, files: ReportFileWithBytes[]): string {
   const d = sub.data;
@@ -108,6 +130,7 @@ export function siteReportHtml(def: FormDef, sub: DocSubmission, files: ReportFi
     return html`<div class="ph"><div class="ph-img"><img src="${dataUri(p)}" alt="Photo ${i + 1}"></div>
       <div class="ph-side"><div class="ph-h"><span class="ph-num">${i + 1}</span>Photo ${i + 1} of ${photos.length}</div>
       ${p.description ? html`<div class="ph-desc">${p.description}</div>` : html`<div class="val empty">No description</div>`}
+      ${stampHtml(p)}
       ${where}</div></div>`;
   });
 
