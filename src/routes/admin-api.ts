@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { destroySession, requireDeveloper, requireManager, requireUser } from '../auth.js';
+import { destroySession, requireDeveloper, requireManager, requireUser, requireUserAdmin } from '../auth.js';
 import { ensureDeveloper, setDeveloper } from '../suggestions/model.js';
 import { ensureManager, setManager } from '../leave/model.js';
 import { one, query } from '../db.js';
@@ -122,6 +122,7 @@ export default async function adminApi(app: FastifyInstance) {
 
   // ------------------------------------------------------------ users
   app.post('/api/admin/users', async (req) => {
+    requireUserAdmin(req);
     const body = parse(
       z.object({ name: z.string().trim().min(1).max(100), email: z.string().trim().toLowerCase().email(), password, role: z.enum(['user', 'technician']).default('user') }),
       req.body,
@@ -161,7 +162,7 @@ export default async function adminApi(app: FastifyInstance) {
 
   // Technician or normal user. They are signed out so the new access applies straight away.
   app.post<{ Params: { id: string } }>('/api/admin/users/:id/role', async (req) => {
-    const me = requireUser(req);
+    const me = requireUserAdmin(req);
     const body = parse(z.object({ role: z.enum(['user', 'technician']) }), req.body);
     if (req.params.id === me.id) throw new HttpError(400, 'You cannot change your own access');
     const u = await one<{ name: string; email: string; is_developer: boolean; is_manager: boolean; role: string }>('SELECT name, email, is_developer, is_manager, role FROM users WHERE id = $1', [req.params.id]);
@@ -176,7 +177,7 @@ export default async function adminApi(app: FastifyInstance) {
   });
 
   app.post<{ Params: { id: string } }>('/api/admin/users/:id', async (req) => {
-    const me = requireUser(req);
+    const me = requireUserAdmin(req);
     const body = parse(z.object({ active: z.boolean() }), req.body);
     if (req.params.id === me.id) throw new HttpError(400, 'You cannot disable your own account');
     if (!body.active && (await one('SELECT 1 FROM users WHERE id = $1 AND is_developer', [req.params.id]))) {
@@ -193,6 +194,7 @@ export default async function adminApi(app: FastifyInstance) {
   });
 
   app.post<{ Params: { id: string } }>('/api/admin/users/:id/password', async (req) => {
+    requireUserAdmin(req);
     const body = parse(z.object({ password }), req.body);
     const u = await one('UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1 RETURNING name', [req.params.id, await hashPassword(body.password)]);
     if (!u) throw new HttpError(404, 'User not found');

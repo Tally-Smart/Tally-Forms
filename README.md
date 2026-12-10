@@ -63,6 +63,11 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
     holidays, 1.5x otherwise). Same review as leave: In review until the manager accepts or denies, emails both ways, the
     employee can cancel while in review. References OT-001. **Excel report**: hours per person per month by rate, every
     request and every day.
+  - Employee documents (`/admin/portal/documents`): the employee uploads their CV (PDF or Word; a new one replaces the
+    old). The manager uploads the employment contract and adds official warnings (verbal, written, final written; date,
+    what for, details, optional signed PDF) on the Employees page. The employee sees their own contract and warnings
+    read-only. Personal information has separate ID and passport numbers and an employment start date (length shown).
+  - Users: only the manager and the developer add users or change access (roles, passwords, disable). Others see the list.
   - Manager portal (`/admin/manager`, manager only; the developer too while `DEVELOPER_HAS_MANAGER_RIGHTS` is on) – cards
     for **Employees**, **Subcontractors**, **Leave requests** and **Overtime requests**, with how many are waiting for review.
   - Subcontractor portal (`/admin/subcontractor`, technicians only, instead of the Employee portal: no leave or overtime) –

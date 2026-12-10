@@ -5,6 +5,7 @@ import { BALANCE_TYPES, NOTICE_DAYS, TYPES, currentManager, datesText, todaySA, 
 import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
 import { NO_BALANCE, completeness, fmtDays, getProfile, leaveBalances } from '../employees/model.js';
 import { leavePill, shortFlag } from './leave.js';
+import { listDocs } from '../employees/documents.js';
 import { LIST_SELECT, datesText as otDates, daysCountText, fmtHours, projectText, reference as otRef, type OvertimeRow } from '../overtime/model.js';
 
 // Employee portal: each signed-in employee's own forms (leave, overtime, personal information).
@@ -40,6 +41,8 @@ export default async function portalRoutes(app: FastifyInstance) {
       )
     ).rows[0];
     const monthName = new Date(`${todaySA().slice(0, 7)}-01T00:00:00Z`).toLocaleDateString('en-ZA', { month: 'long', timeZone: 'UTC' });
+    const myDocs = (await listDocs([user.id])).get(user.id) ?? [];
+    const docCount = { cv: myDocs.filter((d) => d.kind === 'cv').length, warning: myDocs.filter((d) => d.kind === 'warning').length };
     const manager = await currentManager();
     const profile = await getProfile(user.id);
     const done = profile?.info_updated_at ? completeness(profile.info) : null;
@@ -58,6 +61,12 @@ export default async function portalRoutes(app: FastifyInstance) {
           <span class="pcard-ico">${icon('overtime')}</span>
           <span><b>Request overtime</b><small>Claim overtime you worked, or ask ahead for planned overtime: project or job, dates and hours.</small></span>
           <span class="btn btn-primary">${icon('plus')}Request</span>
+        </a>
+        <a class="pcard" href="/admin/portal/documents">
+          <span class="pcard-ico">${icon('docs')}</span>
+          <span><b>My documents</b><small>Upload your CV. See your employment contract and any official warnings.
+            ${docCount.cv ? html`<span class="pill ok">CV uploaded</span>` : html`<span class="pill bad">No CV yet</span>`}${docCount.warning ? html` <span class="pill warn">${docCount.warning} warning${docCount.warning === 1 ? '' : 's'}</span>` : ''}</small></span>
+          <span class="btn btn-ghost">Open</span>
         </a>
         <a class="pcard" href="/admin/portal/profile">
           <span class="pcard-ico">${icon('profile')}</span>

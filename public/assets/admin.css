@@ -457,3 +457,23 @@ td.roles .pill+.pill{margin-left:6px}
 .portal-forms.mgr-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media (max-width:900px){.portal-forms.mgr-cards{grid-template-columns:1fr}}
 .emp-days b.neg{color:var(--bad)}
+/* Employee documents: CV, contract, warnings. */
+.docs{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px;margin-top:14px}
+.docs .emp-warn{grid-column:1/-1}
+@media (max-width:900px){.docs{grid-template-columns:1fr}}
+.doc-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:6px 0}
+.doc-row .ref{display:inline-flex;align-items:center;gap:6px}
+.doc-up{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:10px}
+.doc-up .fld.grow{flex:1 1 220px}
+.doc-up .fld.file input{padding:7px 8px;max-width:100%}
+.doc-up .form-msg,.warn-add .form-msg{flex-basis:100%;margin:0}
+.doc-up .form-msg:empty,.warn-add .form-msg:empty{display:none}
+.warn-list{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:10px}
+.warn-list li{border-left:3px solid var(--bad);background:var(--bad-bg);padding:10px 12px;border-radius:var(--radius-sm)}
+.warn-list li p{margin:6px 0 0}
+.warn-add-box{margin-top:10px}
+.warn-add-box>summary{list-style:none;display:inline-flex;cursor:pointer}
+.warn-add-box>summary::-webkit-details-marker{display:none}
+.warn-add{display:grid;gap:10px;margin-top:10px}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:700px){.row3{grid-template-columns:1fr}.docs{grid-template-columns:1fr}}

@@ -5,9 +5,11 @@ import { query } from '../db.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
 import { html, raw, type Raw } from '../lib/html.js';
-import { NO_BALANCE, SECTIONS, age, cleanInfo, completeness, fmtDays, getProfile, leaveBalances, saveInfo, setLeaveDays, type Info, type InfoField } from '../employees/model.js';
+import { NO_BALANCE, SECTIONS, age, since, cleanInfo, completeness, fmtDays, getProfile, leaveBalances, saveInfo, setLeaveDays, type Info, type InfoField } from '../employees/model.js';
 import { BALANCE_TYPES, TYPES, fmtDay, todaySA } from '../leave/model.js';
 import { adminPage, fmtDateTime } from '../views/layout.js';
+import { listDocs } from '../employees/documents.js';
+import { docsBlock } from './employee-docs.js';
 
 // Personal information: each employee fills in their own in the Employee portal.
 // Employees page (in the Manager portal): the manager sees everyone's (users, not technicians) and keeps their leave days left.
@@ -33,7 +35,7 @@ function input(f: InfoField, v: string) {
 function shown(f: InfoField, v: string) {
   if (!v) return html`<span class="muted">—</span>`;
   if (f.type === 'date') {
-    const a = age(v);
+    const a = f.since ? since(v) : age(v);
     return html`${fmtDay(v)}${a !== null ? html` <small class="muted">(${a})</small>` : ''}`;
   }
   if (f.type === 'tel') return html`<a href="tel:${v.replace(/[^\d+]/g, '')}">${v}</a>`;
@@ -115,11 +117,14 @@ export default async function employeeRoutes(app: FastifyInstance) {
       )
     ).rows;
     const balances = await leaveBalances(rows.map((r) => r.id), BALANCE_TYPES);
+    const docs = await listDocs(rows.map((r) => r.id));
     const counted = BALANCE_TYPES.map((t) => TYPES[t].toLowerCase()).join(' and ');
 
     const card = (e: (typeof rows)[number]) => {
       const info = e.info ?? {};
       const b = balances.get(e.id) ?? NO_BALANCE;
+      const myDocs = docs.get(e.id) ?? [];
+      const warnings = myDocs.filter((d) => d.kind === 'warning').length;
       const c = completeness(info);
       const status = e.info_updated_at
         ? html`<span class="pill ${c.filled === c.total ? 'ok' : 'warn'}" title="Updated ${fmtDateTime(e.info_updated_at)}">${c.filled === c.total ? 'Complete' : `${c.filled} of ${c.total} filled in`}</span>`
@@ -130,6 +135,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
           <span class="emp-who"><b>${e.name}</b>${e.is_manager ? html` <span class="pill mgr">Manager</span>` : ''}${e.is_developer ? html` <span class="pill dev">Developer</span>` : ''}
             <small class="muted">${e.email}${info.cell ? html` · ${info.cell}` : ''}</small></span>
           <span class="emp-days" title="Leave days left"><b class="${b.left !== null && b.left < 0 ? 'neg' : ''}">${b.left === null ? '—' : fmtDays(b.left)}</b><small>days left</small></span>
+          ${warnings ? html`<span class="pill bad" title="Official warnings">${warnings} warning${warnings === 1 ? '' : 's'}</span>` : ''}
           ${status}
           <span class="emp-chev" aria-hidden="true"></span>
         </summary>
@@ -148,6 +154,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
             ? html`${infoSections(info)}
               <p class="muted emp-upd">Updated by ${e.name.split(' ')[0]} on ${fmtDateTime(e.info_updated_at)}</p>`
             : html`<p class="muted">${e.name.split(' ')[0]} hasn't filled in their personal information yet. They do this under Employee portal &gt; Personal information.</p>`}
+          ${docsBlock(e.id, e.name.split(' ')[0], myDocs, true)}
         </div>
       </details>`;
     };
@@ -166,7 +173,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
       <script>${raw(`(function(){var i=document.querySelector('.emp-find'),b=document.querySelector('.emp-all');if(!i)return;
 i.addEventListener('input',function(){var q=i.value.trim().toLowerCase();document.querySelectorAll('.emp').forEach(function(c){c.hidden=q&&c.dataset.name.indexOf(q)<0})});
 b.addEventListener('click',function(){var o=b.dataset.open==='1';document.querySelectorAll('.emp').forEach(function(c){c.open=o});b.dataset.open=o?'0':'1';b.textContent=o?'Close all':'Open all'})})()`)}</script>`;
-    return send(reply, adminPage({ title: 'Employees', kicker: 'Manager portal', active: 'manager', user, body }));
+    return send(reply, adminPage({ title: 'Employees', kicker: 'Manager portal', active: 'manager', user, body, scripts: ['/assets/employee-docs.js'] }));
   });
 
   app.post<{ Params: { id: string } }>('/api/admin/employees/:id/leave-days', async (req) => {

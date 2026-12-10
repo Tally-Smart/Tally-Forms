@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { idleMinutesText, type SessionUser } from '../auth.js';
+import { canManageUsers, idleMinutesText, type SessionUser } from '../auth.js';
 import { config } from '../config.js';
 import { one, query } from '../db.js';
 import { FORMS, columnLabel, getForm } from '../forms/registry.js';
@@ -485,6 +485,8 @@ export default async function adminPages(app: FastifyInstance) {
     const user = pageUser(req, reply);
     if (!user) return;
     const users = (await query(`SELECT id, name, email, active, is_developer, is_manager, role, last_login_at, created_at FROM users ORDER BY active DESC, (role = 'technician'), name`)).rows;
+    // Only the manager and the developer add users or change access; everyone else sees the list only.
+    const admin = canManageUsers(user);
     // Two boxes: users (with any extra roles, e.g. developer or manager) and technicians.
     const staff = users.filter((u) => u.role !== 'technician');
     const techs = users.filter((u) => u.role === 'technician');
@@ -498,6 +500,8 @@ export default async function adminPages(app: FastifyInstance) {
             <td class="nowrap actions">${
               u.id === user.id
                 ? html`<a href="/admin/account">Change password</a>`
+                : !admin
+                  ? ''
                 : html`<button class="link" data-api="/api/admin/users/${u.id}/password" data-prompt="New password for ${u.name}" data-prompt-type="password" data-prompt-key="password" data-ok="Password reset">Reset password</button>
                    ${u.is_developer || u.is_manager ? '' : u.role === 'technician'
                      ? html`<button class="link" data-api="/api/admin/users/${u.id}/role" data-body='${raw(JSON.stringify({ role: 'user' }))}' data-confirm="Make ${u.name} a normal user? They will see everything in the backend." data-done="reload" data-ok="Access changed">Make user</button>`
@@ -507,10 +511,11 @@ export default async function adminPages(app: FastifyInstance) {
                    <button class="link" data-api="/api/admin/users/${u.id}" data-body='${raw(JSON.stringify({ active: !u.active }))}' data-done="reload" ${u.active ? raw(`data-confirm="Disable this user? They are signed out straight away."`) : ''}>${u.active ? 'Disable' : 'Enable'}</button>`
             }</td></tr>`;
     const body = html`
+      ${admin ? '' : html`<p class="hint">Only the manager and the developer can add users or change their access. Ask them if someone needs a login, a new password or different access.</p>`}
       <section class="card user-box">
         <div class="card-h"><h2>Users</h2><span class="pill">${staff.length}</span></div>
         <p class="hint">Project managers and office staff. They can do everything in the backend, except that only the <b>developer</b> updates the status of suggestions
-          and only the <b>manager</b> accepts or denies leave${config.developerHasManagerRights ? ' (for now the developer can do this too)' : ''}. There is one of each, and both stay normal users.</p>
+          only the <b>manager</b> accepts or denies leave and overtime${config.developerHasManagerRights ? ' (for now the developer can do this too)' : ''}, and only those two add users or change anyone's access. There is one of each, and both stay normal users.</p>
         <div class="table-wrap"><table class="grid">
           <thead><tr><th>Name</th><th>Email</th><th>Roles</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
           <tbody>${staff.length ? staff.map(row) : html`<tr><td colspan="6" class="empty">No users yet.</td></tr>`}</tbody></table></div>
@@ -522,7 +527,7 @@ export default async function adminPages(app: FastifyInstance) {
           <thead><tr><th>Name</th><th>Email</th><th>Access</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
           <tbody>${techs.length ? techs.map(row) : html`<tr><td colspan="6" class="empty">No technicians yet. Add one below and choose Technician.</td></tr>`}</tbody></table></div>
       </section>
-      <section class="card narrow">
+      ${admin ? html`<section class="card narrow">
         <h2>Add a user</h2>
         <form data-api="/api/admin/users" data-done="reload" data-ok="User added" class="stack-form">
           <label class="fld"><span>Name</span><input name="name" required maxlength="100"></label>
@@ -536,7 +541,7 @@ export default async function adminPages(app: FastifyInstance) {
           <p class="form-msg"></p>
           <button class="btn btn-primary" type="submit">Add user</button>
         </form>
-      </section>`;
+      </section>` : ''}`;
     return send(reply, adminPage({ title: 'Users', active: 'users', user, body }));
   });
 

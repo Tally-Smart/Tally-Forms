@@ -159,6 +159,15 @@ export function requireDeveloper(req: FastifyRequest): SessionUser {
   return u;
 }
 
+/** Adding users and changing their access (roles, passwords, disabling): only the manager and the developer (Jandre's rule). */
+export const canManageUsers = (u: SessionUser) => !u.isTechnician && (u.isManager || u.isDeveloper);
+
+export function requireUserAdmin(req: FastifyRequest): SessionUser {
+  const u = requireStaff(req);
+  if (!canManageUsers(u)) throw new HttpError(403, 'Only the manager or the developer can add users or change their access');
+  return u;
+}
+
 /** Only the manager may accept or deny leave and overtime. */
 export function requireManager(req: FastifyRequest): SessionUser {
   const u = requireStaff(req);

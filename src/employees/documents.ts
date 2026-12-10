@@ -1,0 +1,114 @@
+import { one, query } from '../db.js';
+import { validIsoDate } from '../leave/model.js';
+
+// Employee documents: the employee's CV (they upload it), the employment contract and official warnings
+// (the manager adds them). Only the employee and the manager see them.
+
+export type DocKind = 'cv' | 'contract' | 'warning';
+
+export const WARNING_LEVELS = {
+  verbal: 'Verbal warning',
+  written: 'Written warning',
+  final: 'Final written warning',
+} as const;
+export type WarningLevel = keyof typeof WARNING_LEVELS;
+
+/** Employees see their own contract and warnings (read-only). Only the manager adds or removes them. */
+export const EMPLOYEE_SEES_OWN = true;
+
+export const MAX_DOC_BYTES = 10 * 1024 * 1024;
+export const MAX_DOCS_PER_KIND = 30;
+
+export const DOC_MIMES = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/msword'];
+
+/** What the file really is, from its first bytes: PDF or Word. Null for anything else. */
+export function sniffDoc(b: Buffer): { mime: string; ext: string } | null {
+  if (b.length < 8) return null;
+  if (b.subarray(0, 5).toString('latin1') === '%PDF-') return { mime: 'application/pdf', ext: 'pdf' };
+  // .docx is a zip file with word/ inside.
+  if (b[0] === 0x50 && b[1] === 0x4b && b.includes(Buffer.from('word/'))) return { mime: DOC_MIMES[1], ext: 'docx' };
+  // .doc (old Word) is an OLE compound file.
+  if (b.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))) return { mime: DOC_MIMES[2], ext: 'doc' };
+  return null;
+}
+
+export function cleanFileName(name: unknown, ext: string): string {
+  const n = String(name ?? '').replace(/[\\/\r\n"]/g, '').trim().slice(0, 150) || `document.${ext}`;
+  return new RegExp(`\\.${ext}$`, 'i').test(n) ? n : `${n.replace(/\.[a-z0-9]{1,5}$/i, '')}.${ext}`;
+}
+
+export interface DocRow {
+  id: string;
+  user_id: string;
+  kind: DocKind;
+  title: string;
+  level: WarningLevel | null;
+  issued_on: Date | null;
+  details: string;
+  file_name: string | null;
+  mime: string | null;
+  size: number | null;
+  added_by: string;
+  created_at: Date;
+}
+
+const COLS = 'id, user_id, kind, title, level, issued_on, details, file_name, mime, size, added_by, created_at';
+
+export async function listDocs(userIds: string[]): Promise<Map<string, DocRow[]>> {
+  const rows = (await query<DocRow>(`SELECT ${COLS} FROM employee_documents WHERE user_id = ANY($1::uuid[]) ORDER BY kind, coalesce(issued_on, created_at::date) DESC, created_at DESC`, [userIds])).rows;
+  const out = new Map<string, DocRow[]>();
+  for (const r of rows) out.set(r.user_id, [...(out.get(r.user_id) ?? []), r]);
+  return out;
+}
+
+export async function getDoc(id: string): Promise<(DocRow & { bytes: Buffer | null }) | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  return one(`SELECT ${COLS}, bytes FROM employee_documents WHERE id = $1`, [id]);
+}
+
+export async function countDocs(userId: string, kind: DocKind): Promise<number> {
+  return (await query<{ n: number }>('SELECT count(*)::int AS n FROM employee_documents WHERE user_id = $1 AND kind = $2', [userId, kind])).rows[0].n;
+}
+
+/** Store a CV or contract. A new CV replaces the old one; contracts are kept (e.g. amendments). */
+export async function addFileDoc(userId: string, kind: 'cv' | 'contract', title: string, file: { name: string; mime: string; bytes: Buffer }, by: string): Promise<string> {
+  if (kind === 'cv') await query(`DELETE FROM employee_documents WHERE user_id = $1 AND kind = 'cv'`, [userId]);
+  const r = await query<{ id: string }>(
+    `INSERT INTO employee_documents (user_id, kind, title, file_name, mime, size, bytes, added_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+    [userId, kind, title, file.name, file.mime, file.bytes.length, file.bytes, by],
+  );
+  return r.rows[0].id;
+}
+
+/** Check a new warning. Returns the cleaned values or the problem, as a sentence. */
+export function cleanWarning(body: unknown, today: string): { error: string } | { level: WarningLevel; issued_on: string; title: string; details: string } {
+  const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const level = String(b.level ?? '');
+  if (!(level in WARNING_LEVELS)) return { error: 'Choose the kind of warning' };
+  const issued = String(b.issued_on ?? '').trim();
+  if (!validIsoDate(issued)) return { error: 'Give the date the warning was issued' };
+  if (issued > today) return { error: 'The warning date can’t be in the future' };
+  if (issued < '2000-01-01') return { error: 'The warning date looks wrong' };
+  const title = String(b.title ?? '').replace(/\s+/g, ' ').trim();
+  if (title.length < 3) return { error: 'Say what the warning is for' };
+  if (title.length > 200) return { error: 'What it is for is too long (at most 200 characters)' };
+  const details = String(b.details ?? '').trim();
+  if (details.length > 5000) return { error: 'The details are too long (at most 5000 characters)' };
+  return { level: level as WarningLevel, issued_on: issued, title, details };
+}
+
+export async function addWarning(userId: string, w: { level: WarningLevel; issued_on: string; title: string; details: string }, by: string): Promise<string> {
+  const r = await query<{ id: string }>(
+    `INSERT INTO employee_documents (user_id, kind, title, level, issued_on, details, added_by) VALUES ($1, 'warning', $2, $3, $4, $5, $6) RETURNING id`,
+    [userId, w.title, w.level, w.issued_on, w.details, by],
+  );
+  return r.rows[0].id;
+}
+
+export async function attachFile(id: string, file: { name: string; mime: string; bytes: Buffer }): Promise<void> {
+  await query('UPDATE employee_documents SET file_name = $2, mime = $3, size = $4, bytes = $5 WHERE id = $1', [id, file.name, file.mime, file.bytes.length, file.bytes]);
+}
+
+export async function deleteDoc(id: string): Promise<void> {
+  await query('DELETE FROM employee_documents WHERE id = $1', [id]);
+}
