@@ -90,7 +90,7 @@ test('add-on switch: ADDON_TASKS=off leaves it out; anything else keeps it', () 
 
 test('the Tasks tab shows only while switched on, and never for technicians', () => {
   setAddonTab({ id: 'tasks', href: '/admin/tasks', label: 'Tasks', icon: '', scripts: ['/addons/tasks/tasks.js'], forUser: () => true });
-  const staff = { id: ME, email: 'a@b', name: 'A', isDeveloper: false, isManager: false, isTechnician: false };
+  const staff = { id: ME, email: 'a@b', name: 'A', isDeveloper: false, isManager: false, isTechnician: false, viewAs: null, realDeveloper: false };
   setAddonEnabled('tasks', true);
   assert.equal(addonTabsFor(staff).length, 1);
   assert.equal(addonTabsFor({ ...staff, isTechnician: true }).length, 0);

@@ -34,6 +34,16 @@
     else if (done) location.href = done;
   }
 
+  /* ---------- Developer "View as": preview the portal as another role (the server refuses changes meanwhile) ---------- */
+  async function switchView(view) {
+    try {
+      const out = await call('/api/auth/view-as', 'POST', { view });
+      location.href = out.home || '/admin/portal';
+    } catch (err) { toast(err.message); }
+  }
+  $$('select[data-view-as]').forEach(s => s.addEventListener('change', () => switchView(s.value)));
+  $$('[data-view-as-back]').forEach(b => b.addEventListener('click', () => switchView('developer')));
+
   /* ---------- Passwords: an eye button to show what was typed, and "confirm" boxes that must match ---------- */
   const EYE = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
     '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M4 4l16 16"/></svg>';
