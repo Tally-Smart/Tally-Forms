@@ -158,7 +158,7 @@
   }
   $$('[data-copy]').forEach(b => b.addEventListener('click', () => copy(b.dataset.copy)));
 
-  // Pre-filled link builder on Forms & links
+  // Pre-filled link builder on Forms & Links
   $$('.prefill').forEach(box => {
     const out = $('.pf-out', box), wa = $('.pf-wa', box), mail = $('.pf-mail', box);
     const update = () => {

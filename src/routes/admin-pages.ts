@@ -444,7 +444,7 @@ export default async function adminPages(app: FastifyInstance) {
     const body = html`<p class="hint">The same forms as on the public page (${config.publicUrl}). Open one or copy its link to send to a client.${
       user.isManager ? html` Who gets emailed and pre-filled links are under <a href="/admin/form-settings">Manager portal › Form settings</a>.` : ''
     }</p><div class="choose">${cards}</div>`;
-    return sendPage(reply, adminPage({ title: 'Forms & links', active: 'forms', user, body }));
+    return sendPage(reply, adminPage({ title: 'Forms & Links', active: 'forms', user, body }));
   });
 
   // ------------------------------------------------------------------ form settings (manager only, a Manager portal card)

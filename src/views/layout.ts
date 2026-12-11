@@ -46,13 +46,13 @@ export function icon(name: string): Raw {
   return raw(`<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name] ?? ''}</svg>`);
 }
 
-// Tab order (Jandre, 2026-12-11): Employee portal, Tasks (add-on), Projects, Forms & links, Submissions
+// Tab order (Jandre, 2026-12-11): Employee portal, Tasks (add-on), Projects, Forms & Links, Submissions
 // (callouts are its Callout sub-tab), Manager portal (manager only), then the Settings gear. Development suggestions is a card in the
 // Employee portal; Users and Audit log are cards in the Manager portal.
 const NAV = [
   { id: 'portal', href: '/admin/portal', label: 'Employee portal' },
   { id: 'projects', href: '/admin/my-projects', label: 'Projects' },
-  { id: 'forms', href: '/admin/forms', label: 'Forms & links' },
+  { id: 'forms', href: '/admin/forms', label: 'Forms & Links' },
   { id: 'submissions', href: '/admin/submissions', label: 'Submissions' },
   { id: 'manager', href: '/admin/manager', label: 'Manager portal' },
   // Settings shows as a gear only (the label stays as the tooltip and for screen readers).
