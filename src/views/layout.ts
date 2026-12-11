@@ -102,11 +102,8 @@ export function statCard(opts: { value: number | string; label: string; sub: str
 }
 
 // Applies the Light/Dark choice from Settings before the page is drawn, so there is no white flash.
-const THEME_SCRIPT = raw(
-  `<script>(function(){var t='light';try{t=localStorage.getItem('tf_theme')||'light'}catch(e){}` +
-    `if(t==='system')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';` +
-    `document.documentElement.dataset.theme=t})()</script>`,
-);
+// A file, not an inline script, so the Content-Security-Policy can block every inline script.
+const THEME_SCRIPT = raw('<script src="/assets/theme.js"></script>');
 
 const HEAD = (title: string) => html`<meta charset="utf-8">
 ${THEME_SCRIPT}

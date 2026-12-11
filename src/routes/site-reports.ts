@@ -9,7 +9,7 @@ import { one } from '../db.js';
 import { siteReport } from '../forms/site-report.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
-import { html, jsonForScript, raw } from '../lib/html.js';
+import { formConfigScript, html } from '../lib/html.js';
 import { ensurePdf, getSubmission, pdfFileName, refreshExcel, type SubmissionRow } from '../lib/submissions.js';
 import { imageInfo } from '../site-report/image.js';
 import {
@@ -84,7 +84,7 @@ async function state(sub: SubmissionRow) {
 
 async function editorPage(cfg: Record<string, unknown>): Promise<string> {
   const page = await formPage(siteReport, companyOf(cfg.company));
-  return page.replace('<!--FORM_CONFIG-->', raw(`<script>window.TALLY_FORM=${jsonForScript(cfg)};</script>`).value);
+  return page.replace('<!--FORM_CONFIG-->', formConfigScript(cfg));
 }
 
 const STATUS: Record<string, [string, string]> = {

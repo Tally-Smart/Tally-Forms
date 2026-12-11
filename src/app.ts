@@ -5,6 +5,7 @@ import fastifyStatic from '@fastify/static';
 import { config } from './config.js';
 import { registerAuth } from './auth.js';
 import { HttpError } from './lib/errors.js';
+import { registerSecurity } from './lib/security-headers.js';
 import publicRoutes from './routes/public.js';
 import authRoutes from './routes/auth.js';
 import adminPages from './routes/admin-pages.js';
@@ -38,12 +39,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(cookie);
   registerAuth(app);
 
-  app.addHook('onSend', async (_req, reply, payload) => {
-    reply.header('x-content-type-options', 'nosniff');
-    reply.header('referrer-policy', 'same-origin');
-    if (!reply.getHeader('x-frame-options')) reply.header('x-frame-options', 'SAMEORIGIN');
-    return payload;
-  });
+  // HSTS, Content-Security-Policy, no caching of private pages, cross-site change requests refused.
+  registerSecurity(app);
 
   app.setErrorHandler((err: any, req, reply) => {
     if (err instanceof HttpError) return reply.status(err.statusCode).send({ error: err.message, details: err.details });

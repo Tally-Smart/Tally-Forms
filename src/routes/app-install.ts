@@ -42,7 +42,7 @@ export const MANIFEST = {
 };
 
 // Bump when sw.js or the offline page changes, so browsers swap the old cache out.
-const CACHE = 'tally-offline-v2';
+const CACHE = 'tally-offline-v3';
 
 // Drawn inline: the offline page cannot fetch anything else from the server.
 const ICON_SVG = fs.readFileSync(path.join(config.publicDir, 'assets', 'app', 'icon.svg'), 'utf8').replace('<svg ', '<svg width="64" height="64" aria-hidden="true" ');
@@ -123,9 +123,9 @@ button:hover{background:#B80000}
   ${ICON_SVG}
   <h1>You're offline</h1>
   <p>Tally Smart Portal needs an internet connection. A form you were filling in keeps its saved draft on this device, so you can carry on once you are back online.</p>
-  <button type="button" onclick="location.reload()">Try again</button>
+  <button type="button" id="retry">Try again</button>
 </div>
-<script>addEventListener('online', () => location.reload());</script>
+<script>addEventListener('online', () => location.reload()); document.getElementById('retry').addEventListener('click', () => location.reload());</script>
 </body></html>`;
 
 export default async function appInstallRoutes(app: FastifyInstance) {
@@ -141,5 +141,12 @@ export default async function appInstallRoutes(app: FastifyInstance) {
       .send(SERVICE_WORKER),
   );
 
-  app.get('/offline', async (_req, reply) => reply.type('text/html; charset=utf-8').header('cache-control', 'no-cache').send(OFFLINE_PAGE()));
+  app.get('/offline', async (_req, reply) =>
+    reply
+      .type('text/html; charset=utf-8')
+      .header('cache-control', 'no-cache')
+      // Shown from the app's cache with no network, so its one small script and style are inline (no user data here).
+      .header('content-security-policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'")
+      .send(OFFLINE_PAGE()),
+  );
 }

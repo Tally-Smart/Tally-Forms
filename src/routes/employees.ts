@@ -201,9 +201,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
         <button type="button" class="btn btn-ghost emp-all" data-open="1">Open all</button>
       </div>
       <div class="emp-list">${rows.length ? rows.map(card) : html`<p class="muted">No users yet.</p>`}</div>
-      <script>${raw(`(function(){var i=document.querySelector('.emp-find'),b=document.querySelector('.emp-all');if(!i)return;
-i.addEventListener('input',function(){var q=i.value.trim().toLowerCase();document.querySelectorAll('.emp').forEach(function(c){c.hidden=q&&c.dataset.name.indexOf(q)<0})});
-b.addEventListener('click',function(){var o=b.dataset.open==='1';document.querySelectorAll('.emp').forEach(function(c){c.open=o});b.dataset.open=o?'0':'1';b.textContent=o?'Close all':'Open all'})})()`)}</script>`;
+      <script src="/assets/emp-find.js"></script>`;
     return sendPage(reply, adminPage({ title: 'Employees', kicker: 'Manager portal', active: 'manager', user, body, scripts: ['/assets/employee-docs.js'] }));
   });
 

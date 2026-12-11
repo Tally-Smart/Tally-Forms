@@ -3,7 +3,7 @@ import { config } from '../config.js';
 import { FORMS, getForm } from '../forms/registry.js';
 import { normalizeSubmission } from '../forms/validate.js';
 import { HttpError } from '../lib/errors.js';
-import { html, jsonForScript, raw } from '../lib/html.js';
+import { formConfigScript, html } from '../lib/html.js';
 import { SlidingWindow } from '../lib/rate-limit.js';
 import { createSubmission, emailTechnician, processSubmission, technicianEmail } from '../lib/submissions.js';
 import { cleanCallout, createCallout, processCallout } from '../callouts/model.js';
@@ -77,7 +77,7 @@ export default async function publicRoutes(app: FastifyInstance) {
       companyName: company.name,
       prefill: def.fields.filter((f) => f.prefill).map((f) => ({ name: f.name, label: f.label })),
     };
-    const out = page.replace('<!--FORM_CONFIG-->', raw(`<script>window.TALLY_FORM=${jsonForScript(cfg)};</script>`).value);
+    const out = page.replace('<!--FORM_CONFIG-->', formConfigScript(cfg));
     return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(out);
   };
 
