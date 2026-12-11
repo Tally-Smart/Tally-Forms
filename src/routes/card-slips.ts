@@ -233,10 +233,10 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
                 : ''
             }
             <label class="fld"><span>Date of transaction</span><input type="date" name="tx_date" value="${s ? s.tx_date : today}" max="${today}" min="${addDays(today, -BACK_DAYS)}" required></label>
-            <label class="fld span"><span>Project name</span><input name="project" list="project-list" required maxlength="200" autocomplete="off" placeholder="Start typing to search Projects &amp; small jobs, or type any name" value="${v('project')}">
+            <label class="fld span" data-for="job"><span>Project name</span><span class="combo"><input name="project" required maxlength="200" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="project-menu" placeholder="Type part of the name, TALQ or PRJ number" value="${v('project')}"><div class="combo-menu" id="project-menu" role="listbox" hidden data-projects="${jsonForScript(projects)}"></div></span>
               <small class="muted proj-hint">Pick a project from the list to fill in its TALQ number. A project that isn't listed can be typed in; then fill in the TALQ number yourself.</small></label>
-            <datalist id="project-list" data-projects="${jsonForScript(projects)}">${projects.map((p) => html`<option value="${p.name}">${p.ref}${p.job_ref ? ` · ${p.job_ref}` : ''}</option>`)}</datalist>
-            <label class="fld"><span>TALQ / TS number</span><input name="job_ref" required maxlength="60" placeholder="e.g. TALQ 8518" value="${v('job_ref')}"></label>
+            <label class="fld" data-for="job"><span>TALQ / TS number</span><input name="job_ref" required maxlength="60" placeholder="e.g. TALQ 8518" value="${v('job_ref')}"></label>
+            <p class="muted fuel-job span" data-for="fuel-job" hidden>Fuel is not booked to a project: Project name and TALQ / TS number are saved as <b>Fuel</b>.</p>
             <label class="fld"><span>Rand value incl. VAT</span><span class="money"><b>R</b><input name="amount" required inputmode="decimal" maxlength="20" placeholder="176.10" autocomplete="off" value="${s ? (s.amount_cents / 100).toFixed(2) : ''}"></span></label>
             <label class="fld"><span>Supplier</span><input name="supplier" required maxlength="200" placeholder="e.g. Main Electric Wholesalers" value="${v('supplier')}"></label>
           </div>

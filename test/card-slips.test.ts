@@ -103,3 +103,13 @@ test('card holders form: several card boxes per employee; shared cards', async (
   assert.deepEqual(m.get('5040')?.map((u) => u.name), ['Chris', 'Thabo']);
   assert.deepEqual(m.get('1234')?.map((u) => u.name), ['Chris']);
 });
+
+test('fuel slips and claims book project and TALQ as "Fuel"', () => {
+  const r = cleanSlip({ ...base, kind: 'fuel', vehicle: 'Toyota Hilux', odo: '123456', project: '', job_ref: '' }, ['5040']);
+  assert.ok('slip' in r, JSON.stringify(r));
+  if ('slip' in r) { assert.equal(r.slip.project, 'Fuel'); assert.equal(r.slip.job_ref, 'Fuel'); }
+  const c = cleanSlip({ ...base, card_last4: '', kind: 'fuel', vehicle: 'Polo', odo: '1000', project: 'X job', job_ref: 'TALQ 1' }, 'claim');
+  if ('slip' in c) assert.equal(c.slip.project, 'Fuel'); else assert.fail(JSON.stringify(c));
+  const n = cleanSlip({ ...base, kind: 'other', project: '', job_ref: '' }, ['5040']);
+  assert.ok('errors' in n || !('slip' in n), 'a normal transaction still needs project + TALQ');
+});
