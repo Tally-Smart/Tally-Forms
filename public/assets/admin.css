@@ -23,7 +23,6 @@
 }
 :root[data-theme="dark"] .btn-dark:hover{background:#3A3A41}
 :root[data-theme="dark"] .btn-danger{border-color:#6B2323}
-:root[data-theme="dark"] .bar-top{border-bottom-color:#222227}
 *{box-sizing:border-box}
 body{margin:0;font:14px/1.5 var(--font-body);color:var(--text);background:var(--bg);-webkit-font-smoothing:antialiased}
 a{color:var(--red)}
@@ -31,10 +30,18 @@ code{background:var(--grey);padding:1px 6px;border-radius:5px;font-size:12.5px}
 .ico{flex:none}
 
 /* ---------- Top bar (as Tally Smart) ---------- */
-.bar-top{background:var(--bar);color:#fff;display:flex;align-items:center;gap:18px;padding:12px 22px;min-height:70px;flex-wrap:wrap;border-bottom:1px solid #26262B}
+/* Banner background (v0.1.68, option A): faint circuit traces on the right, fading out towards the logo,
+   a soft red glow behind the logo and a red line along the bottom. Tabs keep their own dark fill so they stay readable. */
+.bar-top{color:#fff;display:flex;align-items:center;gap:18px;padding:16px 24px;min-height:88px;flex-wrap:wrap;border-bottom:0;
+  background:
+    linear-gradient(90deg,rgba(20,20,22,.96) 0%,rgba(20,20,22,.80) 35%,rgba(20,20,22,.35) 70%,rgba(20,20,22,.15) 100%),
+    url("/assets/brand/banner-circuit.svg") right center/auto 100% repeat-x,
+    radial-gradient(600px 160px at 8% 100%,rgba(214,0,0,.28),transparent 70%),
+    linear-gradient(180deg,#18181B,#0E0E10);
+  box-shadow:inset 0 -2px 0 var(--red),0 4px 18px rgba(0,0,0,.25)}
 .logo{display:flex;align-items:center;gap:10px;text-decoration:none;color:#fff;margin-right:6px}
-.logo img{height:32px;width:auto}
-.logo span{font:700 16px var(--font-head);white-space:nowrap}
+.logo img{height:38px;width:auto}
+.logo span{font:700 18px var(--font-head);white-space:nowrap}
 .logo b{color:#fff;font-weight:800}
 .logo b em{font-style:normal;color:#E0312F}
 .logo span{color:#C9C9CF}
@@ -192,7 +199,9 @@ textarea{width:100%;resize:vertical;line-height:1.5}
 .toast.ok{border-left-color:#22C55E}
 
 @media (max-width:860px){
-  .bar-top{gap:8px;padding:10px 12px}
+  .bar-top{gap:8px;padding:12px 12px 14px;min-height:0}
+  .logo img{height:34px}
+  .logo span{font-size:17px}
   .nav a{padding:8px 11px;font-size:13.5px;gap:7px}
   .nav a .ico{width:16px;height:16px}
   .nav a.ico-only{padding:8px 9px}
