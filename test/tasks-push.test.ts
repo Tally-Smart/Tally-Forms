@@ -9,7 +9,7 @@ const C = '33333333-3333-3333-3333-333333333333';
 
 test('fallback wording without task details: no title or names, and it links to the task', () => {
   const p = payloadFor('assigned', 'abc-123', { number: 12, title: 'Replace NVR', actor: 'Chris' }).generic;
-  assert.equal(p.title, 'Tally Portal');
+  assert.equal(p.title, 'Tally Smart Portal');
   assert.equal(p.body, 'You have a new task');
   assert.equal(p.url, '/admin/tasks/abc-123');
   assert.equal(p.tag, 'task-abc-123');
@@ -90,7 +90,7 @@ test('service worker: a push always shows a notification, and tapping it opens o
     await p;
   };
   await run('push', { data: { json: () => payloadFor('assigned', 't1').generic } });
-  assert.equal(shown[0].title, 'Tally Portal');
+  assert.equal(shown[0].title, 'Tally Smart Portal');
   assert.equal(shown[0].opts.body, 'You have a new task');
   assert.equal(shown[0].opts.tag, 'task-t1');
   await run('push', { data: { json: () => ({ url: 'https://evil.example/x' }) } });

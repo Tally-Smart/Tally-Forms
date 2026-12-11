@@ -1,4 +1,4 @@
-/* Tally Portal: the Credit card slip form (fuel or other items, photos of invoice and card slip). Needs admin.js first. */
+/* Tally Smart Portal: the Credit card slip form (fuel or other items, photos of invoice and card slip). Needs admin.js first. */
 (function () {
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];

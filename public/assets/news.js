@@ -1,4 +1,4 @@
-/* Tally Portal: picture for a News of the week post (Manager portal). Needs admin.js first.
+/* Tally Smart Portal: picture for a News of the week post (Manager portal). Needs admin.js first.
    The picture is shrunk here (longest side 1600 px, JPEG) and sent as a data: URL in the hidden "image" field;
    "image_remove" = 1 takes the saved picture off. The manager picks Banner (wide strip on top) or Picture (under the text). */
 (function () {

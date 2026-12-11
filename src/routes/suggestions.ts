@@ -102,7 +102,7 @@ export default async function suggestionRoutes(app: FastifyInstance) {
       <div class="stats">
         ${statCard({ value: c.open, label: 'Open', sub: c.total ? `of ${c.total} suggestions` : 'nothing suggested yet', part: c.open, whole: Math.max(c.total, 1), tone: 'amber' })}
         ${statCard({ value: c.fresh, label: 'New', sub: c.fresh ? 'waiting for the developer' : 'all looked at', part: c.fresh, whole: Math.max(c.total, 1), tone: c.fresh ? 'red' : 'grey' })}
-        ${statCard({ value: c.implemented, label: 'Implemented', sub: 'live in Tally Forms', part: c.implemented, whole: Math.max(c.total, 1), tone: 'green' })}
+        ${statCard({ value: c.implemented, label: 'Implemented', sub: 'live in Tally Smart Portal', part: c.implemented, whole: Math.max(c.total, 1), tone: 'green' })}
         ${statCard({ value: c.mine, label: 'Yours', sub: 'suggestions you made', part: c.mine, whole: Math.max(c.total, 1), tone: 'grey' })}
       </div>
       <p class="hint">Suggest a new form, or a change to one we already have. ${developer ? html`<b>${developer}</b> (developer) reviews each suggestion and updates its status here.` : 'The developer reviews each suggestion and updates its status here.'}

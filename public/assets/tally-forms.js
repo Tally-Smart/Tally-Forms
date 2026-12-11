@@ -261,9 +261,10 @@
       if (!list.children.length) list.innerHTML = '<li class="none">Nothing filled in yet — the client gets a blank form. Fill in the job details first to pre-fill them.</li>';
       const link = url.toString();
       $('.share-url', modal).value = link;
-      const text = `Please complete the Tally Solutions ${cfg.title} form: ${link}`;
+      const co = cfg.companyName || 'Tally Solutions';
+      const text = `Please complete the ${co} ${cfg.title} form: ${link}`;
       $('[data-wa]', modal).href = 'https://wa.me/?text=' + encodeURIComponent(text);
-      $('[data-mail]', modal).href = `mailto:?subject=${encodeURIComponent('Tally Solutions – ' + cfg.title)}&body=${encodeURIComponent(text)}`;
+      $('[data-mail]', modal).href = `mailto:?subject=${encodeURIComponent(co + ' – ' + cfg.title)}&body=${encodeURIComponent(text)}`;
       modal.hidden = false;
     });
     $('[data-copy]', modal).addEventListener('click', async () => {
@@ -289,7 +290,9 @@
       sectionNav(form);
 
       // Draft
-      const key = 'tally-draft:' + opts.key;
+      // Each group company's copy of a form keeps its own draft (Tally Solutions keeps the old key).
+      const co = (window.TALLY_FORM || {}).company;
+      const key = 'tally-draft:' + opts.key + (co && co !== 'tally-solutions' ? ':' + co : '');
       const saveBtn = $('[data-save]');
       if (saveBtn) saveBtn.addEventListener('click', () => {
         localStorage.setItem(key, JSON.stringify({ at: Date.now(), data: collect(form) }));
@@ -406,7 +409,7 @@
           const res = await fetch(`/api/forms/${encodeURIComponent(cfg.slug)}/submissions`, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ ...extra, data, hp: hp.value, ms: Date.now() - started }),
+            body: JSON.stringify({ ...extra, data, company: cfg.company, hp: hp.value, ms: Date.now() - started }),
           });
           const out = await res.json().catch(() => ({}));
           if (!res.ok) {

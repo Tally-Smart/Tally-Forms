@@ -180,7 +180,7 @@ export async function ensureDeveloper(log?: (m: string) => void): Promise<void> 
 
 // ------------------------------------------------------------------ Excel
 
-export const SUGGESTIONS_EXCEL_NAME = 'Tally Forms - Suggestions.xlsx';
+export const SUGGESTIONS_EXCEL_NAME = 'Tally Smart Portal - Suggestions.xlsx';
 
 export async function suggestionsWorkbook(): Promise<ExcelJS.Workbook> {
   const rows = (
@@ -191,7 +191,7 @@ export async function suggestionsWorkbook(): Promise<ExcelJS.Workbook> {
   ).rows;
   const sa = (d: Date) => new Date(d.getTime() + 2 * 3600_000); // Excel has no time zones: South African time
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'Tally Forms';
+  wb.creator = 'Tally Smart Portal';
   wb.created = new Date();
   const ws = wb.addWorksheet('Suggestions', { views: [{ state: 'frozen', ySplit: 1, xSplit: 1 }] });
   ws.columns = [

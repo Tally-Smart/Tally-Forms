@@ -441,11 +441,11 @@ export function leaveMail(l: LeaveRow, kind: LeaveMailKind, link: string, change
   const first = (s: string) => s.split(/\s+/)[0] || 'there';
   const head =
     kind === 'new'
-      ? { subject: `Leave request ${ref} – ${l.employee_name}, ${typeLabel(l)}`, title: 'Leave request', hi: 'Hi', intro: `${l.employee_name} has applied for leave. Please accept or deny it in Tally Forms.` }
+      ? { subject: `Leave request ${ref} – ${l.employee_name}, ${typeLabel(l)}`, title: 'Leave request', hi: 'Hi', intro: `${l.employee_name} has applied for leave. Please accept or deny it in Tally Smart Portal.` }
       : kind === 'manager_edited'
         ? { subject: `Your leave request ${ref} was corrected`, title: 'Leave corrected', hi: `Hi ${first(l.employee_name)}`, intro: `${l.decided_by_name && l.status !== 'in_review' ? l.decided_by_name : 'The manager'} corrected your leave request. The details below are now on record${l.status === 'in_review' ? '; it is still waiting for a decision' : ` and it is still ${STATUSES[l.status].toLowerCase()}`}.` }
       : kind === 'edited'
-        ? { subject: `Leave request ${ref} changed – ${l.employee_name}, ${typeLabel(l)}`, title: 'Leave request changed', hi: 'Hi', intro: `${l.employee_name} changed this leave request, so it is back in review. Please accept or deny it again in Tally Forms.` }
+        ? { subject: `Leave request ${ref} changed – ${l.employee_name}, ${typeLabel(l)}`, title: 'Leave request changed', hi: 'Hi', intro: `${l.employee_name} changed this leave request, so it is back in review. Please accept or deny it again in Tally Smart Portal.` }
       : kind === 'cancelled'
         ? { subject: `Leave request ${ref} cancelled – ${l.employee_name}`, title: 'Leave cancelled', hi: 'Hi', intro: `${l.employee_name} cancelled this leave request. Nothing more is needed.` }
         : {
@@ -466,7 +466,7 @@ export function leaveMail(l: LeaveRow, kind: LeaveMailKind, link: string, change
   if ((kind === 'new' || kind === 'edited') && l.short_notice) lines.push(['Notice', `Less than ${NOTICE_DAYS} days' notice`]);
   if (kind === 'decided' && l.manager_note) lines.push(['Manager note', l.manager_note]);
   if (changes) lines.push(['What changed', changes]);
-  const text = `${head.hi},\n\n${head.intro}\n\n${lines.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\nOpen it: ${link}\n\nTally Forms\n`;
+  const text = `${head.hi},\n\n${head.intro}\n\n${lines.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\nOpen it: ${link}\n\nTally Smart Portal\n`;
   const colour = kind === 'decided' ? (l.status === 'accepted' ? '#15803D' : '#B91C1C') : '#D60000';
   const htmlBody = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#18181B;max-width:600px">
     <div style="background:#1E1E21;color:#fff;padding:14px 18px;border-bottom:5px solid ${colour}">
@@ -479,7 +479,7 @@ export function leaveMail(l: LeaveRow, kind: LeaveMailKind, link: string, change
       .map(([k, v]) => `<tr><td style="padding:3px 14px 3px 0;color:#6B6B74;font-size:12px;text-transform:uppercase;vertical-align:top">${esc(k)}</td><td style="padding:3px 0;font-weight:bold;white-space:pre-wrap">${esc(v)}</td></tr>`)
       .join('')}</table>
     <p><a href="${esc(link)}" style="display:inline-block;background:#D60000;color:#fff;text-decoration:none;font-weight:bold;padding:10px 16px;border-radius:6px">Open ${esc(ref)}</a></p>
-    <p style="color:#6B6B74;font-size:12px">Tally Forms</p></div>`;
+    <p style="color:#6B6B74;font-size:12px">Tally Smart Portal</p></div>`;
   return { subject: head.subject, text, html: htmlBody };
 }
 
@@ -500,14 +500,14 @@ export async function emailLeave(l: LeaveRow, kind: LeaveMailKind, pdf: { name: 
 
 // ------------------------------------------------------------------ Excel report
 
-export const LEAVE_EXCEL_NAME = 'Tally Forms - Leave.xlsx';
+export const LEAVE_EXCEL_NAME = 'Tally Smart Portal - Leave.xlsx';
 
 export async function leaveWorkbook(): Promise<ExcelJS.Workbook> {
   const rows = (await query<LeaveRow>('SELECT * FROM leave_requests ORDER BY off_start, number')).rows;
   const sa = (d: Date) => new Date(d.getTime() + 2 * 3600_000); // Excel has no time zones: South African time
   const day = (d: Date) => new Date(`${isoOf(d)}T00:00:00Z`);
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'Tally Forms';
+  wb.creator = 'Tally Smart Portal';
   wb.created = new Date();
   const styleHead = (ws: ExcelJS.Worksheet) => {
     const head = ws.getRow(1);

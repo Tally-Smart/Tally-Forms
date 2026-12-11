@@ -33,9 +33,11 @@ code{background:var(--grey);padding:1px 6px;border-radius:5px;font-size:12.5px}
 /* ---------- Top bar (as Tally Smart) ---------- */
 .bar-top{background:var(--bar);color:#fff;display:flex;align-items:center;gap:18px;padding:10px 20px;min-height:60px;flex-wrap:wrap;border-bottom:1px solid #26262B}
 .logo{display:flex;align-items:center;gap:10px;text-decoration:none;color:#fff;margin-right:6px}
-.logo img{height:28px;width:28px;border-radius:50%;background:#fff}
+.logo img{height:28px;width:auto}
 .logo span{font:700 15px var(--font-head);white-space:nowrap}
-.logo b{color:var(--red-bright);font-weight:800}
+.logo b{color:#fff;font-weight:800}
+.logo b em{font-style:normal;color:#E0312F}
+.logo span{color:#C9C9CF}
 .nav{display:flex;gap:4px;flex-wrap:wrap}
 /* Tabs are red-outlined buttons; only the open tab is filled red. */
 .nav a{display:inline-flex;align-items:center;gap:7px;color:var(--bar-text);text-decoration:none;font:700 13px var(--font-head);padding:8px 13px;border-radius:var(--radius-sm);border:1px solid rgba(214,0,0,.45);background:linear-gradient(180deg,#232327,#1B1B1F);box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 2px 6px rgba(0,0,0,.45);transition:background .15s,color .15s,border-color .15s,box-shadow .15s}
@@ -164,15 +166,24 @@ textarea{width:100%;resize:vertical;line-height:1.5}
 .docframe{width:100%;height:calc(100vh - 120px);min-height:700px;border:1px solid var(--line);border-radius:var(--radius);background:#fff}
 
 /* ---------- Login ---------- */
-.login-body{display:grid;place-items:center;min-height:100vh;padding:16px;background:var(--bg)}
-.login{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-.login-head{background:var(--bar);color:#fff;padding:26px 28px 22px;text-align:center}
-.login-head img{height:56px;display:block;margin:0 auto 12px}
-.login-head h1{margin:0;font:700 20px var(--font-head)}
-.login-head h1 b{color:var(--red-bright);font-weight:800}
-.login-head span{color:#9A9AA2;font-size:13px}
-.login-form{padding:24px 28px 28px;display:grid;gap:14px}
+/* Sign-in: Tally Smart look (as the Building Monitoring sign-in), dark in both themes */
+.login-body{display:grid;place-items:center;min-height:100vh;padding:16px;background:radial-gradient(1200px 600px at 50% -10%,#2A2A2E 0%,#141416 60%)}
+.login{width:100%;max-width:420px;background:#232325;border:1px solid #333338;border-top:3px solid #E0312F;border-radius:16px;overflow:hidden;color:#ECECEF;box-shadow:0 20px 50px rgba(0,0,0,.45)}
+.login-head{padding:30px 30px 6px;text-align:center}
+.login-head .login-mark{height:74px;display:block;margin:0 auto 14px}
+.login-head .wordmark b{display:block;font:800 22px var(--font-head);color:#fff;letter-spacing:.2px}
+.login-head .wordmark em{font-style:normal;color:#E0312F}
+.login-head .wordmark small{display:block;color:#A1A1AA;font-size:12.5px;letter-spacing:1.6px;margin-top:2px}
+.login-rule{width:56px;border:0;border-top:2px solid #E0312F;margin:18px auto}
+.login-head h1{margin:0;font:800 21px var(--font-head);color:#fff}
+.login-head span{color:#A1A1AA;font-size:13px}
+.login-form{padding:20px 30px 30px;display:grid;gap:14px}
+.login-form .fld span{color:#C9C9CF}
+.login-form input{background:#1A1A1C;border-color:#3A3A40;color:#fff}
+.login-form input:focus{border-color:#E0312F;box-shadow:0 0 0 3px rgba(224,49,47,.25)}
 .login-form .btn{justify-content:center;padding:12px}
+.login-form .btn-primary{border-radius:999px;background:#E0312F}
+.login-form .btn-primary:hover{background:#C62624}
 
 /* ---------- Toast ---------- */
 .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,160%);background:var(--ink);color:#fff;padding:12px 18px;font-weight:500;font-size:14px;border-radius:var(--radius);transition:transform .3s,visibility .3s;z-index:50;border-left:4px solid var(--red);max-width:90vw;visibility:hidden}
@@ -730,3 +741,14 @@ a.shot{display:block;text-decoration:none;color:inherit}
 .news-pic .news-pic-acts span,.news-pic .news-style span{font:inherit;letter-spacing:normal;text-transform:none;color:inherit}
 .news-pic .news-style-opt>span:last-child{font-weight:600}
 .news-pic>span small{text-transform:none;letter-spacing:normal;font-weight:500}
+
+/* Group company pill (Tally Solutions, Amabutho, TS Networking) and Forms & Links group headings */
+.pill.co{background:var(--grey);color:var(--grey-text);white-space:nowrap}
+.pill.co-amabutho{background:#E8F0FE;color:#1E3A8A}
+.pill.co-ts-networking{background:#E7F7EF;color:#14532D}
+:root[data-theme="dark"] .pill.co-amabutho{background:#18233D;color:#A5C0FF}
+:root[data-theme="dark"] .pill.co-ts-networking{background:#132A1E;color:#86EFAC}
+.company-group{margin:0 0 26px}
+.company-group + .company-group{padding-top:6px;border-top:1px solid var(--line)}
+.group-h{display:flex;align-items:center;gap:10px;margin:14px 0 12px;font:800 17px var(--font-head)}
+.group-h::before{content:"";width:4px;height:18px;border-radius:2px;background:var(--red)}

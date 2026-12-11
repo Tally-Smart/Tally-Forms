@@ -1,3 +1,4 @@
+import { COMPANIES, DEFAULT_COMPANY, companyOf, formPath, getCompany, type Company } from '../companies.js';
 import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import { canManageUsers, idleMinutesText } from '../auth.js';
@@ -13,7 +14,7 @@ import { html, raw } from '../lib/html.js';
 import { getRecipients } from '../lib/settings.js';
 import { addonSettingsCard } from '../addons/registry.js';
 import { dataWithoutSignatureImages, ensurePdf, getSubmission, pdfFileName, refreshExcel, renderDocument, submissionTitle, technicianEmail } from '../lib/submissions.js';
-import { adminPage, badge, fmtDateTime, formTabs, icon, loginPage, statCard } from '../views/layout.js';
+import { adminPage, badge, fmtDateTime, formTabs, icon, loginPage, statCard, companyPill } from '../views/layout.js';
 import { ownerName } from './site-reports.js';
 import { pageUser, sendPage } from '../lib/pages.js';
 
@@ -139,7 +140,7 @@ export default async function adminPages(app: FastifyInstance) {
   });
 
   // ------------------------------------------------------------------ submissions
-  app.get<{ Querystring: { form?: string; q?: string; from?: string; to?: string; page?: string; status?: string; client?: string; person?: string; extra?: string; sort?: string } }>('/admin/submissions', async (req, reply) => {
+  app.get<{ Querystring: { form?: string; q?: string; from?: string; to?: string; page?: string; status?: string; client?: string; person?: string; extra?: string; sort?: string; co?: string } }>('/admin/submissions', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
     const def = getForm(req.query.form ?? '') ?? FORMS[0];
@@ -156,10 +157,16 @@ export default async function adminPages(app: FastifyInstance) {
     const extra = opts.extra?.options.includes(req.query.extra ?? '') ? req.query.extra! : '';
     const sorts = sortOptions(def.slug);
     const sort = sorts.find((x) => x.key === (req.query.sort ?? '')) ?? sorts[0];
-    const filtered = !!(q || from || to || statusKey || client || person || extra);
+    // Which company in the Tally Solutions group (Tally Solutions, Amabutho, TS Networking).
+    const co = getCompany(req.query.co)?.id ?? '';
+    const filtered = !!(q || from || to || statusKey || client || person || extra || co);
 
     const where = ['form_slug = $1'];
     const params: unknown[] = [def.slug];
+    if (co) {
+      params.push(co);
+      where.push(`company = $${params.length}`);
+    }
     const words = q.toLowerCase().split(/\s+/).filter(Boolean).map((w) => `%${w.replace(/[\\%_]/g, (c) => '\\' + c)}%`);
     if (words.length) {
       params.push(words);
@@ -183,7 +190,7 @@ export default async function adminPages(app: FastifyInstance) {
     const w = where.join(' AND ');
     const total = (await query<{ n: number }>(`SELECT count(*)::int AS n FROM submissions WHERE ${w}`, params)).rows[0].n;
     const rows = (
-      await query(`SELECT id, reference, created_at, ${dataWithoutSignatureImages()} AS data, email_status, status FROM submissions WHERE ${w} ORDER BY ${sort.sql} LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`, params)
+      await query(`SELECT id, reference, company, created_at, ${dataWithoutSignatureImages()} AS data, email_status, status FROM submissions WHERE ${w} ORDER BY ${sort.sql} LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`, params)
     ).rows;
     const counts = new Map((await query<{ form_slug: string; n: number }>('SELECT form_slug, count(*)::int AS n FROM submissions GROUP BY form_slug')).rows.map((r) => [r.form_slug, r.n]));
     const s = (
@@ -199,7 +206,7 @@ export default async function adminPages(app: FastifyInstance) {
     ).rows[0];
     const unsent = s.total - s.sent - s.review - s.draft;
     const pages =Math.max(1, Math.ceil(total / PAGE_SIZE));
-    const qs = (p: number) => `?${new URLSearchParams({ form: def.slug, q, from, to, status: statusKey, client, person, extra, sort: sort.key, page: String(p) })}`;
+    const qs = (p: number) => `?${new URLSearchParams({ form: def.slug, q, from, to, status: statusKey, co, client, person, extra, sort: sort.key, page: String(p) })}`;
     // Choices for the Client and Technician dropdowns: the names already used on this form.
     const distinct = async (field: string) =>
       (
@@ -254,6 +261,10 @@ export default async function adminPages(app: FastifyInstance) {
               .filter(([, f]) => def.kind === 'site-report' || !f.siteReportOnly)
               .map(([k, f]) => html`<option value="${k}" ${k === statusKey ? raw('selected') : ''}>${f.label}</option>`)}
           </select></label>
+          <label class="fld"><span>Group company</span><select name="co" data-autosubmit>
+            <option value="">All group companies</option>
+            ${COMPANIES.map((c) => html`<option value="${c.id}" ${c.id === co ? raw('selected') : ''}>${c.name}</option>`)}
+          </select></label>
           ${pickSelect('client', opts.client, clientChoices, client)}
           ${pickSelect('person', opts.person, personChoices, person)}
           ${opts.extra ? pickSelect('extra', opts.extra, opts.extra.options, extra) : ''}
@@ -265,12 +276,13 @@ export default async function adminPages(app: FastifyInstance) {
       </form>
       <p class="muted">${total} ${total === 1 ? 'submission' : 'submissions'}${filtered ? ' match' : ''}${sort.key ? ` · sorted ${sort.label.charAt(0).toLowerCase() + sort.label.slice(1)}` : ''}</p>
       <div class="table-wrap"><table class="grid">
-        <thead><tr><th>Reference</th><th>Submitted</th>${def.listColumns.map((c) => html`<th>${columnLabel(def, c)}</th>`)}<th>Email</th><th></th></tr></thead>
+        <thead><tr><th>Reference</th><th>Group company</th><th>Submitted</th>${def.listColumns.map((c) => html`<th>${columnLabel(def, c)}</th>`)}<th>Email</th><th></th></tr></thead>
         <tbody>${
           rows.length
             ? rows.map(
                 (r) => html`<tr data-href="/admin/submissions/${r.id}">
                   <td><a href="/admin/submissions/${r.id}" class="ref">${r.reference}</a></td>
+                  <td>${companyPill(r.company)}</td>
                   <td class="nowrap">${fmtDateTime(r.created_at)}</td>
                   ${def.listColumns.map((c) => html`<td>${cell(r, c)}</td>`)}
                   <td>${badge(r.email_status)}</td>
@@ -282,7 +294,7 @@ export default async function adminPages(app: FastifyInstance) {
                         : html`<a href="/admin/submissions/${r.id}/pdf" target="_blank" rel="noopener">PDF</a>`
                   }</td></tr>`,
               )
-            : html`<tr><td colspan="${def.listColumns.length + 4}" class="empty">No submissions${filtered ? ' match your search and filters' : ' yet'}.</td></tr>`
+            : html`<tr><td colspan="${def.listColumns.length + 5}" class="empty">No submissions${filtered ? ' match your search and filters' : ' yet'}.</td></tr>`
         }</tbody></table></div>
       ${pages > 1 ? html`<div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="${qs(page - 1)}">← Newer</a>` : ''}<span>Page ${page} of ${pages}</span>${page < pages ? html`<a class="btn btn-ghost" href="${qs(page + 1)}">Older →</a>` : ''}</div>` : ''}`;
     return sendPage(reply, adminPage({ title: 'Submissions', active: 'submissions', user, body }));
@@ -354,7 +366,7 @@ export default async function adminPages(app: FastifyInstance) {
         ${techBox}
       </div>
       <iframe class="docframe" src="/admin/submissions/${sub.id}/document" title="${def.title} ${sub.reference}"></iframe>`;
-    return sendPage(reply, adminPage({ title: `${sub.reference} · ${submissionTitle(def, sub.data)}`, kicker: def.title, active: 'submissions', user, body }));
+    return sendPage(reply, adminPage({ title: `${sub.reference} · ${submissionTitle(def, sub.data)}`, kicker: `${companyOf(sub.company).name} · ${def.title}`, active: 'submissions', user, body }));
   });
 
   app.get<{ Params: { id: string } }>('/admin/submissions/:id/edit', async (req, reply) => {
@@ -382,7 +394,7 @@ export default async function adminPages(app: FastifyInstance) {
             data-confirm="Make the final submit? The reference is fixed, the PDF is made and the form can no longer be edited.">Final submit</button>
         </div>
       </form>`;
-    return sendPage(reply, adminPage({ title: `Review ${sub.reference} · ${submissionTitle(def, sub.data)}`, kicker: def.title, active: 'submissions', user, body }));
+    return sendPage(reply, adminPage({ title: `Review ${sub.reference} · ${submissionTitle(def, sub.data)}`, kicker: `${companyOf(sub.company).name} · ${def.title}`, active: 'submissions', user, body }));
   });
 
   app.get<{ Params: { id: string } }>('/admin/submissions/:id/document', async (req, reply) => {
@@ -430,10 +442,12 @@ export default async function adminPages(app: FastifyInstance) {
   app.get('/admin/forms', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
-    const cards = FORMS.map((def) => {
+    // One group per company in the Tally Solutions group, each with its own copy of every form (v0.1.59).
+    const cards = (co: Company) => FORMS.map((def) => {
       const signIn = def.kind === 'site-report';
-      const href = signIn ? '/admin/site-reports/new' : `/f/${def.slug}`;
-      const link = signIn ? `${config.publicUrl}/admin/site-reports` : `${config.publicUrl}/f/${def.slug}`;
+      const startUrl = `/admin/site-reports/new${co.id === DEFAULT_COMPANY ? '' : `?company=${co.id}`}`;
+      const href = signIn ? startUrl : formPath(co.id, def.slug);
+      const link = signIn ? `${config.publicUrl}${startUrl}` : `${config.publicUrl}${formPath(co.id, def.slug)}`;
       return html`<div class="choice">
         <span class="kick">${def.prefix}${signIn ? ' · Sign-in needed' : ''}</span><h2>${def.title}</h2><p>${def.description}</p>
         <ul>${def.sections.map((sec) => html`<li>${sec.title}</li>`)}</ul>
@@ -442,9 +456,9 @@ export default async function adminPages(app: FastifyInstance) {
           <button type="button" class="btn btn-ghost" data-copy="${link}">Copy link</button>
         </div></div>`;
     });
-    const body = html`<p class="hint">The same forms as on the public page (${config.publicUrl}). Open one or copy its link to send to a client.${
+    const body = html`<p class="hint">The same forms as on the public page (${config.publicUrl}), one set for each company in the Tally Solutions group. Open one or copy its link to send to a client.${
       user.isManager ? html` Who gets emailed and pre-filled links are under <a href="/admin/form-settings">Manager portal › Form settings</a>.` : ''
-    }</p><div class="choose">${cards}</div>`;
+    }</p>${COMPANIES.map((co) => html`<section class="company-group"><h2 class="group-h">${co.name}</h2><div class="choose">${cards(co)}</div></section>`)}`;
     return sendPage(reply, adminPage({ title: 'Forms & Links', active: 'forms', user, body }));
   });
 
@@ -474,7 +488,9 @@ export default async function adminPages(app: FastifyInstance) {
               <div class="prefill" data-base="${link}" data-title="${def.title}">
                 <h3>Pre-filled link</h3>
                 <p class="hint">Fill in the job details. The client gets a link with these already filled in. Technicians can also do this from the form itself with <b>Share link</b>.</p>
-                <div class="pf-grid">${def.fields
+                <div class="pf-grid"><label class="fld"><span>Group company</span><select data-co>${COMPANIES.map(
+                  (co) => html`<option value="${config.publicUrl}${formPath(co.id, def.slug)}">${co.name}</option>`,
+                )}</select></label>${def.fields
                   .filter((f) => f.prefill)
                   .map((f) =>
                     f.type === 'select'

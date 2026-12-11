@@ -84,7 +84,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(addonRoutes);
 
   app.setNotFoundHandler((req, reply) => {
-    if (req.method === 'GET' && !req.url.startsWith('/api/')) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/">Tally Forms</a></p>');
+    if (req.method === 'GET' && !req.url.startsWith('/api/')) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/">Tally Smart Portal</a></p>');
     return reply.status(404).send({ error: 'Not found' });
   });
   return app;

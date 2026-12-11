@@ -248,7 +248,7 @@ export function overtimeMail(o: OvertimeRow, days: OvertimeDay[], kind: Overtime
   const ok = o.status === 'accepted';
   const head =
     kind === 'new'
-      ? { subject: `Overtime request ${ref} – ${o.employee_name}, ${fmtHours(o.minutes)}`, title: 'Overtime request', hi: 'Hi', intro: `${o.employee_name} has asked for overtime. Please accept or deny it in Tally Forms.` }
+      ? { subject: `Overtime request ${ref} – ${o.employee_name}, ${fmtHours(o.minutes)}`, title: 'Overtime request', hi: 'Hi', intro: `${o.employee_name} has asked for overtime. Please accept or deny it in Tally Smart Portal.` }
       : kind === 'cancelled'
         ? { subject: `Overtime request ${ref} cancelled – ${o.employee_name}`, title: 'Overtime cancelled', hi: 'Hi', intro: `${o.employee_name} cancelled this overtime request. Nothing more is needed.` }
         : {
@@ -267,7 +267,7 @@ export function overtimeMail(o: OvertimeRow, days: OvertimeDay[], kind: Overtime
   ];
   if (kind === 'decided' && o.manager_note) lines.push(['Manager note', o.manager_note]);
   const dayLine = (d: OvertimeDay) => `${fmtDay(d.work_date)}  ${d.start_time}–${d.end_time}${d.break_minutes ? `, ${d.break_minutes} min break` : ''}  ${fmtHours(d.minutes)}  ${rateText(d.rate)} (${d.day_note})`;
-  const text = `${head.hi},\n\n${head.intro}\n\n${lines.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\nDays:\n${days.map(dayLine).join('\n')}\n\nOpen it: ${link}\n\nTally Forms\n`;
+  const text = `${head.hi},\n\n${head.intro}\n\n${lines.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\nDays:\n${days.map(dayLine).join('\n')}\n\nOpen it: ${link}\n\nTally Smart Portal\n`;
   const colour = kind === 'decided' ? (ok ? '#15803D' : '#B91C1C') : '#D60000';
   const td = 'padding:4px 10px 4px 0;border-top:1px solid #E4E4E7;font-size:13px';
   const htmlBody = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#18181B;max-width:600px">
@@ -284,7 +284,7 @@ export function overtimeMail(o: OvertimeRow, days: OvertimeDay[], kind: Overtime
       .map((d) => `<tr><td style="${td}">${esc(fmtDay(d.work_date))}</td><td style="${td}">${esc(`${d.start_time}–${d.end_time}`)}</td><td style="${td}">${d.break_minutes ? `${d.break_minutes} min` : '—'}</td><td style="${td};font-weight:bold">${esc(fmtHours(d.minutes))}</td><td style="${td}">${esc(`${rateText(d.rate)} ${d.day_note}`)}</td></tr>`)
       .join('')}</table>
     <p><a href="${esc(link)}" style="display:inline-block;background:#D60000;color:#fff;text-decoration:none;font-weight:bold;padding:10px 16px;border-radius:6px">Open ${esc(ref)}</a></p>
-    <p style="color:#6B6B74;font-size:12px">Tally Forms</p></div>`;
+    <p style="color:#6B6B74;font-size:12px">Tally Smart Portal</p></div>`;
   return { subject: head.subject, text, html: htmlBody };
 }
 
@@ -305,7 +305,7 @@ export async function emailOvertime(o: OvertimeRow, days: OvertimeDay[], kind: O
 
 // ------------------------------------------------------------------ Excel report
 
-export const OVERTIME_EXCEL_NAME = 'Tally Forms - Overtime.xlsx';
+export const OVERTIME_EXCEL_NAME = 'Tally Smart Portal - Overtime.xlsx';
 
 export async function overtimeWorkbook(): Promise<ExcelJS.Workbook> {
   const reqs = (await query<OvertimeRow>(`SELECT ${LIST_SELECT} ORDER BY o.number DESC`)).rows;
@@ -318,7 +318,7 @@ export async function overtimeWorkbook(): Promise<ExcelJS.Workbook> {
   const link = (id: string) => ({ text: 'Open', hyperlink: `${config.publicUrl}/admin/overtime/${id}` });
   const fill: Record<OvertimeStatus, string> = { in_review: 'FFE0F2FE', accepted: 'FFDCFCE7', denied: 'FFFEE2E2', cancelled: 'FFE4E4E7' };
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'Tally Forms';
+  wb.creator = 'Tally Smart Portal';
   wb.created = new Date();
   const styleHead = (ws: ExcelJS.Worksheet) => {
     const head = ws.getRow(1);

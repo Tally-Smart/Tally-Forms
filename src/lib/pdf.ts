@@ -26,14 +26,15 @@ function browser(): Promise<Browser> {
   return browserP;
 }
 
-export async function renderPdf(documentHtml: string, footerLeft: string): Promise<Buffer> {
+export async function renderPdf(documentHtml: string, footerLeft: string, companyLine = 'Tally Solutions (Pty) Ltd · www.tallysolutions.co.za'): Promise<Buffer> {
   const page = await (await browser()).newPage();
   try {
     await page.setJavaScriptEnabled(false);
     await page.setRequestInterception(true);
     page.on('request', (r) => (r.url().startsWith('data:') ? r.continue() : r.abort()));
     await page.setContent(documentHtml, { waitUntil: 'load', timeout: 30_000 });
-    const safe = footerLeft.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const safe = esc(footerLeft);
     const pdf = await page.pdf({
       format: 'A4',
       printBackground: true,
@@ -41,7 +42,7 @@ export async function renderPdf(documentHtml: string, footerLeft: string): Promi
       displayHeaderFooter: true,
       headerTemplate: '<span></span>',
       footerTemplate: `<div style="width:100%;font-size:7px;color:#888;padding:0 10mm;display:flex;justify-content:space-between;font-family:Arial">
-        <span>Tally Solutions (Pty) Ltd · www.tallysolutions.co.za</span><span>${safe}</span><span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span></div>`,
+        <span>${esc(companyLine)}</span><span>${safe}</span><span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span></div>`,
     });
     return Buffer.from(pdf);
   } finally {

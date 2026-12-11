@@ -3,7 +3,7 @@ import type { FormDef } from '../forms/types.js';
 import { displayValue } from '../forms/validate.js';
 import { html, raw, type Raw } from '../lib/html.js';
 import type { ReportFile, ReportFileWithBytes } from '../site-report/model.js';
-import { CSS, logoDataUri, type DocSubmission } from './document.js';
+import { CSS, docBrand, type DocSubmission } from './document.js';
 
 // The Site Report as a document (PDF and backend view): site details, each drawing with every
 // photo's numbered marker, then every photo with its number, description and a close-up of the
@@ -146,8 +146,8 @@ export function siteReportHtml(def: FormDef, sub: DocSubmission, files: ReportFi
   return html`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${sub.reference} – ${def.title}</title><style>${raw(CSS)}${raw(SR_CSS)}${raw(drawingCss)}</style></head>
 <body><div class="doc">
   <header class="head">
-    <div class="brand">${logoDataUri() ? html`<img src="${logoDataUri()}" alt="Tally Solutions">` : html`<b>TALLY SOLUTIONS</b>`}</div>
-    <div class="title"><span class="kicker">TALLY SOLUTIONS</span><h1>${def.title}</h1><div class="no">NO.<b>${sub.reference}</b></div></div>
+    <div class="brand">${docBrand(sub.company).brand}</div>
+    <div class="title"><span class="kicker">${docBrand(sub.company).kicker}</span><h1>${def.title}</h1><div class="no">NO.<b>${sub.reference}</b></div></div>
   </header>
   <div class="bar"></div>
   ${sub.status === 'draft' ? html`<div class="draft">Draft · the technician is still working on this report · not final</div>` : ''}

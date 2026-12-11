@@ -111,13 +111,13 @@ async function refreshCounts(sub: SubmissionRow, data: FormData, c?: PoolClient)
 }
 
 /** A signed-in technician or project manager starts a report; they are its owner. */
-export async function createReport(data: FormData, meta: { ownerId: string; ip: string; userAgent: string }): Promise<{ id: string; reference: string }> {
+export async function createReport(data: FormData, meta: { ownerId: string; ip: string; userAgent: string }, company = 'tally-solutions'): Promise<{ id: string; reference: string }> {
   const reference = draftReference(siteReport);
   const full = { ...data, drawing_count: 0, photo_count: 0 };
   const row = await one<{ id: string }>(
-    `INSERT INTO submissions (form_slug, reference, data, search_text, ip, user_agent, status, email_status, owner_id)
-     VALUES ($1, $2, $3, $4, $5, $6, 'draft', 'draft', $7) RETURNING id`,
-    [siteReport.slug, reference, JSON.stringify(full), searchText(siteReport, full, reference), meta.ip, meta.userAgent.slice(0, 300), meta.ownerId],
+    `INSERT INTO submissions (form_slug, reference, data, search_text, ip, user_agent, status, email_status, owner_id, company)
+     VALUES ($1, $2, $3, $4, $5, $6, 'draft', 'draft', $7, $8) RETURNING id`,
+    [siteReport.slug, reference, JSON.stringify(full), searchText(siteReport, full, reference), meta.ip, meta.userAgent.slice(0, 300), meta.ownerId, company],
   );
   return { id: row!.id, reference };
 }

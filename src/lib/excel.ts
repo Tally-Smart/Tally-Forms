@@ -3,18 +3,21 @@ import path from 'node:path';
 import ExcelJS from 'exceljs';
 import { config } from '../config.js';
 import { FORMS } from '../forms/registry.js';
+import { companyOf } from '../companies.js';
 import { displayValue } from '../forms/validate.js';
 import type { FormData, FormDef } from '../forms/types.js';
 
 // One workbook, one sheet per form type, one row per submission.
 // Rebuilt from the database after every change so it always matches the records.
 
-export const EXCEL_NAME = 'Tally Forms - Submissions.xlsx';
+export const EXCEL_NAME = 'Tally Smart Portal - Submissions.xlsx';
 export const excelPath = () => path.join(config.dataDir, 'excel', EXCEL_NAME);
 
 export interface ExcelRow {
   id: string;
   form_slug: string;
+  /** Group company (src/companies.ts). */
+  company?: string;
   reference: string;
   created_at: Date;
   data: FormData;
@@ -37,6 +40,7 @@ interface Col {
 function columns(def: FormDef): Col[] {
   const cols: Col[] = [
     { header: 'Reference', width: 18, value: (r) => r.reference },
+    { header: 'Group company', width: 16, value: (r) => companyOf(r.company).name },
     {
       header: 'Submitted file',
       width: 16,
@@ -83,7 +87,7 @@ function sheetName(title: string): string {
 
 export function buildWorkbook(rows: ExcelRow[]): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'Tally Forms';
+  wb.creator = 'Tally Smart Portal';
   wb.created = new Date();
   for (const def of FORMS) {
     const ws = wb.addWorksheet(sheetName(def.title), { views: [{ state: 'frozen', ySplit: 1, xSplit: 1 }] });
@@ -100,7 +104,7 @@ export function buildWorkbook(rows: ExcelRow[]): ExcelJS.Workbook {
     for (const r of rows.filter((x) => x.form_slug === def.slug)) {
       const row = ws.addRow(cols.map((c) => c.value(r)));
       row.alignment = { vertical: 'top', wrapText: true };
-      const link = row.getCell(2);
+      const link = row.getCell(3);
       link.font = { color: { argb: 'FFD60000' }, underline: true };
     }
     cols.forEach((c, i) => {
