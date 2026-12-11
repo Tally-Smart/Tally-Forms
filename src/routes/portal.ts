@@ -6,7 +6,7 @@ import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
 import { MONTHLY_ACCRUAL, NO_BALANCE, completeness, fmtDays, getProfile, leaveBalances, savedBy } from '../employees/model.js';
 import { leavePill, shortFlag } from './leave.js';
 import { listDocs } from '../employees/documents.js';
-import { BIRTHDAY_DAYS, dayMonth, upcomingBirthdays, weekday, whenText } from '../employees/birthdays.js';
+import { BIRTHDAY_DAYS, dayMonth, upcomingBirthdays, weekday, whenText, type Birthday } from '../employees/birthdays.js';
 import { LIST_SELECT, datesText as otDates, daysCountText, fmtHours, projectText, reference as otRef, type OvertimeRow } from '../overtime/model.js';
 import { OPEN_STATUSES } from '../suggestions/model.js';
 import { toLogin } from '../lib/pages.js';
@@ -19,7 +19,43 @@ import { newsCard } from './news.js';
 // Upcoming birthdays: colleagues' names and day/month only (never the year or age). Beside it, News of the week:
 // announcements the manager posts for everyone (routes/news.ts).
 
+/** One birthday tile: day/month + weekday, name, and how soon. Never the year or age. */
+const bdayItem = (b: Birthday, meId: string) => html`<li class="${b.inDays === 0 ? 'today' : ''}">
+  <span class="bday-date"><b>${dayMonth(b.date)}</b><small>${weekday(b.date)}</small></span>
+  <span class="bday-name"><b>${b.name}</b>${b.userId === meId ? html` <span class="pill">You</span>` : ''}${b.technician ? html` <span class="pill">Subcontractor</span>` : ''}</span>
+  <span class="pill ${b.inDays === 0 ? 'ok' : b.inDays <= 7 ? 'wait' : ''}">${whenText(b.inDays)}</span></li>`;
+
 export default async function portalRoutes(app: FastifyInstance) {
+  // Every colleague's birthday (same people and same day/month-only rule as the Upcoming birthdays card), by month,
+  // starting from today, so the coming ones are on top and the ones just past are at the end.
+  app.get('/admin/portal/birthdays', async (req, reply) => {
+    const user = req.user;
+    if (!user) return toLogin(req, reply);
+    if (user.isTechnician) return reply.redirect('/admin/site-reports');
+    const all = await upcomingBirthdays(todaySA(), 366);
+    const months: { label: string; items: Birthday[] }[] = [];
+    for (const b of all) {
+      const label = new Date(`${b.date.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }); // the year of the coming birthday, not of birth
+      if (months.at(-1)?.label !== label) months.push({ label, items: [] });
+      months.at(-1)!.items.push(b);
+    }
+    const body = html`
+      <div class="toolbar"><a class="btn btn-ghost" href="/admin/portal">← Employee portal</a><span class="right muted">${all.length} birthday${all.length === 1 ? '' : 's'}</span></div>
+      <p class="hint">Everyone who filled in their date of birth under Personal information, starting from today. Only the day and month are shown.</p>
+      ${
+        months.length
+          ? months.map(
+              (m) => html`<section class="card bdays">
+                <div class="card-h"><h2>${icon('cake')} ${m.label}</h2><span class="right muted">${m.items.length}</span></div>
+                <ul class="bday-list">${m.items.map((b) => bdayItem(b, user.id))}</ul>
+              </section>`,
+            )
+          : html`<section class="card"><p class="muted">Nobody has filled in a date of birth yet.</p></section>`
+      }`;
+    return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(adminPage({ title: 'All birthdays', kicker: 'Employee portal', active: 'portal', user, body }));
+  });
+
+
   app.get('/admin/portal', async (req, reply) => {
     const user = req.user;
     if (!user) return toLogin(req, reply);
@@ -123,14 +159,11 @@ export default async function portalRoutes(app: FastifyInstance) {
 
       <div class="portal-duo">
       <section class="card bdays">
-        <div class="card-h"><h2>${icon('cake')} Upcoming birthdays</h2><span class="right muted">next ${BIRTHDAY_DAYS} days</span></div>
+        <div class="card-h"><h2>${icon('cake')} Upcoming birthdays</h2><a class="btn btn-ghost sm right" href="/admin/portal/birthdays">${icon('cake')}All birthdays</a><span class="muted">next ${BIRTHDAY_DAYS} days</span></div>
         ${
           bdays.length
             ? html`<ul class="bday-list">${bdays.map(
-                (b) => html`<li class="${b.inDays === 0 ? 'today' : ''}">
-                  <span class="bday-date"><b>${dayMonth(b.date)}</b><small>${weekday(b.date)}</small></span>
-                  <span class="bday-name"><b>${b.name}</b>${b.userId === user.id ? html` <span class="pill">You</span>` : ''}${b.technician ? html` <span class="pill">Subcontractor</span>` : ''}</span>
-                  <span class="pill ${b.inDays === 0 ? 'ok' : b.inDays <= 7 ? 'wait' : ''}">${whenText(b.inDays)}</span></li>`,
+                (b) => bdayItem(b, user.id),
               )}</ul>`
             : html`<p class="muted">No birthdays in the next ${BIRTHDAY_DAYS} days.</p>`
         }
