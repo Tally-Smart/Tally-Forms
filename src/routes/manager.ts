@@ -24,7 +24,7 @@ export default async function managerRoutes(app: FastifyInstance) {
     if (!user.isManager) return reply.redirect('/admin/portal');
 
     const c = (
-      await query<{ employees: number; filled: number; leave_review: number; leave_short: number; ot_review: number; ot_minutes: number; staff: number; subs: number; audit_today: number }>(
+      await query<{ employees: number; filled: number; leave_review: number; leave_short: number; ot_review: number; ot_minutes: number; staff: number; subs: number; cc_unchecked: number; cc_holders: number; audit_today: number }>(
         `SELECT (SELECT count(*)::int FROM users WHERE active AND role = 'user') AS employees,
                 (SELECT count(*)::int FROM users u JOIN employee_profiles p ON p.user_id = u.id WHERE u.active AND u.role = 'user' AND p.info_updated_at IS NOT NULL) AS filled,
                 (SELECT count(*)::int FROM leave_requests WHERE status = 'in_review') AS leave_review,
@@ -33,6 +33,8 @@ export default async function managerRoutes(app: FastifyInstance) {
                 (SELECT coalesce(sum(minutes), 0)::int FROM overtime_requests WHERE status = 'in_review') AS ot_minutes,
                 (SELECT count(*)::int FROM users WHERE active AND role <> 'technician') AS staff,
                 (SELECT count(*)::int FROM users WHERE active AND role = 'technician') AS subs,
+                (SELECT count(*)::int FROM card_slips WHERE NOT checked) AS cc_unchecked,
+                (SELECT count(*)::int FROM card_holders h JOIN users u ON u.id = h.user_id WHERE u.active) AS cc_holders,
                 (SELECT count(*)::int FROM audit_log WHERE at >= date_trunc('day', now() AT TIME ZONE 'Africa/Johannesburg') AT TIME ZONE 'Africa/Johannesburg') AS audit_today`,
       )
     ).rows[0];
@@ -75,6 +77,12 @@ export default async function managerRoutes(app: FastifyInstance) {
           <span><b>Overtime requests</b><small>Accept or deny overtime. Excel report of hours per person.
             ${waiting(c.ot_review)}${c.ot_review ? html` <span class="pill">${fmtHours(c.ot_minutes)}</span>` : ''}</small></span>
           <span class="btn ${c.ot_review ? 'btn-primary' : 'btn-ghost'}">Open</span>
+        </a>
+        <a class="pcard" href="/admin/credit-cards">
+          <span class="pcard-ico">${icon('card')}</span>
+          <span><b>Credit cards</b><small>Everyone's credit card slips with photos. Filter, sort and export to Excel; choose who holds a card.
+            <span class="pill">${c.cc_holders} card holder${c.cc_holders === 1 ? '' : 's'}</span>${c.cc_unchecked ? html` <span class="pill wait">${c.cc_unchecked} not checked</span>` : ''}</small></span>
+          <span class="btn btn-ghost">Open</span>
         </a>
         <a class="pcard" href="/admin/suggestion-box">
           <span class="pcard-ico">${icon('box')}</span>
