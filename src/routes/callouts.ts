@@ -112,7 +112,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
         ${statCard({ value: c.done30, label: 'Completed', sub: 'in the last 30 days', part: c.done30, whole, tone: 'green' })}
       </div>
       <p class="hint">Callouts clients log from the public link (<a href="/f/${callout.slug}" target="_blank" rel="noopener">/f/${callout.slug}</a>).
-        ${recipients.length ? html`New callouts are emailed to ${recipients.join(', ')}.` : html`<b>No one is notified of new callouts yet:</b> add people under <a href="/admin/forms">Forms &amp; links</a>.`}
+        ${recipients.length ? html`New callouts are emailed to ${recipients.join(', ')}.` : html`<b>No one is notified of new callouts yet:</b> ${user.isManager ? html`add people under <a href="/admin/form-settings">Manager portal › Form settings</a>.` : 'ask the manager to add people under Manager portal › Form settings.'}`}
         The client is emailed when the callout is received, scheduled and completed.</p>
       <div class="tabs">${(Object.keys(VIEWS) as View[]).map(
         (v) => html`<a href="${qs({ view: v, page: '1' })}" class="${v === view ? 'on' : ''}">${VIEWS[v].label}<i>${viewCount[v]}</i></a>`,

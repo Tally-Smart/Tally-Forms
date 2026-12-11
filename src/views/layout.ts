@@ -46,15 +46,14 @@ const NAV = [
   { id: 'callouts', href: '/admin/callouts', label: 'Callouts' },
   { id: 'forms', href: '/admin/forms', label: 'Forms & links' },
   { id: 'suggestions', href: '/admin/suggestions', label: 'Development suggestions' },
-  { id: 'users', href: '/admin/users', label: 'Users' },
   { id: 'portal', href: '/admin/portal', label: 'Employee portal' },
   { id: 'projects', href: '/admin/my-projects', label: 'Projects' },
   { id: 'manager', href: '/admin/manager', label: 'Manager portal' },
-  { id: 'settings', href: '/admin/settings', label: 'Settings' },
-  { id: 'audit', href: '/admin/audit', label: 'Audit log' },
+  // Settings shows as a gear only (the label stays as the tooltip and for screen readers).
+  { id: 'settings', href: '/admin/settings', label: 'Settings', iconOnly: true },
 ];
 
-/** Tabs only the manager sees. Leave, overtime and employees are pages inside the Manager portal. */
+/** Tabs only the manager sees. Leave, overtime, employees, form settings, users and the audit log are cards inside the Manager portal. */
 const MANAGER_ONLY = new Set(['manager']);
 
 /** Technicians see only their own site reports, their Subcontractor portal and the projects they are on. */
@@ -64,7 +63,7 @@ const TECH_NAV = [
   { id: 'projects', href: '/admin/my-projects', label: 'My projects' },
 ];
 
-type NavItem = { id: string; href: string; label: string; svg?: string };
+type NavItem = { id: string; href: string; label: string; svg?: string; iconOnly?: boolean };
 
 /** The tabs for this user. Add-on tabs (switched on, for office users) go after Employee portal. */
 function navFor(u: SessionUser): NavItem[] {
@@ -110,7 +109,9 @@ export function adminPage(opts: { title: string; active: string; user: SessionUs
   return html`<!DOCTYPE html><html lang="en"><head>${HEAD(opts.title)}</head><body data-idle-minutes="${config.sessionIdleMinutes}">
 <header class="bar-top">
   <a class="logo" href="${opts.user.isTechnician ? '/admin/site-reports' : '/admin'}"><img src="/assets/tally-icon.png" alt=""><span><b>Tally</b> Portal</span></a>
-  <nav class="nav">${navFor(opts.user).map((n) => html`<a href="${n.href}" class="${n.id === opts.active ? 'on' : ''}">${n.svg ? addonIcon(n.svg) : icon(n.id)}${n.label}</a>`)}</nav>
+  <nav class="nav">${navFor(opts.user).map((n) => n.iconOnly
+      ? html`<a href="${n.href}" class="ico-only ${n.id === opts.active ? 'on' : ''}" title="${n.label}" aria-label="${n.label}">${icon(n.id)}</a>`
+      : html`<a href="${n.href}" class="${n.id === opts.active ? 'on' : ''}">${n.svg ? addonIcon(n.svg) : icon(n.id)}${n.label}</a>`)}</nav>
   <div class="me">
     <a class="who" href="/admin/account" title="Your account"><span class="av">${opts.user.name.trim().charAt(0).toUpperCase()}</span>${opts.user.name}${opts.user.isTechnician ? html` <span class="pill tech">Subcontractor</span>` : ''}</a>
     <button type="button" class="btn btn-quiet sm" data-install hidden title="Install Tally Portal as an app on this computer">Install app</button>

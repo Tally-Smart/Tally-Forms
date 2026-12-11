@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { destroySession, requireDeveloper, requireManager, requireUser, requireUserAdmin } from '../auth.js';
+import { destroySession, requireDeveloper, requireManager, requireStaff, requireUser, requireUserAdmin } from '../auth.js';
 import { ensureDeveloper, setDeveloper } from '../suggestions/model.js';
 import { ensureManager, setManager } from '../leave/model.js';
 import { one, query } from '../db.js';
@@ -35,7 +35,7 @@ export default async function adminApi(app: FastifyInstance) {
     await refreshExcel();
     if (status !== 'sent') {
       const why: Record<string, string> = {
-        no_recipients: 'No recipients are set for this form. Add them under Forms & links.',
+        no_recipients: 'No recipients are set for this form. The manager adds them under Manager portal › Form settings.',
         not_configured: 'Outgoing email is not set up yet (fill in the SMTP_ lines in the server .env file and restart).',
         failed: 'Sending failed. See the error shown on the submission.',
       };
@@ -106,6 +106,8 @@ export default async function adminApi(app: FastifyInstance) {
 
   // ------------------------------------------------------------ recipients
   app.post<{ Params: { slug: string } }>('/api/admin/forms/:slug/recipients', async (req) => {
+    // Form settings are a Manager portal card: only the manager (and the developer with manager rights) change them.
+    if (!requireStaff(req).isManager) throw new HttpError(403, 'Only the manager can change form settings');
     const def = getForm(req.params.slug);
     if (!def) throw new HttpError(404, 'Form not found');
     const body = parse(z.object({ emails: z.string().max(5000) }), req.body);
