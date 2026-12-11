@@ -187,6 +187,9 @@ export interface SlipInput {
 const text = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max + 1);
 const longText = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max + 1);
 
+/** Project name and TALQ / TS number stored for a fuel slip or claim. */
+export const FUEL_JOB = 'Fuel';
+
 /**
  * Check a new or edited slip or claim. `cards` is the employee's company cards (slips), or 'claim' for a personal claim.
  * `kept` counts the files an edit keeps. Returns the clean values, or the problems as sentences.
@@ -204,10 +207,12 @@ export function cleanSlip(body: unknown, cards: string[] | 'claim', today = toda
   if (!validIsoDate(date)) errors.push('Give the date of the transaction');
   else if (date > today) errors.push('The transaction date can’t be in the future');
   else if (date < addDays(today, -BACK_DAYS)) errors.push('The transaction is more than a year ago');
-  const job = text(b.job_ref, 60);
+  // Fuel is not booked to a job: project and TALQ / TS number are both "Fuel" (Jandre, v0.1.53).
+  const isFuel = String(b.kind ?? '') === 'fuel';
+  const job = isFuel ? FUEL_JOB : text(b.job_ref, 60);
   if (job.length < 2) errors.push('Give the TALQ / TS number');
   else if (job.length > 60) errors.push('The TALQ / TS number is too long');
-  const project = text(b.project, 200);
+  const project = isFuel ? FUEL_JOB : text(b.project, 200);
   if (project.length < 2) errors.push('Give the project name');
   else if (project.length > 200) errors.push('The project name is too long');
   const cents = parseRand(b.amount);
