@@ -147,7 +147,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
         </summary>
         <div class="emp-body">
           <form class="emp-leave" data-api="/api/admin/employees/${e.id}/leave-days" data-ok="Leave days saved for ${e.name}" data-done="reload">
-            <label class="fld"><span>Leave days left</span><input name="days" type="number" step="0.5" min="0" max="365" value="${fmtDays(b.left === null ? null : Math.max(0, b.left))}" placeholder="e.g. 15"></label>
+            <label class="fld"><span>Leave days left</span><input name="days" type="number" step="0.01" min="0" max="365" inputmode="decimal" value="${fmtDays(b.left === null ? null : Math.max(0, b.left))}" placeholder="e.g. 15 or 21.75"></label>
             <button class="btn btn-dark" type="submit">Save</button>
             <div class="emp-leave-meta">
               <small><b>${e.taken}</b> day${e.taken === 1 ? '' : 's'} accepted in ${year}${e.review ? html` · <b>${e.review}</b> in review` : ''}</small>
@@ -193,7 +193,7 @@ b.addEventListener('click',function(){var o=b.dataset.open==='1';document.queryS
     if (rawDays !== '') {
       days = Number(rawDays);
       if (!Number.isFinite(days) || days < 0 || days > 365) throw new HttpError(400, 'Leave days left must be a number from 0 to 365');
-      if (Math.round(days * 2) !== days * 2) throw new HttpError(400, 'Leave days left can be whole or half days (e.g. 12 or 12.5)');
+      if (Math.abs(days * 100 - Math.round(days * 100)) > 1e-6) throw new HttpError(400, 'Leave days left can have up to two decimals (e.g. 12, 12.5 or 21.75)');
     }
     await setLeaveDays(u.id, days, me.name);
     await audit(req, { action: 'employee.leave_days', summary: `${me.name} set leave days left for ${u.name} to ${days === null ? '(blank)' : fmtDays(days)}` });
