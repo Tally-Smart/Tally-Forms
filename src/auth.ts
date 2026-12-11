@@ -219,7 +219,7 @@ export function requireUserAdmin(req: FastifyRequest): SessionUser {
 /** Only the manager may accept or deny leave and overtime. */
 export function requireManager(req: FastifyRequest): SessionUser {
   const u = requireStaff(req);
-  if (!u.isManager) throw new HttpError(403, 'Only the manager can accept or deny leave and overtime');
+  if (!u.isManager) throw new HttpError(403, 'Only a manager can accept or deny leave and overtime');
   return u;
 }
 

@@ -5,7 +5,7 @@ import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
 import { html, raw, type Raw } from '../lib/html.js';
 import { cleanInfo, completeness, getProfile, saveInfo, type Info } from '../employees/model.js';
-import { fmtDay } from '../leave/model.js';
+import { fmtDay, listManagers, managersLabel } from '../leave/model.js';
 import {
   EXPIRY_WARN_DAYS, MAX_CERTS, MAX_CERT_BYTES, addCert, cleanCertMeta, countCerts, deleteCert, expiryState, fmtSize, getCert, isPdf, listCerts, type CertRow,
 } from '../subcontractors/model.js';
@@ -71,7 +71,7 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
   app.get('/admin/subcontractor', async (req, reply) => {
     const user = techUser(req, reply);
     if (!user) return;
-    const [p, certs, mgr, docMap] = await Promise.all([getProfile(user.id), listCerts(user.id), query<{ name: string }>('SELECT name FROM users WHERE is_manager AND active'), listDocs([user.id])]);
+    const [p, certs, mgr, docMap] = await Promise.all([getProfile(user.id), listCerts(user.id), listManagers(), listDocs([user.id])]);
     const docs = docMap.get(user.id) ?? [];
     const own = (k: OwnKind) => docs.filter((d) => d.kind === k);
     const ownPills = (k: OwnKind) => {
@@ -81,12 +81,11 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
       return html`<span class="pill ${list.length ? 'ok' : 'bad'}">${list.length} uploaded</span>${exp ? html` <span class="pill bad">${exp} expired</span>` : ''}${soon ? html` <span class="pill warn">${soon} expiring soon</span>` : ''}`;
     };
     const first = user.name.split(' ')[0];
-    const manager = mgr.rows[0]?.name;
     const done = p?.info_updated_at ? completeness(p.info) : null;
     const expired = certs.filter((c) => expiryState(c.expires_on) === 'expired').length;
     const soon = certs.filter((c) => expiryState(c.expires_on) === 'soon').length;
     const body = html`
-      <p class="hint">Your own details, certificates, passport and medicals. They are only seen by you${manager ? html` and <b>${manager}</b> (manager)` : ' and the manager'}.</p>
+      <p class="hint">Your own details, certificates, passport and medicals. They are only seen by you and <b>${managersLabel(mgr)}</b>.</p>
       <div class="portal-forms">
         <a class="pcard" href="/admin/subcontractor/profile">
           <span class="pcard-ico">${icon('profile')}</span>
@@ -255,7 +254,7 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
     const soonAll = allCerts.filter((x) => expiryState(x.expires_on) === 'soon').length;
     const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/manager">← Manager portal</a></div>
-      <p class="hint">Every subcontractor login. Each one fills in their personal information and uploads their certificates, passport and medicals in the Subcontractor portal; only you (the manager) see them here.
+      <p class="hint">Every subcontractor login. Each one fills in their personal information and uploads their certificates, passport and medicals in the Subcontractor portal; only managers see them here.
         Certificates are flagged when they have expired or expire within ${EXPIRY_WARN_DAYS} days.</p>
       <div class="filters emp-tools">
         <label class="fld grow"><span>Find a subcontractor</span><input type="search" class="emp-find" placeholder="Name or email"></label>

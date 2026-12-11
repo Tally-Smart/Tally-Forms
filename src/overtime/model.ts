@@ -7,7 +7,7 @@ import { cleanSignature } from '../forms/validate.js';
 import { esc } from '../lib/html.js';
 import { mailConfigured, sendMail } from '../lib/mailer.js';
 import { holidaysBetween } from '../leave/holidays.js';
-import { STATUSES, STATUS_TONE, addDays, currentManager, fmtDay, isoOf, todaySA, validIsoDate, type LeaveStatus } from '../leave/model.js';
+import { STATUSES, STATUS_TONE, addDays, managerEmails, fmtDay, isoOf, todaySA, validIsoDate, type LeaveStatus } from '../leave/model.js';
 
 // Overtime requests: an Employee portal form for signed-in staff (not technicians). Like leave, each
 // request waits in review until the manager (or the developer, while they have manager rights) accepts
@@ -290,12 +290,12 @@ export function overtimeMail(o: OvertimeRow, days: OvertimeDay[], kind: Overtime
 
 /** Send an overtime email. Returns sent / failed / not_configured / no_address. Never throws. */
 export async function emailOvertime(o: OvertimeRow, days: OvertimeDay[], kind: OvertimeMailKind, pdf: { name: string; bytes: Buffer } | null, log: (e: unknown, m: string) => void): Promise<string> {
-  const to = kind === 'decided' ? o.employee_email : (await currentManager())?.email ?? '';
-  if (!to) return 'no_address';
+  const to = kind === 'decided' ? [o.employee_email].filter(Boolean) : await managerEmails();
+  if (!to.length) return 'no_address';
   if (!mailConfigured()) return 'not_configured';
   try {
     const m = overtimeMail(o, days, kind, `${config.publicUrl}/admin/overtime/${o.id}`);
-    await sendMail({ to: [to], ...m, attachments: pdf ? [{ filename: pdf.name, content: pdf.bytes, contentType: 'application/pdf' }] : undefined });
+    await sendMail({ to, ...m, attachments: pdf ? [{ filename: pdf.name, content: pdf.bytes, contentType: 'application/pdf' }] : undefined });
     return 'sent';
   } catch (e) {
     log(e, `Overtime email (${kind}) for ${reference(o.number)} failed`);

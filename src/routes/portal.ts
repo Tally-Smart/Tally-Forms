@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { query } from '../db.js';
 import { html } from '../lib/html.js';
-import { BALANCE_TYPES, NOTICE_DAYS, TYPES, currentManager, datesText, fmtDay, todaySA, reference, type LeaveRow } from '../leave/model.js';
+import { BALANCE_TYPES, NOTICE_DAYS, TYPES, listManagers, joinNames, managersLabel, datesText, fmtDay, todaySA, reference, type LeaveRow } from '../leave/model.js';
 import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
 import { MONTHLY_ACCRUAL, NO_BALANCE, completeness, fmtDays, getProfile, leaveBalances, savedBy } from '../employees/model.js';
 import { leavePill, shortFlag } from './leave.js';
@@ -51,7 +51,8 @@ export default async function portalRoutes(app: FastifyInstance) {
     const monthName = new Date(`${todaySA().slice(0, 7)}-01T00:00:00Z`).toLocaleDateString('en-ZA', { month: 'long', timeZone: 'UTC' });
     const myDocs = (await listDocs([user.id])).get(user.id) ?? [];
     const docCount = { cv: myDocs.filter((d) => d.kind === 'cv').length, warning: myDocs.filter((d) => d.kind === 'warning').length, passport: myDocs.filter((d) => d.kind === 'passport').length };
-    const manager = await currentManager();
+    const managers = await listManagers();
+    const mgrNames = joinNames(managers.map((m) => m.name));
     const profile = await getProfile(user.id);
     const done = profile?.info_updated_at ? completeness(profile.info) : null;
     const bal = (await leaveBalances([user.id], BALANCE_TYPES)).get(user.id) ?? NO_BALANCE;
@@ -71,7 +72,7 @@ export default async function portalRoutes(app: FastifyInstance) {
          FROM card_slips WHERE user_id = $1`, [user.id, todaySA().slice(0, 7)])).rows[0];
 
     const body = html`
-      <p class="hint">Your own forms. What you submit here is only seen by you${manager ? html` and <b>${manager.name}</b> (manager)` : ' and the manager'}.</p>
+      <p class="hint">Your own forms. What you submit here is only seen by you and <b>${managersLabel(managers)}</b>.</p>
       <div class="portal-forms">
         ${myCards || slips.n ? html`<a class="pcard" href="${myCards ? '/admin/portal/card-slips/new' : '/admin/portal/card-slips'}">
           <span class="pcard-ico">${icon('card')}</span>
@@ -96,7 +97,7 @@ export default async function portalRoutes(app: FastifyInstance) {
         </a>
         <a class="pcard" href="/admin/portal/suggestion-box">
           <span class="pcard-ico">${icon('box')}</span>
-          <span><b>Suggestion box</b><small>An idea or a concern? Only ${manager?.name ?? 'the manager'} reads it, and you can send it anonymously.
+          <span><b>Suggestion box</b><small>An idea or a concern? Only ${mgrNames} ${managers.length > 1 ? 'read' : 'reads'} it, and you can send it anonymously.
             ${myBox.n ? html`<span class="pill">${myBox.n} sent</span>` : ''}${myBox.replies ? html` <span class="pill wait">${myBox.replies} comment${myBox.replies === 1 ? '' : 's'} back</span>` : ''}</small></span>
           <span class="btn btn-primary">${icon('plus')}Suggest</span>
         </a>
@@ -141,9 +142,9 @@ export default async function portalRoutes(app: FastifyInstance) {
       <section class="card">
         <div class="card-h"><h2>My leave</h2></div>
         <div class="stats">
-          ${statCard({ value: left === null ? '0' : fmtDays(left), label: 'Leave days left', sub: left === null ? `not set yet by ${manager?.name ?? 'the manager'}` : `${bal.used || bal.accrued ? `${fmtDays(bal.set)} set by ${bal.setBy || 'the manager'}${bal.accrued ? `, plus ${fmtDays(bal.accrued)} added` : ''}${bal.used ? `, less ${fmtDays(bal.used)} taken` : ''}` : `set by ${bal.setBy || 'the manager'}`}${bal.nextAccrual ? `. Next +${fmtDays(MONTHLY_ACCRUAL)} on ${fmtDay(bal.nextAccrual)}` : ''}`, part: 1, whole: 1, tone: left === null ? 'grey' : left < 0 ? 'red' : 'green' })}
+          ${statCard({ value: left === null ? '0' : fmtDays(left), label: 'Leave days left', sub: left === null ? `not set yet by ${managers.length > 1 ? 'a manager' : mgrNames}` : `${bal.used || bal.accrued ? `${fmtDays(bal.set)} set by ${bal.setBy || 'the manager'}${bal.accrued ? `, plus ${fmtDays(bal.accrued)} added` : ''}${bal.used ? `, less ${fmtDays(bal.used)} taken` : ''}` : `set by ${bal.setBy || 'the manager'}`}${bal.nextAccrual ? `. Next +${fmtDays(MONTHLY_ACCRUAL)} on ${fmtDay(bal.nextAccrual)}` : ''}`, part: 1, whole: 1, tone: left === null ? 'grey' : left < 0 ? 'red' : 'green' })}
           ${statCard({ value: c.days, label: 'Days taken', sub: `accepted leave in ${year}`, part: c.days, whole: Math.max(c.days, 1), tone: 'green' })}
-          ${statCard({ value: c.review, label: 'In review', sub: c.review ? `waiting for ${manager?.name ?? 'the manager'}` : 'nothing waiting', part: c.review, whole: Math.max(c.review, 1), tone: c.review ? 'amber' : 'grey' })}
+          ${statCard({ value: c.review, label: 'In review', sub: c.review ? `waiting for ${managers.length > 1 ? 'a manager' : mgrNames}` : 'nothing waiting', part: c.review, whole: Math.max(c.review, 1), tone: c.review ? 'amber' : 'grey' })}
           ${statCard({ value: c.upcoming, label: 'Coming up', sub: 'accepted, not over yet', part: c.upcoming, whole: Math.max(c.upcoming, 1), tone: 'grey' })}
         </div>
         <div class="table-wrap"><table class="grid leave">
@@ -162,7 +163,7 @@ export default async function portalRoutes(app: FastifyInstance) {
                 )
               : html`<tr><td colspan="7" class="empty">You haven't applied for leave yet. <a href="/admin/portal/leave/new">Apply for leave</a></td></tr>`
           }</tbody></table></div>
-        <p class="muted">Open a request to see the decision, download the PDF, or change it. A changed request goes back to In review and needs the manager's approval again. You can cancel a request while it is still in review.</p>
+        <p class="muted">Open a request to see the decision, download the PDF, or change it. A changed request goes back to In review and needs a manager's approval again. You can cancel a request while it is still in review.</p>
       </section>
 
       <section class="card">

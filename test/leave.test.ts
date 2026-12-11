@@ -201,3 +201,15 @@ test('the manager can correct a request without a signature, and the employee is
   assert.match(m.text, /What changed: Last day of leave/);
   assert.equal(changesText(l, { ...base, reason: '' }, 13, 'nothing changed'), 'nothing changed');
 });
+
+test('up to 3 managers: names read naturally', async () => {
+  const { joinNames, managersLabel, MAX_MANAGERS } = await import('../src/leave/model.js');
+  assert.equal(MAX_MANAGERS, 3);
+  assert.equal(joinNames([]), 'the manager');
+  assert.equal(joinNames(['Cobus']), 'Cobus');
+  assert.equal(joinNames(['Cobus', 'Jandre']), 'Cobus and Jandre');
+  assert.equal(joinNames(['Anna', 'Cobus', 'Jandre']), 'Anna, Cobus and Jandre');
+  assert.equal(managersLabel([]), 'the manager');
+  assert.equal(managersLabel([{ name: 'Cobus Van Rooyen' }]), 'Cobus Van Rooyen (manager)');
+  assert.equal(managersLabel([{ name: 'Cobus Van Rooyen' }, { name: 'Jandre Herbst' }]), 'Cobus Van Rooyen and Jandre Herbst (managers)');
+});

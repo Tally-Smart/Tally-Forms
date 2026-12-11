@@ -287,7 +287,7 @@ export async function editLeave(l: LeaveRow, input: z.infer<typeof newLeaveSchem
   const off = workingSpan(input.start_date, input.end_date)!;
   // Notice is judged again only when the first day or the type changes, so fixing a typo isn't "short notice".
   const short = isoOf(l.start_date) !== input.start_date || l.leave_type !== input.leave_type ? isShortNotice(input.leave_type, input.start_date, today) : l.short_notice;
-  const note = `Changed: ${changesText(l, input, days)}.${l.status === 'in_review' ? '' : ` Was ${STATUSES[l.status].toLowerCase()}; needs the manager's approval again.`}`;
+  const note = `Changed: ${changesText(l, input, days)}.${l.status === 'in_review' ? '' : ` Was ${STATUSES[l.status].toLowerCase()}; needs a manager's approval again.`}`;
   return tx(async (c) => {
     // Only an accepted request the balance already allowed for gets an offset; one counted after the balance was
     // set keeps its offset (it simply stops counting until it is accepted again).
@@ -364,15 +364,29 @@ export async function recountLeave(log?: (m: string) => void): Promise<number> {
 
 // ------------------------------------------------------------------ manager role
 
-/** Make this user the manager (and nobody else). */
-export async function setManager(userId: string): Promise<void> {
+/** Up to this many managers at once (Jandre, 11 Dec 2026). There is always at least one. */
+export const MAX_MANAGERS = 3;
+
+export type Manager = { id: string; name: string; email: string };
+
+/** Add or remove the manager role. Throws a plain Error with a message for the user when the limits are broken. */
+export async function setManager(userId: string, on: boolean): Promise<void> {
   await tx(async (c) => {
-    await c.query('UPDATE users SET is_manager = false WHERE is_manager AND id <> $1', [userId]);
-    await c.query('UPDATE users SET is_manager = true WHERE id = $1', [userId]);
+    await c.query('SELECT pg_advisory_xact_lock(7230311)'); // two people adding a manager at once can't make it 4
+    const cur = (await c.query<{ id: string }>('SELECT id FROM users WHERE is_manager AND active')).rows.map((r) => r.id);
+    if (on && !cur.includes(userId) && cur.length >= MAX_MANAGERS) {
+      throw new ManagerLimitError(`There are already ${MAX_MANAGERS} managers. Remove one first.`);
+    }
+    if (!on && cur.includes(userId) && cur.length <= 1) {
+      throw new ManagerLimitError('There must always be at least one manager. Add another manager first.');
+    }
+    await c.query('UPDATE users SET is_manager = $2, updated_at = now() WHERE id = $1', [userId, on]);
   });
 }
 
-/** If nobody is the manager yet, give the role to MANAGER_EMAIL's account (when it exists). */
+export class ManagerLimitError extends Error {}
+
+/** If nobody is a manager yet, give the role to MANAGER_EMAIL's account (when it exists). */
 export async function ensureManager(log?: (m: string) => void): Promise<void> {
   if (await one('SELECT 1 FROM users WHERE is_manager')) return;
   const email = config.managerEmail;
@@ -382,13 +396,31 @@ export async function ensureManager(log?: (m: string) => void): Promise<void> {
     log?.(`No manager yet: no active user with MANAGER_EMAIL ${email}.`);
     return;
   }
-  await setManager(u.id);
-  await query(`INSERT INTO audit_log (user_name, action, summary) VALUES ('System', 'user.manager', $1)`, [`Made ${u.name} (${email}) the manager for leave`]);
-  log?.(`${u.name} (${email}) is the manager for leave.`);
+  await setManager(u.id, true);
+  await query(`INSERT INTO audit_log (user_name, action, summary) VALUES ('System', 'user.manager', $1)`, [`Made ${u.name} (${email}) a manager`]);
+  log?.(`${u.name} (${email}) is a manager.`);
 }
 
-export async function currentManager(): Promise<{ id: string; name: string; email: string } | null> {
-  return one('SELECT id, name, email FROM users WHERE is_manager AND active');
+/** All active managers (1 to 3), by name. */
+export async function listManagers(): Promise<Manager[]> {
+  return (await query<Manager>('SELECT id, name, email FROM users WHERE is_manager AND active ORDER BY name')).rows;
+}
+
+/** "Cobus", "Cobus and Jandre", "Anna, Cobus and Jandre"; the fallback when there are none. */
+export function joinNames(names: string[], fallback = 'the manager'): string {
+  if (!names.length) return fallback;
+  return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** "Cobus Van Rooyen (manager)", "Cobus Van Rooyen and Jandre Herbst (managers)", or "the manager". */
+export function managersLabel(list: Pick<Manager, 'name'>[], fallback = 'the manager'): string {
+  if (!list.length) return fallback;
+  return `${joinNames(list.map((m) => m.name))} (${list.length === 1 ? 'manager' : 'managers'})`;
+}
+
+/** Email addresses of all active managers (for new requests, edits and cancellations). */
+export async function managerEmails(): Promise<string[]> {
+  return (await listManagers()).map((m) => m.email).filter(Boolean);
 }
 
 // ------------------------------------------------------------------ emails
@@ -453,12 +485,12 @@ export function leaveMail(l: LeaveRow, kind: LeaveMailKind, link: string, change
 
 /** Send a leave email. Returns sent / failed / not_configured / no_address. Never throws. */
 export async function emailLeave(l: LeaveRow, kind: LeaveMailKind, pdf: { name: string; bytes: Buffer } | null, log: (e: unknown, m: string) => void, changes = ''): Promise<string> {
-  const to = kind === 'decided' || kind === 'manager_edited' ? l.employee_email : (await currentManager())?.email ?? '';
-  if (!to) return 'no_address';
+  const to = kind === 'decided' || kind === 'manager_edited' ? [l.employee_email].filter(Boolean) : await managerEmails();
+  if (!to.length) return 'no_address';
   if (!mailConfigured()) return 'not_configured';
   try {
     const m = leaveMail(l, kind, `${config.publicUrl}/admin/leave/${l.id}`, changes);
-    await sendMail({ to: [to], ...m, attachments: pdf ? [{ filename: pdf.name, content: pdf.bytes, contentType: 'application/pdf' }] : undefined });
+    await sendMail({ to, ...m, attachments: pdf ? [{ filename: pdf.name, content: pdf.bytes, contentType: 'application/pdf' }] : undefined });
     return 'sent';
   } catch (e) {
     log(e, `Leave email (${kind}) for ${reference(l.number)} failed`);

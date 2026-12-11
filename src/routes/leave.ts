@@ -10,7 +10,7 @@ import { leaveDocumentHtml, leavePdfName } from '../leave/document.js';
 import { publicHolidays } from '../leave/holidays.js';
 import { NO_BALANCE, fmtDays, leaveBalances } from '../employees/model.js';
 import {
-  BALANCE_TYPES, EDITABLE, LEAVE_EXCEL_NAME, NOTICE_DAYS, STATUSES, STATUS_TONE, TYPES, cancelLeave, changesText, createLeave, currentManager, editLeave, datesText, daysText, decide, decisionSchema,
+  BALANCE_TYPES, EDITABLE, LEAVE_EXCEL_NAME, NOTICE_DAYS, STATUSES, STATUS_TONE, TYPES, cancelLeave, changesText, createLeave, listManagers, joinNames, managersLabel, editLeave, datesText, daysText, decide, decisionSchema,
   emailLeave, fmtDay, managerEditLeave, managerEditSchema, getLeave, isoOf, leaveEvents, leaveWorkbook, newLeaveSchema, reference, todaySA, workingDays, type LeaveMailKind, type LeaveRow, type LeaveStatus, type LeaveType,
 } from '../leave/model.js';
 import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
@@ -126,7 +126,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
         ${statCard({ value: c.short_review, label: 'Short notice', sub: c.short_review ? 'in review, under 2 days ahead' : 'none waiting', part: c.short_review, whole: Math.max(c.in_review, 1), tone: c.short_review ? 'red' : 'grey' })}
         ${statCard({ value: c.days_year, label: 'Days accepted', sub: `everyone, in ${year}`, part: c.days_year, whole: Math.max(c.days_year, 1), tone: 'green' })}
       </div>
-      <p class="hint">Everyone's leave requests. Only you (the manager) see this page: open a request to accept or deny it, and the employee is emailed.
+      <p class="hint">Everyone's leave requests. Only managers see this page: open a request to accept or deny it, and the employee is emailed.
         Nobody applies here: everyone, you too, applies and sees their own requests in the <a href="/admin/portal">Employee portal</a>. Days count weekdays, less public holidays.</p>
       <div class="tabs">${(Object.keys(VIEWS) as View[]).map(
         (v) => html`<a href="${qs({ view: v, page: '1' })}" class="${v === view ? 'on' : ''}">${VIEWS[v].label}<i>${viewCount[v]}</i></a>`,
@@ -172,8 +172,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
     const today = todaySA();
     const y = Number(today.slice(0, 4));
     const holidays = [y - 1, y, y + 1, y + 2].flatMap((yr) => publicHolidays(yr));
-    const manager = await currentManager();
-    const mgr = manager?.name ?? 'the manager';
+    const mgr = joinNames((await listManagers()).map((m) => m.name), 'the manager');
     const v = l ? { type: l.leave_type, start: isoOf(l.start_date), end: isoOf(l.end_date), reason: l.reason } : { type: '', start: '', end: '', reason: '' };
     const back = l ? `/admin/leave/${l.id}` : '/admin/portal';
     const first = l ? l.employee_name.split(' ')[0] : '';
@@ -182,7 +181,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
       : asManager
         ? html`<p class="hint">Correct ${l.employee_name}'s request, for example a wrong date. It stays <b>${STATUSES[l.status].toLowerCase()}</b>, the days are counted again, ${first} is emailed and History shows what you changed.${l.status === 'accepted' ? ' Leave days left follows the new number of days.' : ''}</p>`
         : l.status !== 'in_review'
-          ? html`<p class="warn-text">This request is <b>${STATUSES[l.status].toLowerCase()}</b>. When you save your changes it goes back to <b>In review</b> and ${mgr} must ${l.status === 'accepted' ? 'accept it again' : 'decide on it again'}.${l.status === 'accepted' ? ' Until then it does not count as accepted leave.' : ''}</p>`
+          ? html`<p class="warn-text">This request is <b>${STATUSES[l.status].toLowerCase()}</b>. When you save your changes it goes back to <b>In review</b> and ${mgr.includes(' and ') ? `one of ${mgr}` : mgr} must ${l.status === 'accepted' ? 'accept it again' : 'decide on it again'}.${l.status === 'accepted' ? ' Until then it does not count as accepted leave.' : ''}</p>`
           : '';
     const api = !l ? '/api/admin/leave' : asManager ? `/api/admin/leave/${l.id}/manager-edit` : `/api/admin/leave/${l.id}/edit`;
     return html`
@@ -281,7 +280,8 @@ export default async function leaveRoutes(app: FastifyInstance) {
     const net = l.days - Number(l.balance_offset || 0);
     const ref = reference(l.number);
     const mine = l.user_id === user.id;
-    const manager = await currentManager();
+    const managers = await listManagers();
+    const mgrNames = joinNames(managers.map((m) => m.name));
 
     const decisionCard =
       user.isManager && l.status !== 'cancelled'
@@ -298,7 +298,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
             <div><span>Status</span>${leavePill(l.status)}</div>
             ${l.decided_by_name && l.status !== 'cancelled' ? html`<div><span>Decided by</span><b>${l.decided_by_name}</b><small class="muted">${fmtDateTime(l.decided_at)}</small></div>` : ''}
             ${l.manager_note ? html`<div><span>Manager note</span><p class="pre">${l.manager_note}</p></div>` : ''}
-            <p class="hint">${l.status === 'in_review' ? `Only the manager${manager ? ` (${manager.name})` : ''} can accept or deny leave.` : l.status === 'cancelled' ? 'This request was cancelled.' : mine ? 'Only the manager can change the decision. You can still edit the request: it goes back to In review for approval.' : 'Only the manager can change this.'}</p>
+            <p class="hint">${l.status === 'in_review' ? `Only ${managers.length > 1 ? `a manager (${mgrNames})` : `the manager${managers.length ? ` (${mgrNames})` : ''}`} can accept or deny leave.` : l.status === 'cancelled' ? 'This request was cancelled.' : mine ? 'Only the manager can change the decision. You can still edit the request: it goes back to In review for approval.' : 'Only the manager can change this.'}</p>
           </div>`;
 
     const sig = l.signature.type === 'drawn' ? html`<img class="sig-img" src="${l.signature.image}" alt="Signature">` : html`<span class="sig-typed">${l.signature.text}</span>`;
@@ -309,8 +309,8 @@ export default async function leaveRoutes(app: FastifyInstance) {
         <span class="grow"></span>
         <a class="btn btn-ghost" href="/admin/leave/${l.id}/pdf" target="_blank" rel="noopener">${icon('download')}PDF</a>
         ${user.isManager && l.status !== 'cancelled' ? html`<a class="btn btn-ghost" href="/admin/leave/${l.id}/edit" title="Correct this request (dates, type, reason). ${l.employee_name.split(' ')[0]} is emailed.">${icon('edit')}Edit</a>` : ''}
-        ${mine && !user.isManager && EDITABLE.includes(l.status) ? html`<a class="btn btn-ghost" href="/admin/portal/leave/${l.id}/edit" title="${l.status === 'in_review' ? 'Change this request' : `Change this request: it goes back to In review and ${manager?.name ?? 'the manager'} must approve it again`}">${icon('edit')}Edit request</a>` : ''}
-        ${mine && l.status === 'in_review' ? html`<button class="btn btn-danger" data-api="/api/admin/leave/${l.id}/cancel" data-confirm="Cancel your leave request ${ref}? ${manager?.name ?? 'The manager'} is told by email." data-done="reload" data-ok="Leave request cancelled">Cancel request</button>` : ''}
+        ${mine && !user.isManager && EDITABLE.includes(l.status) ? html`<a class="btn btn-ghost" href="/admin/portal/leave/${l.id}/edit" title="${l.status === 'in_review' ? 'Change this request' : `Change this request: it goes back to In review and ${managers.length > 1 ? `a manager (${mgrNames})` : mgrNames} must approve it again`}">${icon('edit')}Edit request</a>` : ''}
+        ${mine && l.status === 'in_review' ? html`<button class="btn btn-danger" data-api="/api/admin/leave/${l.id}/cancel" data-confirm="Cancel your leave request ${ref}? ${managers.length ? mgrNames : 'The manager'} ${managers.length > 1 ? 'are' : 'is'} told by email." data-done="reload" data-ok="Leave request cancelled">Cancel request</button>` : ''}
       </div>
       <div class="sugg-cols">
         <div>
@@ -371,12 +371,12 @@ export default async function leaveRoutes(app: FastifyInstance) {
     const body = check(newLeaveSchema, req.body);
     const l = await createLeave(body, user);
     const mail = await notify(l, 'new');
-    const manager = await currentManager();
+    const managers = await listManagers();
     await audit(req, {
       action: 'leave.create',
       summary: `${user.name} applied for ${TYPES[l.leave_type].toLowerCase()} leave ${reference(l.number)}: ${datesText(l)} (${daysText(l.days)})${l.short_notice ? ', short notice' : ''}. Manager email: ${mail}`,
     });
-    return { ok: true, id: l.id, reference: reference(l.number), email: mail, message: emailNote(mail, manager ? `${manager.name} (manager)` : 'manager') };
+    return { ok: true, id: l.id, reference: reference(l.number), email: mail, message: emailNote(mail, managersLabel(managers, 'manager')) };
   });
 
   app.post<{ Params: { id: string } }>('/api/admin/leave/:id/edit', async (req) => {
@@ -388,12 +388,12 @@ export default async function leaveRoutes(app: FastifyInstance) {
     const body = check(newLeaveSchema, req.body);
     const done = await editLeave(l, body, user);
     const mail = await notify(done, 'edited');
-    const manager = await currentManager();
+    const managers = await listManagers();
     await audit(req, {
       action: 'leave.edit',
       summary: `${user.name} changed leave request ${reference(l.number)} (was ${STATUSES[l.status].toLowerCase()}): now ${TYPES[done.leave_type].toLowerCase()}, ${datesText(done)} (${daysText(done.days)}), back in review. Manager email: ${mail}`,
     });
-    return { ok: true, id: done.id, reference: reference(done.number), email: mail, message: emailNote(mail, manager ? `${manager.name} (manager)` : 'manager') };
+    return { ok: true, id: done.id, reference: reference(done.number), email: mail, message: emailNote(mail, managersLabel(managers, 'manager')) };
   });
 
   app.post<{ Params: { id: string } }>('/api/admin/leave/:id/manager-edit', async (req) => {
