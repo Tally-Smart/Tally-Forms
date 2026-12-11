@@ -7,7 +7,7 @@ import { HttpError } from '../lib/errors.js';
 import { html } from '../lib/html.js';
 import { renderPdf } from '../lib/pdf.js';
 import { publicHolidays } from '../leave/holidays.js';
-import { currentManager, fmtDay, todaySA } from '../leave/model.js';
+import { listManagers, joinNames, managersLabel, fmtDay, todaySA } from '../leave/model.js';
 import { overtimeDocumentHtml, overtimePdfName } from '../overtime/document.js';
 import {
   AHEAD_DAYS, BACK_DAYS, MAX_DAYS, OVERTIME_EXCEL_NAME, LIST_SELECT, STATUSES, STATUS_TONE, byRate, cancelOvertime, createOvertime, datesText, daysCountText, decide, decisionSchema,
@@ -123,7 +123,7 @@ export default async function overtimeRoutes(app: FastifyInstance) {
         ${statCard({ value: c.people_month, label: 'People', sub: `with accepted overtime in ${monthName}`, part: c.people_month, whole: Math.max(c.people_month, 1), tone: 'grey' })}
         ${statCard({ value: c.accepted, label: 'Accepted', sub: 'requests, all time', part: c.accepted, whole: Math.max(c.total, 1), tone: 'green' })}
       </div>
-      <p class="hint">Everyone's overtime requests. Only you (the manager) see this page: open a request to accept or deny it, and the employee is emailed.
+      <p class="hint">Everyone's overtime requests. Only managers see this page: open a request to accept or deny it, and the employee is emailed.
         Everyone, you too, asks for overtime in the <a href="/admin/portal">Employee portal</a>.</p>
       <div class="tabs">${(Object.keys(VIEWS) as View[]).map(
         (v) => html`<a href="${qs({ view: v, page: '1' })}" class="${v === view ? 'on' : ''}">${VIEWS[v].label}<i>${viewCount[v]}</i></a>`,
@@ -166,7 +166,7 @@ export default async function overtimeRoutes(app: FastifyInstance) {
     const today = todaySA();
     const y = Number(today.slice(0, 4));
     const holidays = [y - 1, y, y + 1, y + 2].flatMap((yr) => publicHolidays(yr));
-    const manager = await currentManager();
+    const managers = await listManagers();
     const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/portal">← Employee portal</a></div>
       <form class="ot-form" data-api="/api/admin/overtime" data-custom data-today="${today}" data-max="${MAX_DAYS}" data-back="${BACK_DAYS}" data-ahead="${AHEAD_DAYS}" data-holidays="${JSON.stringify(holidays)}" data-done="/admin/overtime/{id}">
@@ -197,7 +197,7 @@ export default async function overtimeRoutes(app: FastifyInstance) {
             <div class="lsig-tools"><div class="seg"><button type="button" class="on" data-m="draw">Draw</button><button type="button" data-m="type">Type</button></div><button type="button" class="btn btn-ghost btn-sm lsig-clear">Clear</button></div>
             <div class="lsig-pad"><canvas aria-label="Signature drawing area"></canvas><input class="lsig-typed" type="text" maxlength="120" placeholder="Type your full name" aria-label="Typed signature"><span class="lsig-ph">Sign here with your finger, stylus or mouse</span><span class="lsig-line"></span></div>
           </div>
-          <p class="muted">Date: <b>${fmtDay(today)}</b>. ${manager ? html`<b>${manager.name}</b> (manager)` : 'The manager'} is emailed to accept or deny it.</p>
+          <p class="muted">Date: <b>${fmtDay(today)}</b>. ${managers.length ? html`<b>${joinNames(managers.map((m) => m.name))}</b> (${managers.length > 1 ? 'managers' : 'manager'})` : 'The manager'} ${managers.length > 1 ? 'are' : 'is'} emailed to accept or deny it.</p>
         </section>
         <p class="form-msg"></p>
         <div class="review-actions"><a class="btn btn-ghost" href="/admin/portal">Cancel</a><button class="btn btn-primary" type="submit">Submit overtime request</button></div>
@@ -225,7 +225,8 @@ export default async function overtimeRoutes(app: FastifyInstance) {
     if (!user) return;
     const o = await getOvertime(req.params.id);
     if (!o || !canSee(user, o)) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/portal">Employee portal</a></p>');
-    const [days, events, manager] = await Promise.all([overtimeDays(o.id), overtimeEvents(o.id), currentManager()]);
+    const [days, events, managers] = await Promise.all([overtimeDays(o.id), overtimeEvents(o.id), listManagers()]);
+    const mgrNames = joinNames(managers.map((m) => m.name));
     const ref = reference(o.number);
     const mine = o.user_id === user.id;
     const split = byRate(days);
@@ -246,7 +247,7 @@ export default async function overtimeRoutes(app: FastifyInstance) {
             <div><span>Status</span>${leavePill(o.status)}</div>
             ${o.decided_by_name && o.status !== 'cancelled' ? html`<div><span>Decided by</span><b>${o.decided_by_name}</b><small class="muted">${fmtDateTime(o.decided_at)}</small></div>` : ''}
             ${o.manager_note ? html`<div><span>Manager note</span><p class="pre">${o.manager_note}</p></div>` : ''}
-            <p class="hint">${o.status === 'in_review' ? `Only the manager${manager ? ` (${manager.name})` : ''} can accept or deny overtime.` : o.status === 'cancelled' ? 'This request was cancelled.' : 'Only the manager can change this.'}</p>
+            <p class="hint">${o.status === 'in_review' ? `Only ${managers.length > 1 ? `a manager (${mgrNames})` : `the manager${managers.length ? ` (${mgrNames})` : ''}`} can accept or deny overtime.` : o.status === 'cancelled' ? 'This request was cancelled.' : 'Only the manager can change this.'}</p>
           </div>`;
 
     const sig = o.signature.type === 'drawn' ? html`<img class="sig-img" src="${o.signature.image}" alt="Signature">` : html`<span class="sig-typed">${o.signature.text}</span>`;
@@ -256,7 +257,7 @@ export default async function overtimeRoutes(app: FastifyInstance) {
         ${user.isManager ? html`<a class="btn btn-ghost" href="/admin/overtime">← Overtime requests</a>` : html`<a class="btn btn-ghost" href="/admin/portal">← Employee portal</a>`}
         <span class="grow"></span>
         <a class="btn btn-ghost" href="/admin/overtime/${o.id}/pdf" target="_blank" rel="noopener">${icon('download')}PDF</a>
-        ${mine && o.status === 'in_review' ? html`<button class="btn btn-danger" data-api="/api/admin/overtime/${o.id}/cancel" data-confirm="Cancel your overtime request ${ref}? ${manager?.name ?? 'The manager'} is told by email." data-done="reload" data-ok="Overtime request cancelled">Cancel request</button>` : ''}
+        ${mine && o.status === 'in_review' ? html`<button class="btn btn-danger" data-api="/api/admin/overtime/${o.id}/cancel" data-confirm="Cancel your overtime request ${ref}? ${managers.length ? mgrNames : 'The manager'} ${managers.length > 1 ? 'are' : 'is'} told by email." data-done="reload" data-ok="Overtime request cancelled">Cancel request</button>` : ''}
       </div>
       <div class="sugg-cols">
         <div>
@@ -324,9 +325,9 @@ export default async function overtimeRoutes(app: FastifyInstance) {
     const body = check(newOvertimeSchema, req.body);
     const o = await createOvertime(body, user);
     const mail = await notify(o, 'new');
-    const manager = await currentManager();
+    const managers = await listManagers();
     await audit(req, { action: 'overtime.create', summary: `${user.name} asked for overtime ${reference(o.number)}: ${fmtHours(o.minutes)} on ${projectText(o)}, ${datesText(o)}. Manager email: ${mail}` });
-    return { ok: true, id: o.id, reference: reference(o.number), email: mail, message: emailNote(mail, manager ? `${manager.name} (manager)` : 'manager') };
+    return { ok: true, id: o.id, reference: reference(o.number), email: mail, message: emailNote(mail, managersLabel(managers, 'manager')) };
   });
 
   app.post<{ Params: { id: string }; Querystring: { status?: string } }>('/api/admin/overtime/:id/decision', async (req) => {

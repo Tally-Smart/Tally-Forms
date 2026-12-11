@@ -5,7 +5,7 @@ import { query } from '../db.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
 import { html } from '../lib/html.js';
-import { currentManager } from '../leave/model.js';
+import { listManagers, joinNames, managersLabel } from '../leave/model.js';
 import {
   ANONYMOUS, CATEGORIES, LIST_SELECT, STATUSES, STATUS_TONE, addComment, commentSchema, comments, createSuggestion, emailBox, getSuggestion, markSeen,
   newSuggestionSchema, reference, type BoxRow, type BoxStatus,
@@ -45,14 +45,14 @@ export default async function suggestionBoxRoutes(app: FastifyInstance) {
   app.get('/admin/portal/suggestion-box', async (req, reply) => {
     const user = staffPageUser(req, reply);
     if (!user) return;
-    const manager = await currentManager();
+    const managers = await listManagers();
     const mine = (await query<BoxRow>(`SELECT ${LIST_SELECT} WHERE s.user_id = $1 ORDER BY s.created_at DESC LIMIT 200`, [user.id])).rows;
-    const mgrName = manager ? manager.name : 'the manager';
+    const mgrName = joinNames(managers.map((m) => m.name));
     const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/portal">← Employee portal</a></div>
       <form class="card" data-api="/api/admin/suggestion-box" data-done="/admin/suggestion-box/{id}" data-ok="Suggestion sent">
         <h2>New suggestion</h2>
-        <p class="hint">An idea to make things better, or something that worries you. Only <b>${mgrName}</b>${manager ? ' (manager)' : ''} reads it, and can comment back to you here.</p>
+        <p class="hint">An idea to make things better, or something that worries you. Only <b>${mgrName}</b>${managers.length ? (managers.length > 1 ? ' (managers) read it, and any of them' : ' (manager) reads it, and') : ' reads it, and'} can comment back to you here.</p>
         <div class="stack-form wide">
           <div class="row2">
             <label class="fld"><span>What is it about?</span><select name="category" required>
@@ -128,7 +128,7 @@ export default async function suggestionBoxRoutes(app: FastifyInstance) {
         ${statCard({ value: c.done, label: 'Done', sub: 'suggestions put into practice', part: c.done, whole: Math.max(c.total, 1), tone: 'green' })}
         ${statCard({ value: c.anon, label: 'Anonymous', sub: `of ${c.total} suggestion${c.total === 1 ? '' : 's'}`, part: c.anon, whole: Math.max(c.total, 1), tone: 'grey' })}
       </div>
-      <p class="hint">Suggestions from employees. Only you (the manager) see this page. Open one to comment back or change its status; the employee is emailed and sees your comment in their Employee portal. Anonymous suggestions never show who sent them.</p>
+      <p class="hint">Suggestions from employees. Only managers see this page. Open one to comment back or change its status; the employee is emailed and sees your comment in their Employee portal. Anonymous suggestions never show who sent them.</p>
       <div class="tabs">${(Object.keys(VIEWS) as View[]).map((v) => html`<a href="${qs({ view: v, page: '1' })}" class="${v === view ? 'on' : ''}">${VIEWS[v].label}<i>${viewCount[v]}</i></a>`)}</div>
       <form class="filters" method="get" action="/admin/suggestion-box">
         <input type="hidden" name="view" value="${view}">
@@ -165,10 +165,10 @@ export default async function suggestionBoxRoutes(app: FastifyInstance) {
     const mine = !!s && s.user_id === user.id;
     if (!s || !(mine || user.isManager)) return notFound(reply);
     if (user.isManager && !mine) await markSeen(s.id);
-    const [list, manager] = await Promise.all([comments(s.id), currentManager()]);
+    const [list, managers] = await Promise.all([comments(s.id), listManagers()]);
     const ref = reference(s.number);
     // The manager (and the developer with manager rights) never sees an anonymous sender's name. The sender sees their own.
-    const from = mine ? html`<b>You</b>${s.anonymous ? html`<small>Sent anonymously: the manager doesn't see your name</small>` : html`<small>${s.employee_email}</small>`}` : s.anonymous ? html`<b>${ANONYMOUS}</b><small>The sender chose to hide their name</small>` : html`<b>${s.employee_name}</b><small>${s.employee_email}</small>`;
+    const from = mine ? html`<b>You</b>${s.anonymous ? html`<small>Sent anonymously: ${managers.length > 1 ? "the managers don't" : "the manager doesn't"} see your name</small>` : html`<small>${s.employee_email}</small>`}` : s.anonymous ? html`<b>${ANONYMOUS}</b><small>The sender chose to hide their name</small>` : html`<b>${s.employee_name}</b><small>${s.employee_email}</small>`;
     const who = s.anonymous ? 'the sender' : s.employee_name.split(' ')[0];
 
     const commentForm = user.isManager
@@ -179,7 +179,7 @@ export default async function suggestionBoxRoutes(app: FastifyInstance) {
           <button class="btn btn-primary" type="submit">Save and email ${who}</button>
           ${mine ? html`<p class="hint">This is your own suggestion.</p>` : ''}
         </form>`
-      : html`<p class="hint">${manager ? manager.name : 'The manager'} can comment here and change the status. You are emailed when they do.</p>`;
+      : html`<p class="hint">${managers.length > 1 ? `Any manager (${joinNames(managers.map((m) => m.name))})` : managers.length ? managers[0].name : 'The manager'} can comment here and change the status. You are emailed when they do.</p>`;
 
     const body = html`
       <div class="toolbar">
@@ -224,10 +224,10 @@ export default async function suggestionBoxRoutes(app: FastifyInstance) {
     const input = check(newSuggestionSchema, req.body);
     const s = await createSuggestion(input, user);
     const mail = await emailBox(s, 'new', logError);
-    const manager = await currentManager();
+    const managers = await listManagers();
     // An anonymous suggestion is logged as "System" so the audit log doesn't give the sender away.
     await audit(s.anonymous ? null : req, { action: 'suggestion_box.create', summary: `${s.anonymous ? `Anonymous suggestion ${reference(s.number)} was posted` : `${user.name} posted suggestion ${reference(s.number)}`} in the suggestion box. Manager email: ${mail}` });
-    return { ok: true, id: s.id, reference: reference(s.number), email: mail, message: emailNote(mail, manager ? `${manager.name} (manager)` : 'manager') };
+    return { ok: true, id: s.id, reference: reference(s.number), email: mail, message: emailNote(mail, managersLabel(managers, 'manager')) };
   });
 
   app.post<{ Params: { id: string } }>('/api/admin/suggestion-box/:id/comment', async (req) => {

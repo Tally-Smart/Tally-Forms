@@ -347,8 +347,8 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
         <div class="stats">${stats}</div>
         <p class="hint">${
           type === 'card'
-            ? html`Everyone's credit card slips. Only you (the manager) see this page. Employees add slips in the <a href="/admin/portal">Employee portal</a> and see only their own; they can edit a slip until you mark it checked. Choose who holds a company card under <a href="/admin/credit-cards/holders">Card holders</a>.`
-            : html`Everyone's personal claims: money employees spent from their own account. Only you (the manager) see this page. Open a claim to approve or decline it (the employee is emailed), then mark it paid once you have paid it back.`
+            ? html`Everyone's credit card slips. Only managers see this page. Employees add slips in the <a href="/admin/portal">Employee portal</a> and see only their own; they can edit a slip until you mark it checked. Choose who holds a company card under <a href="/admin/credit-cards/holders">Card holders</a>.`
+            : html`Everyone's personal claims: money employees spent from their own account. Only managers see this page. Open a claim to approve or decline it (the employee is emailed), then mark it paid once you have paid it back.`
         }</p>
         <form class="filters" method="get" action="${T.manager}">
           <label class="fld grow"><span>Search</span><input name="q" value="${f.q}" placeholder="Name, TALQ, project, supplier, ${type === 'claim' ? 'PC-001' : 'CS-001'}…"></label>
