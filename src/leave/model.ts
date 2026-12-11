@@ -131,25 +131,35 @@ export function isoOf(d: Date | string): string {
 
 export const MAX_RANGE_DAYS = 366;
 
-export const newLeaveSchema = z
-  .object({
-    leave_type: z.enum(Object.keys(TYPES) as [LeaveType, ...LeaveType[]], { message: 'Choose the type of absence' }),
-    start_date: z.string().refine(validIsoDate, 'First day of leave is not a valid date'),
-    end_date: z.string().refine(validIsoDate, 'Last day of leave is not a valid date'),
-    reason: z.string().trim().max(3000).optional().default(''),
-    signature: z.unknown(),
-  })
-  .superRefine((v, ctx) => {
+const leaveFields = {
+  leave_type: z.enum(Object.keys(TYPES) as [LeaveType, ...LeaveType[]], { message: 'Choose the type of absence' }),
+  start_date: z.string().refine(validIsoDate, 'First day of leave is not a valid date'),
+  end_date: z.string().refine(validIsoDate, 'Last day of leave is not a valid date'),
+  reason: z.string().trim().max(3000).optional().default(''),
+};
+
+function checkLeave(v: { leave_type: LeaveType; start_date: string; end_date: string; reason: string }, ctx: z.RefinementCtx) {
     if (v.leave_type === 'other' && v.reason.length < 3) ctx.addIssue({ code: 'custom', path: ['reason'], message: 'Reason for absence is required for Other' });
     if (validIsoDate(v.start_date) && validIsoDate(v.end_date)) {
       if (v.end_date < v.start_date) ctx.addIssue({ code: 'custom', path: ['end_date'], message: 'The last day of leave can\'t be before the first day of leave' });
       else if (addDays(v.start_date, MAX_RANGE_DAYS) <= v.end_date) ctx.addIssue({ code: 'custom', path: ['end_date'], message: 'Leave can be at most a year long' });
       else if (leaveDays(v.start_date, v.end_date).days === 0) ctx.addIssue({ code: 'custom', path: ['end_date'], message: 'Those dates have no working days (only a weekend or public holidays)' });
     }
+}
+
+export const newLeaveSchema = z
+  .object({ ...leaveFields, signature: z.unknown() })
+  .superRefine((v, ctx) => {
+    checkLeave(v, ctx);
     const s = cleanSignature(v.signature);
     if (s === 'bad') ctx.addIssue({ code: 'custom', path: ['signature'], message: 'Your signature could not be read. Please sign again.' });
     else if (!s) ctx.addIssue({ code: 'custom', path: ['signature'], message: 'Your signature is required' });
   });
+
+/** The manager corrects a request (no signature: the employee's stays). */
+export const managerEditSchema = z
+  .object({ ...leaveFields, note: z.string().trim().max(3000).optional().default('') })
+  .superRefine(checkLeave);
 
 export const decisionSchema = z.object({
   status: z.enum(['accepted', 'denied'], { message: 'Choose Accepted or Denied' }),
@@ -225,14 +235,44 @@ export async function createLeave(input: z.infer<typeof newLeaveSchema>, user: {
 export const EDITABLE: LeaveStatus[] = ['in_review', 'accepted', 'denied'];
 
 /** What changed, for the history, e.g. "Last day of leave Fri 8 Jan 2027 → Fri 15 Jan 2027; 13 → 18 working days". */
-export function changesText(l: LeaveRow, input: z.infer<typeof newLeaveSchema>, days: number): string {
+export function changesText(l: LeaveRow, input: { leave_type: LeaveType; start_date: string; end_date: string; reason: string }, days: number, nothing = 'Signed again, nothing else changed'): string {
   const out: string[] = [];
   if (l.leave_type !== input.leave_type) out.push(`Type ${TYPES[l.leave_type]} → ${TYPES[input.leave_type]}`);
   if (isoOf(l.start_date) !== input.start_date) out.push(`First day of leave ${fmtDay(l.start_date)} → ${fmtDay(input.start_date)}`);
   if (isoOf(l.end_date) !== input.end_date) out.push(`Last day of leave ${fmtDay(l.end_date)} → ${fmtDay(input.end_date)}`);
   if (l.days !== days) out.push(`${l.days} → ${daysText(days)}`);
   if (l.reason !== input.reason) out.push('Reason changed');
-  return out.length ? out.join('; ') : 'Signed again, nothing else changed';
+  return out.length ? out.join('; ') : nothing;
+}
+
+/**
+ * The manager corrects an employee's request, e.g. a wrong date (Jandre, 11 Dec 2026). The status stays as it is
+ * (an accepted request stays accepted), the days are recounted, History says what changed and the employee is
+ * emailed. For accepted leave the Leave days left balance follows the new number of days: if the manager's balance
+ * already allowed for the old days (accepted before it was set), the old days go into balance_offset and the
+ * request counts again from now, so only the difference comes off.
+ */
+export async function managerEditLeave(l: LeaveRow, input: z.infer<typeof managerEditSchema>, managerName: string, today = todaySA()): Promise<LeaveRow> {
+  const days = leaveDays(input.start_date, input.end_date).days;
+  const off = workingSpan(input.start_date, input.end_date)!;
+  const short = isoOf(l.start_date) !== input.start_date || l.leave_type !== input.leave_type ? isShortNotice(input.leave_type, input.start_date, today) : l.short_notice;
+  const note = `Changed by the manager: ${changesText(l, input, days, 'nothing changed')}.${input.note ? `\n${input.note}` : ''}`;
+  return tx(async (c) => {
+    const prof = l.user_id ? (await c.query<{ at: Date | null }>('SELECT leave_days_updated_at AS at FROM employee_profiles WHERE user_id = $1', [l.user_id])).rows[0] : undefined;
+    const allowedFor = l.status === 'accepted' && days !== l.days && !!prof?.at && !!l.decided_at && l.decided_at <= prof.at;
+    const row = (
+      await c.query<LeaveRow>(
+        `UPDATE leave_requests SET leave_type = $2, start_date = $3, end_date = $4, date_rule = 'inclusive', off_start = $5, off_end = $6, days = $7,
+                reason = $8, short_notice = $9,
+                balance_offset = CASE WHEN $10 THEN $11 ELSE balance_offset END, decided_at = CASE WHEN $10 THEN now() ELSE decided_at END, updated_at = now()
+          WHERE id = $1 AND status <> 'cancelled' RETURNING *`,
+        [l.id, input.leave_type, input.start_date, input.end_date, off.from, off.to, days, input.reason, short, allowedFor, l.days],
+      )
+    ).rows[0];
+    if (!row) return l;
+    await c.query('INSERT INTO leave_events (leave_id, user_name, status, note) VALUES ($1, $2, $3, $4)', [l.id, managerName, row.status, note]);
+    return row;
+  });
 }
 
 /**
@@ -361,15 +401,17 @@ export const datesText = (l: Pick<LeaveRow, 'start_date' | 'end_date' | 'off_sta
 };
 export const daysText = (n: number) => `${n} working day${n === 1 ? '' : 's'}`;
 
-export type LeaveMailKind = 'new' | 'edited' | 'decided' | 'cancelled';
+export type LeaveMailKind = 'new' | 'edited' | 'manager_edited' | 'decided' | 'cancelled';
 
 /** The email for each step. Exported for tests. */
-export function leaveMail(l: LeaveRow, kind: LeaveMailKind, link: string) {
+export function leaveMail(l: LeaveRow, kind: LeaveMailKind, link: string, changes = '') {
   const ref = reference(l.number);
   const first = (s: string) => s.split(/\s+/)[0] || 'there';
   const head =
     kind === 'new'
       ? { subject: `Leave request ${ref} – ${l.employee_name}, ${typeLabel(l)}`, title: 'Leave request', hi: 'Hi', intro: `${l.employee_name} has applied for leave. Please accept or deny it in Tally Forms.` }
+      : kind === 'manager_edited'
+        ? { subject: `Your leave request ${ref} was corrected`, title: 'Leave corrected', hi: `Hi ${first(l.employee_name)}`, intro: `${l.decided_by_name && l.status !== 'in_review' ? l.decided_by_name : 'The manager'} corrected your leave request. The details below are now on record${l.status === 'in_review' ? '; it is still waiting for a decision' : ` and it is still ${STATUSES[l.status].toLowerCase()}`}.` }
       : kind === 'edited'
         ? { subject: `Leave request ${ref} changed – ${l.employee_name}, ${typeLabel(l)}`, title: 'Leave request changed', hi: 'Hi', intro: `${l.employee_name} changed this leave request, so it is back in review. Please accept or deny it again in Tally Forms.` }
       : kind === 'cancelled'
@@ -391,6 +433,7 @@ export function leaveMail(l: LeaveRow, kind: LeaveMailKind, link: string) {
   if (l.reason) lines.push(['Reason', l.reason]);
   if ((kind === 'new' || kind === 'edited') && l.short_notice) lines.push(['Notice', `Less than ${NOTICE_DAYS} days' notice`]);
   if (kind === 'decided' && l.manager_note) lines.push(['Manager note', l.manager_note]);
+  if (changes) lines.push(['What changed', changes]);
   const text = `${head.hi},\n\n${head.intro}\n\n${lines.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\nOpen it: ${link}\n\nTally Forms\n`;
   const colour = kind === 'decided' ? (l.status === 'accepted' ? '#15803D' : '#B91C1C') : '#D60000';
   const htmlBody = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#18181B;max-width:600px">
@@ -409,12 +452,12 @@ export function leaveMail(l: LeaveRow, kind: LeaveMailKind, link: string) {
 }
 
 /** Send a leave email. Returns sent / failed / not_configured / no_address. Never throws. */
-export async function emailLeave(l: LeaveRow, kind: LeaveMailKind, pdf: { name: string; bytes: Buffer } | null, log: (e: unknown, m: string) => void): Promise<string> {
-  const to = kind === 'decided' ? l.employee_email : (await currentManager())?.email ?? '';
+export async function emailLeave(l: LeaveRow, kind: LeaveMailKind, pdf: { name: string; bytes: Buffer } | null, log: (e: unknown, m: string) => void, changes = ''): Promise<string> {
+  const to = kind === 'decided' || kind === 'manager_edited' ? l.employee_email : (await currentManager())?.email ?? '';
   if (!to) return 'no_address';
   if (!mailConfigured()) return 'not_configured';
   try {
-    const m = leaveMail(l, kind, `${config.publicUrl}/admin/leave/${l.id}`);
+    const m = leaveMail(l, kind, `${config.publicUrl}/admin/leave/${l.id}`, changes);
     await sendMail({ to: [to], ...m, attachments: pdf ? [{ filename: pdf.name, content: pdf.bytes, contentType: 'application/pdf' }] : undefined });
     return 'sent';
   } catch (e) {
