@@ -4,7 +4,7 @@ import { canManageUsers, technicianMay, type SessionUser } from '../src/auth.js'
 import { cleanFileName, cleanWarning, sniffDoc } from '../src/employees/documents.js';
 import { FIELDS, cleanInfo, since } from '../src/employees/model.js';
 
-const user = (o: Partial<SessionUser>): SessionUser => ({ id: 'x', email: 'a@b.co', name: 'A', isDeveloper: false, isManager: false, isTechnician: false, ...o });
+const user = (o: Partial<SessionUser>): SessionUser => ({ id: 'x', email: 'a@b.co', name: 'A', isDeveloper: false, isManager: false, isTechnician: false, viewAs: null, realDeveloper: false, ...o });
 
 test('ID number and passport number are separate fields, plus the employment start date', () => {
   const names = FIELDS.map((f) => f.name);

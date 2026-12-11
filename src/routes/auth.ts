@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { SESSION_COOKIE, createSession, destroySession, hasManagerRights, idleMinutesText, requireUser } from '../auth.js';
+import { SESSION_COOKIE, VIEW_AS, VIEW_AS_LABEL, createSession, destroySession, hasManagerRights, idleMinutesText, requireUser } from '../auth.js';
 import { config } from '../config.js';
 import { one, query } from '../db.js';
 import { audit } from '../lib/audit.js';
@@ -27,7 +27,7 @@ export default async function authRoutes(app: FastifyInstance) {
     failures.reset(req.ip);
     await createSession(req, reply, user.id);
     await query('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
-    req.user = { id: user.id, email: body.email, name: user.name, isDeveloper: user.is_developer, isManager: hasManagerRights(user), isTechnician: user.role === 'technician' };
+    req.user = { id: user.id, email: body.email, name: user.name, isDeveloper: user.is_developer, isManager: hasManagerRights(user), isTechnician: user.role === 'technician', viewAs: null, realDeveloper: user.is_developer };
     await audit(req, { action: 'auth.login', summary: `${user.name} signed in` });
     return { ok: true };
   });
@@ -49,6 +49,18 @@ export default async function authRoutes(app: FastifyInstance) {
   app.post('/api/auth/ping', async (req) => {
     requireUser(req);
     return { ok: true, idleMinutes: config.sessionIdleMinutes };
+  });
+
+  // Developer "View as": preview the portal as a Manager, Tally Employee or Subcontractor, or go back
+  // to the developer's own view. Only the real developer may switch; it lasts until sign-out.
+  app.post('/api/auth/view-as', async (req) => {
+    const u = requireUser(req);
+    if (!u.realDeveloper) throw new HttpError(403, 'Only the developer can switch views');
+    const body = parse(z.object({ view: z.enum(['developer', ...VIEW_AS]) }), req.body);
+    const view = body.view === 'developer' ? null : body.view;
+    await query('UPDATE sessions SET view_as = $2 WHERE token_hash = $1', [sha256(req.cookies[SESSION_COOKIE] ?? ''), view]);
+    await audit(req, { action: 'auth.view_as', summary: `${u.name} switched to the ${VIEW_AS_LABEL[body.view]} view` });
+    return { ok: true, view: body.view, home: body.view === 'subcontractor' ? '/admin/subcontractor' : '/admin/portal' };
   });
 
   app.post('/api/auth/password', async (req) => {
