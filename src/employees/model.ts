@@ -164,15 +164,18 @@ export async function leaveBalances(userIds: string[], types: readonly string[])
   for (const r of rows) {
     const set = r.leave_days_left === null ? null : Number(r.leave_days_left);
     const used = Number(r.used);
-    out.set(r.user_id, { set, setAt: r.leave_days_updated_at, setBy: r.leave_days_updated_by ?? '', used, left: set === null ? null : set - used });
+    out.set(r.user_id, { set, setAt: r.leave_days_updated_at, setBy: r.leave_days_updated_by ?? '', used, left: set === null ? null : roundDays(set - used) });
   }
   return out;
 }
 
 export const NO_BALANCE: LeaveBalance = { set: null, setAt: null, setBy: '', used: 0, left: null };
 
-/** "12" or "4.5" */
-export const fmtDays = (v: string | number | null) => (v === null || v === undefined ? '' : String(Number(v)));
+/** Rounds to two decimals so 21.75 - 0.5 shows 21.25, never 21.249999. */
+export const roundDays = (n: number) => Math.round(n * 100) / 100;
+
+/** "12", "4.5" or "21.75" */
+export const fmtDays = (v: string | number | null) => (v === null || v === undefined ? '' : String(roundDays(Number(v))));
 
 /** Length of time since YYYY-MM-DD, e.g. "3 years 2 months", "5 months", "less than a month". */
 export function since(start: string, today = new Date()): string | null {

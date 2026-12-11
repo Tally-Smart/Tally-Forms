@@ -78,9 +78,10 @@ const addonIcon = (svg: string): Raw =>
   raw(`<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${svg}</svg>`);
 
 /** Summary card with a ring gauge, like the Tally Smart overview. part/whole fill the ring; colour is the ring's stroke. */
-export function statCard(opts: { value: number; label: string; sub: string; part?: number; whole?: number; tone?: 'red' | 'green' | 'amber' | 'grey' }): Raw {
-  const pct = opts.whole ? Math.max(0, Math.min(100, Math.round(((opts.part ?? opts.value) / opts.whole) * 100))) : 100;
-  return html`<div class="stat"><div class="ring ${opts.tone ?? 'red'}" style="--p:${pct}"><span>${opts.value}</span></div>
+export function statCard(opts: { value: number | string; label: string; sub: string; part?: number; whole?: number; tone?: 'red' | 'green' | 'amber' | 'grey' }): Raw {
+  const pct = opts.whole ? Math.max(0, Math.min(100, Math.round(((opts.part ?? Number(opts.value)) / opts.whole) * 100))) : 100;
+  const long = String(opts.value).length > 3; // e.g. 21.75: smaller digits so they fit the ring
+  return html`<div class="stat"><div class="ring ${opts.tone ?? 'red'}" style="--p:${pct}"><span${long ? raw(' class="long"') : ''}>${opts.value}</span></div>
     <div><b>${opts.label}</b><small>${opts.sub}</small></div></div>`;
 }
 
