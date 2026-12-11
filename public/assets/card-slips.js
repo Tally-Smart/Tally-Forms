@@ -3,6 +3,24 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const TF = window.TF;
+
+  /* ---------- Manager: Card holders (several cards per employee) ---------- */
+  $$('.holders tbody tr').forEach(tr => {
+    const more = $('.card-more', tr), tick = $('input[type=checkbox]', tr);
+    const update = () => { more.hidden = !$$('.card-box[hidden]', tr).length; };
+    more.addEventListener('click', () => {
+      const next = $('.card-box[hidden]', tr);
+      if (next) { next.hidden = false; $('input', next).focus(); }
+      tick.checked = true;
+      update();
+    });
+    $$('.card-box input', tr).forEach(i => i.addEventListener('input', () => {
+      i.value = i.value.replace(/[^0-9]/g, '').slice(0, 4);
+      if (i.value) tick.checked = true;
+    }));
+    update();
+  });
+
   const form = $('form.slip-form');
   if (!form) return;
 

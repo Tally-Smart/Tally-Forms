@@ -75,3 +75,13 @@ test('filter: unknown values are dropped, own slips come first', () => {
   assert.match(where, /NOT s\.checked/);
   assert.deepEqual(params.at(-1), ['%keyes%', '%50\\%%']);
 });
+
+test('card holders form: several card boxes per employee; shared cards', async () => {
+  const { cardsFromForm, cardUsers } = await import('../src/card-slips/model.js');
+  assert.deepEqual(cardsFromForm({ cards_u1_0: '5040', cards_u1_1: '', cards_u1_2: '1234', cards_u1_3: '5040' }, 'u1'), ['5040', '1234']);
+  assert.deepEqual(cardsFromForm({}, 'u1'), []);
+  assert.equal(cardsFromForm({ cards_u1_1: '123' }, 'u1'), null);
+  const m = cardUsers([{ id: 'a', name: 'Chris', cards: ['5040', '1234'] }, { id: 'b', name: 'Thabo', cards: ['5040'] }, { id: 'c', name: 'Nobody', cards: null }]);
+  assert.deepEqual(m.get('5040')?.map((u) => u.name), ['Chris', 'Thabo']);
+  assert.deepEqual(m.get('1234')?.map((u) => u.name), ['Chris']);
+});

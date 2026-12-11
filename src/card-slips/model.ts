@@ -96,6 +96,25 @@ export function parseCards(input: unknown): string[] | null {
   return [...new Set(parts)].slice(0, MAX_CARDS);
 }
 
+/** The card boxes of one employee on the Card holders form (cards_<id>_0 … _3): null if one isn't 4 digits. */
+export function cardsFromForm(body: Record<string, unknown>, userId: string): string[] | null {
+  const out: string[] = [];
+  for (let i = 0; i < MAX_CARDS; i++) {
+    const v = String(body[`cards_${userId}_${i}`] ?? '').replace(/[\s•.]/g, '');
+    if (!v) continue;
+    if (!/^\d{4}$/.test(v)) return null;
+    if (!out.includes(v)) out.push(v);
+  }
+  return out;
+}
+
+/** Card → the employees who hold it (a card can be shared). */
+export function cardUsers(holders: { id: string; name: string; cards: string[] | null }[]): Map<string, { id: string; name: string }[]> {
+  const m = new Map<string, { id: string; name: string }[]>();
+  for (const h of holders) for (const c of h.cards ?? []) m.set(c, [...(m.get(c) ?? []), { id: h.id, name: h.name }]);
+  return m;
+}
+
 // ------------------------------------------------------------------ files
 
 /** What a file really is from its first bytes: JPEG, PNG, WebP or PDF. */

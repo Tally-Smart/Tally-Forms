@@ -8,8 +8,8 @@ import { sendPage, staffPageUser } from '../lib/pages.js';
 import { addDays, fmtDay, todaySA } from '../leave/model.js';
 import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
 import {
-  BACK_DAYS, CHECKED_FILTERS, KINDS, MAX_FILES_EACH, SORTS, cardText, cardsOf, cleanSlip, createSlip, deleteSlip, excelName, fmtRand, getFile, getSlip, listSlips,
-  parseCards, readFilter, reference, setChecked, setHolder, slipFiles, slipsWorkbook, staffWithCards, type SlipFilter, type SlipRow,
+  BACK_DAYS, CHECKED_FILTERS, KINDS, MAX_CARDS, MAX_FILES_EACH, cardUsers, cardsFromForm, SORTS, cardText, cardsOf, cleanSlip, createSlip, deleteSlip, excelName, fmtRand, getFile, getSlip, listSlips,
+  readFilter, reference, setChecked, setHolder, slipFiles, slipsWorkbook, staffWithCards, type SlipFilter, type SlipRow,
 } from '../card-slips/model.js';
 
 // Credit card slips: the Employee portal form and "My credit card slips" (own slips only), and the
@@ -95,7 +95,7 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
             <label class="fld"><span>Employee name</span><input value="${user.name}" readonly tabindex="-1" class="ro"></label>
             <label class="fld"><span>Card used</span>${
               cards.length
-                ? html`<select name="card_last4" required>${cards.map((c) => html`<option value="${c}">${cardText(c)}</option>`)}</select>`
+                ? html`<select name="card_last4" required>${cards.length > 1 ? html`<option value="">Choose the card you used</option>` : ''}${cards.map((c) => html`<option value="${c}">${cardText(c)}</option>`)}</select>`
                 : html`<input name="card_last4" required inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="Last 4 digits, e.g. 5040">`
             }</label>
             <label class="fld"><span>Date of transaction</span><input type="date" name="tx_date" value="${today}" max="${today}" min="${addDays(today, -BACK_DAYS)}" required></label>
@@ -142,6 +142,8 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
     const { rows, total, sum } = await listSlips(f, { limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
     const people = (await query<{ id: string; name: string }>(`SELECT DISTINCT u.id, u.name FROM users u WHERE u.id IN (SELECT user_id FROM card_slips) OR u.id IN (SELECT user_id FROM card_holders) ORDER BY u.name`)).rows;
     const cardList = (await query<{ c: string }>(`SELECT DISTINCT card_last4 AS c FROM card_slips UNION SELECT DISTINCT unnest(cards) FROM card_holders ORDER BY 1`)).rows.map((r) => r.c);
+    const usersOf = cardUsers(await staffWithCards());
+    const cardLabel = (k: string) => `${cardText(k)}${usersOf.get(k)?.length ? ` (${usersOf.get(k)!.map((u) => u.name.split(' ')[0]).join(', ')})` : ''}`;
     const month = todaySA().slice(0, 7);
     const monthName = new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-ZA', { month: 'long', timeZone: 'UTC' });
     const c = (
@@ -183,7 +185,7 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
         <div class="filters-row">
           <span class="filters-tag">${icon('filter')}Filter</span>
           <label class="fld"><span>Employee</span><select name="employee" data-autosubmit><option value="">Everyone</option>${people.map((p) => html`<option value="${p.id}" ${sel(p.id === f.employee)}>${p.name}</option>`)}</select></label>
-          <label class="fld"><span>Card</span><select name="card" data-autosubmit><option value="">All cards</option>${cardList.map((k) => html`<option value="${k}" ${sel(k === f.card)}>${cardText(k)}</option>`)}</select></label>
+          <label class="fld"><span>Card</span><select name="card" data-autosubmit><option value="">All cards</option>${cardList.map((k) => html`<option value="${k}" ${sel(k === f.card)}>${cardLabel(k)}</option>`)}</select></label>
           <label class="fld"><span>Type</span><select name="kind" data-autosubmit><option value="">Fuel and other</option>${Object.entries(KINDS).map(([k, l]) => html`<option value="${k}" ${sel(k === f.kind)}>${l}</option>`)}</select></label>
           <label class="fld"><span>Checked</span><select name="checked" data-autosubmit><option value="">All</option>${Object.entries(CHECKED_FILTERS).map(([k, l]) => html`<option value="${k}" ${sel(k === f.checked)}>${l}</option>`)}</select></label>
           <label class="fld"><span>From</span><input type="date" name="from" value="${f.from}" data-autosubmit></label>
@@ -216,27 +218,38 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
   });
 
   // ------------------------------------------------------------------ manager: card holders
+  // Each employee can hold several cards (one box per card, "Add another card"), and one card can be
+  // shared by several employees (the same last 4 digits under each of them).
   app.get('/admin/credit-cards/holders', async (req, reply) => {
     const user = staffPageUser(req, reply);
     if (!user) return;
     if (!user.isManager) return reply.redirect('/admin/portal/card-slips');
     const staff = await staffWithCards();
+    const shared = cardUsers(staff);
+    const others = (card: string, me: string) => (shared.get(card) ?? []).filter((n) => n.id !== me).map((n) => n.name);
+    const cardBox = (s: (typeof staff)[number], i: number, value: string) => html`<span class="card-box" ${!value && i > 0 ? raw('hidden') : ''}>
+        <span class="card-in"><b>••••</b><input name="cards_${s.id}_${i}" value="${value}" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="Card ${i + 1}" aria-label="${s.name}: card ${i + 1}, last 4 digits"></span>
+        ${value && others(value, s.id).length ? html`<small class="shared">Shared with ${others(value, s.id).join(', ')}</small>` : ''}
+      </span>`;
     const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/credit-cards">← Credit cards</a></div>
-      <p class="hint">Tick each employee who holds a company credit card and give the last 4 digits of their card (several cards: separate with commas). Only ticked employees see "Credit card slips" in their Employee portal and can add slips. Untick someone to stop new slips; their old slips are kept.</p>
-      <form class="card" data-api="/api/admin/card-holders" data-done="reload" data-ok="Card holders saved">
+      <p class="hint">Tick each employee who holds a company credit card and give the last 4 digits of each card they use. Someone with more than one card: press <b>Add another card</b> (up to ${MAX_CARDS}).
+        A card that several employees use: give the same 4 digits under each of them. Only ticked employees see "Credit card slips" in their Employee portal, and pick which of their cards they used. Untick someone to stop new slips; their old slips are kept.</p>
+      <form class="card holders-form" data-api="/api/admin/card-holders" data-done="reload" data-ok="Card holders saved">
         <div class="table-wrap"><table class="grid holders">
-          <thead><tr><th>Holds a card</th><th>Employee</th><th>Card last 4 digits</th></tr></thead>
-          <tbody>${staff.map(
-            (s) => html`<tr>
+          <thead><tr><th>Holds a card</th><th>Employee</th><th>Cards (last 4 digits)</th></tr></thead>
+          <tbody>${staff.map((s) => {
+            const cards = s.cards ?? [];
+            return html`<tr>
               <td><label class="check"><input type="checkbox" name="holder_${s.id}" ${s.cards ? raw('checked') : ''} aria-label="${s.name} holds a company card"></label></td>
               <td><b>${s.name}</b>${s.id === user.id ? html` <span class="pill">You</span>` : ''}${s.job_title ? html`<small class="job">${s.job_title}</small>` : ''}</td>
-              <td><input name="cards_${s.id}" value="${(s.cards ?? []).join(', ')}" inputmode="numeric" maxlength="40" placeholder="e.g. 5040" aria-label="${s.name}'s card digits"></td></tr>`,
-          )}</tbody></table></div>
+              <td><div class="card-boxes">${Array.from({ length: MAX_CARDS }, (_, i) => cardBox(s, i, cards[i] ?? ''))}
+                <button type="button" class="btn btn-ghost btn-sm card-more">${icon('plus')}Add another card</button></div></td></tr>`;
+          })}</tbody></table></div>
         <p class="form-msg"></p>
         <div class="review-actions"><button class="btn btn-primary" type="submit">Save card holders</button></div>
       </form>`;
-    return sendPage(reply, adminPage({ title: 'Card holders', kicker: 'Credit cards', active: 'manager', user, body }));
+    return sendPage(reply, adminPage({ title: 'Card holders', kicker: 'Credit cards', active: 'manager', user, body, scripts: ['/assets/card-slips.js'] }));
   });
 
   app.post('/api/admin/card-holders', async (req) => {
@@ -247,15 +260,16 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
     const plan: { id: string; name: string; next: string[] | null; before: string[] | null }[] = [];
     for (const s of staff) {
       const on = b[`holder_${s.id}`] === 'on' || b[`holder_${s.id}`] === true;
-      const cards = parseCards(b[`cards_${s.id}`]);
-      if (on && cards === null) throw new HttpError(400, `${s.name}: give the last 4 digits of each card, e.g. 5040`);
+      const cards = cardsFromForm(b, s.id);
+      if (on && cards === null) throw new HttpError(400, `${s.name}: each card needs exactly its last 4 digits, e.g. 5040`);
+      if (on && !cards!.length) throw new HttpError(400, `${s.name}: give the last 4 digits of at least one card, or untick them`);
       plan.push({ id: s.id, name: s.name, next: on ? cards! : null, before: s.cards });
     }
     for (const p of plan) {
       const same = (p.before === null && p.next === null) || (p.before !== null && p.next !== null && p.before.join(',') === p.next.join(','));
       if (same) continue;
       await setHolder(p.id, p.next, user.name);
-      changes.push(p.next === null ? `${p.name}: no card` : `${p.name}: ${p.next.length ? p.next.map((c) => `…${c}`).join(', ') : 'card (no digits)'}`);
+      changes.push(p.next === null ? `${p.name}: no card` : `${p.name}: ${p.next.map((c) => `…${c}`).join(', ')}`);
     }
     if (changes.length) await audit(req, { action: 'card_slips.holders', summary: `${user.name} changed company card holders: ${changes.join('; ')}` });
     return { ok: true, changed: changes.length };
