@@ -41,13 +41,15 @@ export function icon(name: string): Raw {
   return raw(`<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name] ?? ''}</svg>`);
 }
 
+// Tab order (Jandre, 2026-12-11): Employee portal, Tasks (add-on), Projects, Forms & links, Submissions,
+// Callouts, Manager portal (manager only), then the Settings gear. Development suggestions is a card in the
+// Employee portal; Users and Audit log are cards in the Manager portal.
 const NAV = [
-  { id: 'submissions', href: '/admin/submissions', label: 'Submissions' },
-  { id: 'callouts', href: '/admin/callouts', label: 'Callouts' },
-  { id: 'forms', href: '/admin/forms', label: 'Forms & links' },
-  { id: 'suggestions', href: '/admin/suggestions', label: 'Development suggestions' },
   { id: 'portal', href: '/admin/portal', label: 'Employee portal' },
   { id: 'projects', href: '/admin/my-projects', label: 'Projects' },
+  { id: 'forms', href: '/admin/forms', label: 'Forms & links' },
+  { id: 'submissions', href: '/admin/submissions', label: 'Submissions' },
+  { id: 'callouts', href: '/admin/callouts', label: 'Callouts' },
   { id: 'manager', href: '/admin/manager', label: 'Manager portal' },
   // Settings shows as a gear only (the label stays as the tooltip and for screen readers).
   { id: 'settings', href: '/admin/settings', label: 'Settings', iconOnly: true },
@@ -65,12 +67,12 @@ const TECH_NAV = [
 
 type NavItem = { id: string; href: string; label: string; svg?: string; iconOnly?: boolean };
 
-/** The tabs for this user. Add-on tabs (switched on, for office users) go after Employee portal. */
+/** The tabs for this user. Add-on tabs (switched on, for office users, e.g. Tasks) go straight after Employee portal. */
 function navFor(u: SessionUser): NavItem[] {
   if (u.isTechnician) return TECH_NAV;
   const core: NavItem[] = NAV.filter((n) => !MANAGER_ONLY.has(n.id) || u.isManager);
   const extra: NavItem[] = addonTabsFor(u).map((t) => ({ id: t.id, href: t.href, label: t.label, svg: t.icon }));
-  const at = core.findIndex((n) => n.id === 'projects') + 1 || core.findIndex((n) => n.id === 'portal') + 1 || core.length;
+  const at = core.findIndex((n) => n.id === 'portal') + 1 || core.length;
   return [...core.slice(0, at), ...extra, ...core.slice(at)];
 }
 

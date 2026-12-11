@@ -74,7 +74,7 @@ function sortOptions(slug: string): { key: string; label: string; sql: string }[
 
 /** Signed-in user, or send them to the sign-in page. */
 function safeNext(n: unknown): string {
-  return typeof n === 'string' && n.startsWith('/admin') && !n.startsWith('//') ? n : '/admin/submissions';
+  return typeof n === 'string' && n.startsWith('/admin') && !n.startsWith('//') ? n : '/admin/portal';
 }
 
 /** Inputs for a project manager to edit a submission, grouped by the form's sections. Signatures are shown, not edited. */
@@ -128,7 +128,8 @@ function reviewFields(def: FormDef, data: FormData) {
 }
 
 export default async function adminPages(app: FastifyInstance) {
-  app.get('/admin', async (req, reply) => reply.redirect('/admin/submissions'));
+  // Home is the first tab, the Employee portal (subcontractors are sent on to their site reports from there).
+  app.get('/admin', async (req, reply) => reply.redirect('/admin/portal'));
 
   app.get<{ Querystring: { next?: string; idle?: string } }>('/admin/login', async (req, reply) => {
     if (req.user) return reply.redirect(safeNext(req.query.next));

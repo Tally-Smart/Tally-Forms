@@ -42,7 +42,7 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
   - Submissions per form type, with a search box (TALQ number, client, site, technician, sales person…), date filter, PDF and Excel download
   - Forms & links – the same form cards as the public landing page (open or copy a link), for everyone
   - Manager portal › Form settings (manager only) – public links, pre-filled link builder, email recipients per form type
-  - Suggestions (`/admin/suggestions`, backend only, never emailed) – any signed-in user suggests a **new form** or a
+  - Development suggestions (Employee portal card, `/admin/suggestions`, backend only, never emailed) – any signed-in user suggests a **new form** or a
     **change to an existing form**, with a title, description, priority and up to 6 screenshots (choose, drag or paste).
     The tracker shows each one's status: New, Under review, Planned, In progress, Implemented or Declined, with a
     developer note and the version it was released in. Only the **developer** (one user; `DEVELOPER_EMAIL` the first

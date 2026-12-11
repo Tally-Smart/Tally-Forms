@@ -8,6 +8,7 @@ import { leavePill, shortFlag } from './leave.js';
 import { listDocs } from '../employees/documents.js';
 import { BIRTHDAY_DAYS, dayMonth, upcomingBirthdays, weekday, whenText } from '../employees/birthdays.js';
 import { LIST_SELECT, datesText as otDates, daysCountText, fmtHours, projectText, reference as otRef, type OvertimeRow } from '../overtime/model.js';
+import { OPEN_STATUSES } from '../suggestions/model.js';
 import { toLogin } from '../lib/pages.js';
 
 // Employee portal: each signed-in employee's own forms (leave, overtime, suggestion box, personal information).
@@ -55,6 +56,9 @@ export default async function portalRoutes(app: FastifyInstance) {
     const myBox = (await query<{ n: number; replies: number }>(
       `SELECT count(*)::int AS n, (SELECT count(*)::int FROM box_comments c JOIN box_suggestions b ON b.id = c.suggestion_id WHERE b.user_id = $1 AND c.body <> '') AS replies
          FROM box_suggestions WHERE user_id = $1`, [user.id])).rows[0];
+    const devSugg = (await query<{ open: number; mine: number }>(
+      `SELECT count(*) FILTER (WHERE status = ANY($1::text[]))::int AS open,
+              count(*) FILTER (WHERE status = ANY($1::text[]) AND submitted_by = $2)::int AS mine FROM suggestions`, [OPEN_STATUSES, user.id])).rows[0];
 
     const body = html`
       <p class="hint">Your own forms. What you submit here is only seen by you${manager ? html` and <b>${manager.name}</b> (manager)` : ' and the manager'}.</p>
@@ -74,6 +78,12 @@ export default async function portalRoutes(app: FastifyInstance) {
           <span><b>Suggestion box</b><small>An idea or a concern? Only ${manager?.name ?? 'the manager'} reads it, and you can send it anonymously.
             ${myBox.n ? html`<span class="pill">${myBox.n} sent</span>` : ''}${myBox.replies ? html` <span class="pill wait">${myBox.replies} comment${myBox.replies === 1 ? '' : 's'} back</span>` : ''}</small></span>
           <span class="btn btn-primary">${icon('plus')}Suggest</span>
+        </a>
+        <a class="pcard" href="/admin/suggestions">
+          <span class="pcard-ico">${icon('suggestions')}</span>
+          <span><b>Development suggestions</b><small>Ideas, changes or problems with Tally Portal and the forms. The developer tracks each one; everyone can see them.
+            ${devSugg.open ? html`<span class="pill">${devSugg.open} open</span>` : html`<span class="pill ok">Nothing open</span>`}${devSugg.mine ? html` <span class="pill wait">${devSugg.mine} of yours open</span>` : ''}</small></span>
+          <span class="btn btn-ghost">Open</span>
         </a>
         <a class="pcard" href="/admin/portal/documents">
           <span class="pcard-ico">${icon('docs')}</span>
