@@ -7,6 +7,7 @@ import { adminPage, icon } from '../views/layout.js';
 import { subcontractorCounts } from './subcontractors.js';
 import { boxCounts } from '../suggestion-box/model.js';
 import { projectCounts } from '../projects/model.js';
+import { fmtPosted, newsCounts } from '../news/model.js';
 import { toLogin } from '../lib/pages.js';
 import { FORMS } from '../forms/registry.js';
 import { getRecipients } from '../lib/settings.js';
@@ -44,6 +45,7 @@ export default async function managerRoutes(app: FastifyInstance) {
     const sc = await subcontractorCounts();
     const box = await boxCounts();
     const pj = await projectCounts();
+    const news = await newsCounts();
     const noRecipients = (await Promise.all(FORMS.map((f) => getRecipients(f.slug)))).filter((r) => !r.length).length;
     const waiting = (n: number) => (n ? html`<span class="pill wait">${n} waiting for you</span>` : html`<span class="pill ok">Nothing waiting</span>`);
 
@@ -97,6 +99,12 @@ export default async function managerRoutes(app: FastifyInstance) {
           <span><b>Suggestion box</b><small>Employees' suggestions. Only you read them; comment back or mark them planned or done.
             ${box.unseen ? html`<span class="pill wait">${box.unseen} new</span>` : html`<span class="pill ok">All read</span>`}${box.open ? html` <span class="pill">${box.open} open</span>` : ''}</small></span>
           <span class="btn ${box.unseen ? 'btn-primary' : 'btn-ghost'}">Open</span>
+        </a>
+        <a class="pcard" href="/admin/news">
+          <span class="pcard-ico">${icon('news')}</span>
+          <span><b>News of the week</b><small>Post announcements for every employee. They show in the Employee portal; nobody is emailed.
+            ${news.total ? html`<span class="pill">${news.week} this week</span> <span class="pill">Last posted ${fmtPosted(news.latest!)}</span>` : html`<span class="pill">Nothing posted yet</span>`}</small></span>
+          <span class="btn btn-ghost">Open</span>
         </a>
       </div>
       <h2 class="mgr-sub">Admin</h2>

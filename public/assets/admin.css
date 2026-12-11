@@ -495,6 +495,29 @@ td.roles .pill+.pill{margin-left:6px}
 .bday-date small{font-size:11px;text-transform:uppercase;letter-spacing:.05em}
 .bday-name{flex:1;min-width:0}
 
+/* Employee portal: Upcoming birthdays + News of the week side by side */
+.portal-duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch;margin-bottom:16px}
+.portal-duo>.card{margin:0}
+.portal-duo .bday-list{grid-template-columns:1fr}
+@media (max-width:900px){.portal-duo{grid-template-columns:1fr}}
+.news-card .card-h h2{display:flex;align-items:center;gap:8px}
+.news-card .card-h h2 .ico{color:var(--red);width:18px;height:18px}
+.news-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.news-list li{border-left:3px solid var(--red);padding:4px 0 4px 12px}
+.news-t{color:inherit;text-decoration:none}
+.news-t:hover b{color:var(--red);text-decoration:underline}
+.news-by{display:block;color:var(--muted);font-size:12.5px;margin:2px 0 4px}
+.news-card .news-body{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.news-none{margin:0 0 8px}
+.news-card>.hint{margin-top:12px}
+.news-post{scroll-margin-top:90px}
+.news-post .card-h{margin-bottom:0}
+.news-row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.news-acts{display:flex;gap:6px}
+.news-acts .btn{display:inline-flex;align-items:center;gap:6px}
+.news-acts .ico{width:14px;height:14px}
+.news-list.mgr li{padding:8px 0 8px 12px}
+
 /* Suggestion box */
 .box-thread{list-style:none;margin:0;padding:0;display:grid;gap:12px}
 .box-thread li{border-left:3px solid var(--red);padding:6px 0 6px 12px}

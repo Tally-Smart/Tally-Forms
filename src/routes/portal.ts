@@ -12,10 +12,12 @@ import { OPEN_STATUSES } from '../suggestions/model.js';
 import { toLogin } from '../lib/pages.js';
 import { cardText, cardsOf, fmtRand } from '../card-slips/model.js';
 import { portalBoxes } from './card-slips.js';
+import { newsCard } from './news.js';
 
 // Employee portal: each signed-in employee's own forms (leave, overtime, suggestion box, personal information).
 // Everything here is the signed-in person's own: nobody else's requests are listed. The one shared card is
-// Upcoming birthdays: colleagues' names and day/month only (never the year or age).
+// Upcoming birthdays: colleagues' names and day/month only (never the year or age). Beside it, News of the week:
+// announcements the manager posts for everyone (routes/news.ts).
 
 export default async function portalRoutes(app: FastifyInstance) {
   app.get('/admin/portal', async (req, reply) => {
@@ -118,6 +120,7 @@ export default async function portalRoutes(app: FastifyInstance) {
         </a>
       </div>
 
+      <div class="portal-duo">
       <section class="card bdays">
         <div class="card-h"><h2>${icon('cake')} Upcoming birthdays</h2><span class="right muted">next ${BIRTHDAY_DAYS} days</span></div>
         ${
@@ -132,6 +135,8 @@ export default async function portalRoutes(app: FastifyInstance) {
         }
         <p class="hint">From the date of birth each person fills in under Personal information. Only the day and month are shown.</p>
       </section>
+      ${await newsCard(user.isManager)}
+      </div>
 
       <section class="card">
         <div class="card-h"><h2>My leave</h2></div>
