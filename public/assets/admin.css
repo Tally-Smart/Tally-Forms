@@ -31,20 +31,21 @@ code{background:var(--grey);padding:1px 6px;border-radius:5px;font-size:12.5px}
 .ico{flex:none}
 
 /* ---------- Top bar (as Tally Smart) ---------- */
-.bar-top{background:var(--bar);color:#fff;display:flex;align-items:center;gap:18px;padding:10px 20px;min-height:60px;flex-wrap:wrap;border-bottom:1px solid #26262B}
+.bar-top{background:var(--bar);color:#fff;display:flex;align-items:center;gap:18px;padding:12px 22px;min-height:70px;flex-wrap:wrap;border-bottom:1px solid #26262B}
 .logo{display:flex;align-items:center;gap:10px;text-decoration:none;color:#fff;margin-right:6px}
-.logo img{height:28px;width:auto}
-.logo span{font:700 15px var(--font-head);white-space:nowrap}
+.logo img{height:32px;width:auto}
+.logo span{font:700 16px var(--font-head);white-space:nowrap}
 .logo b{color:#fff;font-weight:800}
 .logo b em{font-style:normal;color:#E0312F}
 .logo span{color:#C9C9CF}
-.nav{display:flex;gap:4px;flex-wrap:wrap}
+.nav{display:flex;gap:5px;flex-wrap:wrap}
 /* Tabs are red-outlined buttons; only the open tab is filled red. */
-.nav a{display:inline-flex;align-items:center;gap:7px;color:var(--bar-text);text-decoration:none;font:700 13px var(--font-head);padding:8px 13px;border-radius:var(--radius-sm);border:1px solid rgba(214,0,0,.45);background:linear-gradient(180deg,#232327,#1B1B1F);box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 2px 6px rgba(0,0,0,.45);transition:background .15s,color .15s,border-color .15s,box-shadow .15s}
+.nav a{display:inline-flex;align-items:center;gap:7px;color:#E4E4E8;text-decoration:none;font:800 14.5px var(--font-head);padding:9px 14px;border-radius:var(--radius-sm);border:1px solid rgba(214,0,0,.45);background:linear-gradient(180deg,#232327,#1B1B1F);box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 2px 6px rgba(0,0,0,.45);transition:background .15s,color .15s,border-color .15s,box-shadow .15s}
 .nav a:hover{color:#fff;border-color:rgba(255,43,43,.7);background:linear-gradient(180deg,#2C2C31,#222226);box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 3px 10px rgba(0,0,0,.5)}
 .nav a.on{background:linear-gradient(180deg,#E01010,var(--red));color:#fff;border-color:rgba(255,64,64,.6);box-shadow:0 1px 0 rgba(255,255,255,.18) inset,0 3px 12px rgba(214,0,0,.35)}
-.nav a.ico-only{padding:8px 9px}
-.nav a.ico-only .ico{width:18px;height:18px}
+.nav a .ico{width:17px;height:17px}
+.nav a.ico-only{padding:9px 10px}
+.nav a.ico-only .ico{width:20px;height:20px}
 .nav a:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .me{margin-left:auto;display:flex;gap:12px;align-items:center;font-size:13px}
 .who{display:inline-flex;align-items:center;gap:8px;color:#fff;text-decoration:none;font-weight:600}
@@ -192,8 +193,10 @@ textarea{width:100%;resize:vertical;line-height:1.5}
 
 @media (max-width:860px){
   .bar-top{gap:8px;padding:10px 12px}
-  .nav a{padding:7px 10px;font-size:12px}
-  .nav a.ico-only{padding:7px 8px}
+  .nav a{padding:8px 11px;font-size:13.5px;gap:7px}
+  .nav a .ico{width:16px;height:16px}
+  .nav a.ico-only{padding:8px 9px}
+  .nav a.ico-only .ico{width:18px;height:18px}
   .main{padding:18px 12px 50px}
 }
 
