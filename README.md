@@ -156,9 +156,11 @@ Tests: `npm install` then `npm test`.
 
 It then gets its own public link, Excel sheet, PDF layout, search and email recipients automatically.
 
-## Group companies (Tally Solutions, Amabutho, TS Networking)
+## Group companies (Tally Solutions, TS Networking, Amabutho)
 
-Every client form has a copy for each company in the Tally Solutions group (`src/companies.ts`).
+Every client form has a copy for each company in the Tally Solutions group (`src/companies.ts`, in that order).
+Forms & Links (`/admin/forms`) and "Choose a form" (`/`) first show one card per company with its round logo
+(`public/assets/brand/companies/`); the card opens that company's forms (`/admin/forms/<company>`, `/f/<company>`).
 Tally Solutions keeps the old links (`/f/<form>`); the others are `/f/<company>/<form>` (Site Report:
 `/admin/site-reports/new?company=<company>`). Each submission records its company (`submissions.company`), shown
 as a pill and filter on Submissions and Callouts, a "Group company" column in Excel, and the name on the PDF and emails.

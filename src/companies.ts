@@ -15,6 +15,8 @@ export interface Company {
   name: string;
   /** Logo for PDFs (a light logo for the dark header), relative to public/. */
   logo: string;
+  /** Round logo button on the company cards (Forms & Links, Choose a form), relative to public/. */
+  badge: string;
   /** PDF footer line, left. */
   footer: string;
   /** Footer and sign-off name in client emails. */
@@ -28,12 +30,12 @@ const TALLY_SOLUTIONS_LOOK = {
   emailSignOff: { name: 'Tally Solutions', website: 'www.tallysolutions.co.za' },
 };
 
-/** In the order they are shown on Forms & Links. */
+/** In the order they are shown on Forms & Links (Jandre, 11 Dec 2026: Tally Solutions, TS Networking, Amabutho). */
 export const COMPANIES: Company[] = [
-  { id: DEFAULT_COMPANY, name: 'Tally Solutions', ...TALLY_SOLUTIONS_LOOK, footer: 'Tally Solutions (Pty) Ltd · www.tallysolutions.co.za' },
-  // Same design as Tally Solutions until their own is made (Jandre, 2026-12-11).
-  { id: 'amabutho', name: 'Amabutho', ...TALLY_SOLUTIONS_LOOK, emailSignOff: { name: 'Amabutho', website: 'www.tallysolutions.co.za' }, footer: 'Amabutho · Tally Solutions group' },
-  { id: 'ts-networking', name: 'TS Networking', ...TALLY_SOLUTIONS_LOOK, emailSignOff: { name: 'TS Networking', website: 'www.tallysolutions.co.za' }, footer: 'TS Networking · Tally Solutions group' },
+  { id: DEFAULT_COMPANY, name: 'Tally Solutions', ...TALLY_SOLUTIONS_LOOK, badge: 'assets/brand/companies/tally-solutions.png', footer: 'Tally Solutions (Pty) Ltd · www.tallysolutions.co.za' },
+  // Same form design as Tally Solutions until their own is made (Jandre, 2026-12-11).
+  { id: 'ts-networking', name: 'TS Networking', ...TALLY_SOLUTIONS_LOOK, badge: 'assets/brand/companies/ts-networking.png', emailSignOff: { name: 'TS Networking', website: 'www.tallysolutions.co.za' }, footer: 'TS Networking · Tally Solutions group' },
+  { id: 'amabutho', name: 'Amabutho', ...TALLY_SOLUTIONS_LOOK, badge: 'assets/brand/companies/amabutho.png', emailSignOff: { name: 'Amabutho', website: 'www.tallysolutions.co.za' }, footer: 'Amabutho · Tally Solutions group' },
 ];
 
 export function getCompany(id: unknown): Company | undefined {

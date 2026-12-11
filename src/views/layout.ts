@@ -1,4 +1,5 @@
-import { companyOf } from '../companies.js';
+import { companyOf, type Company } from '../companies.js';
+import { FORMS } from '../forms/registry.js';
 import { VIEW_AS_LABEL, type SessionUser } from '../auth.js';
 import { config } from '../config.js';
 import { html, raw, type Raw } from '../lib/html.js';
@@ -209,4 +210,13 @@ export function fmtDateTime(d: Date | null | undefined): string {
 export function companyPill(id: unknown): Raw {
   const c = companyOf(id);
   return html`<span class="pill co co-${c.id}">${c.name}</span>`;
+}
+
+/** A company in the group as a big card with its round logo; opens that company's forms. Also used on "Choose a form". */
+export function companyCard(co: Company, href: string): Raw {
+  return html`<a class="co-card" href="${href}">
+    <img src="/${co.badge}" alt="${co.name} logo">
+    <h2>${co.name}</h2>
+    <ul>${FORMS.map((f) => html`<li>${f.title}</li>`)}</ul>
+    <span class="btn btn-primary go">Choose a form →</span></a>`;
 }
