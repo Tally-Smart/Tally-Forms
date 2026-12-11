@@ -8,12 +8,11 @@ export const TASKS_CSS = `
 .tk-private-note{display:inline-flex;gap:6px;align-items:center;font-size:12.5px}
 .tk-quick{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;padding:14px 16px}
 .tk-quick[hidden]{display:none}
-/* Quick add stands out (Jandre: it looked almost hidden): red border with a thick left accent, light red tint, red label. */
-.tk-quick{border:2px solid var(--red);border-left-width:6px;background:linear-gradient(var(--red-soft),var(--red-soft)) top/100% 100% no-repeat,var(--card);box-shadow:0 2px 10px rgba(214,0,0,.12)}
+/* Quick add: plain card with a light red border (Jandre: no red shading), red label. */
+.tk-quick{border:1.5px solid rgba(214,0,0,.4)}
 .tk-quick .fld>span{color:var(--red);font-weight:800}
+:root[data-theme="dark"] .tk-quick{border-color:rgba(255,43,43,.45)}
 :root[data-theme="dark"] .tk-quick .fld>span{color:var(--red-bright)}
-.tk-quick input[name=title]{border-color:var(--red);border-width:1.5px;background:var(--card)}
-.tk-quick input[name=title]:focus{box-shadow:0 0 0 3px rgba(214,0,0,.18)}
 .tk-quick .grow{flex:1 1 320px}
 .tk-quick .form-msg{flex-basis:100%;margin:0}
 .tk-list .tk-title b{display:block}
