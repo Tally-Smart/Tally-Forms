@@ -234,13 +234,13 @@ export default async function overtimeRoutes(app: FastifyInstance) {
 
     const decisionCard =
       user.isManager && o.status !== 'cancelled'
-        ? html`<form data-api="/api/admin/overtime/${o.id}/decision" data-done="reload" class="stack-form decision">
+        ? html`<form data-api="/api/admin/overtime/${o.id}/decision" data-done="/admin/overtime" class="stack-form decision">
             ${o.status !== 'in_review' ? html`<p class="hint">Already ${STATUSES[o.status].toLowerCase()}. You can change the decision; ${firstName} is emailed again.</p>` : ''}
             <label class="fld"><span>Note to ${firstName} (optional)</span><textarea name="note" rows="4" maxlength="3000" placeholder="e.g. Thanks for the extra hours, or why it can't be approved">${o.manager_note}</textarea></label>
             <p class="form-msg"></p>
             <div class="decide-btns">
-              <button class="btn btn-ok" type="submit" data-api="/api/admin/overtime/${o.id}/decision?status=accepted" data-confirm="Accept ${ref} (${fmtHours(o.minutes)}) for ${o.employee_name}? They will be emailed." data-done="reload" data-ok="Overtime accepted">Accept</button>
-              <button class="btn btn-danger" type="submit" data-api="/api/admin/overtime/${o.id}/decision?status=denied" data-confirm="Deny ${ref} for ${o.employee_name}? They will be emailed." data-done="reload" data-ok="Overtime denied">Deny</button>
+              <button class="btn btn-ok" type="submit" data-api="/api/admin/overtime/${o.id}/decision?status=accepted" data-confirm="Accept ${ref} (${fmtHours(o.minutes)}) for ${o.employee_name}? They will be emailed." data-done="/admin/overtime" data-ok="Overtime accepted">Accept</button>
+              <button class="btn btn-danger" type="submit" data-api="/api/admin/overtime/${o.id}/decision?status=denied" data-confirm="Deny ${ref} for ${o.employee_name}? They will be emailed." data-done="/admin/overtime" data-ok="Overtime denied">Deny</button>
             </div>
           </form>`
         : html`<div class="track-view">
@@ -336,6 +336,7 @@ export default async function overtimeRoutes(app: FastifyInstance) {
     if (!o) throw new HttpError(404, 'Overtime request not found');
     if (o.status === 'cancelled') throw new HttpError(400, 'This request was cancelled by the employee');
     const next = check(decisionSchema, { ...(req.body as object), status: req.query.status ?? (req.body as { status?: string })?.status });
+    if (next.status === o.status && next.note === (o.manager_note ?? '')) throw new HttpError(409, `This request is already ${STATUSES[o.status].toLowerCase()}${next.note ? ' with that note' : ''}. Nothing was changed.`);
     const done = await decide(o, next, user.name);
     const mail = await notify(done, 'decided');
     await audit(req, { action: 'overtime.decision', summary: `${STATUSES[done.status]} overtime ${reference(o.number)} for ${o.employee_name} (${fmtHours(o.minutes)}). Employee email: ${mail}` });

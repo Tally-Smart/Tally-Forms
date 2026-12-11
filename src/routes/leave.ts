@@ -285,13 +285,13 @@ export default async function leaveRoutes(app: FastifyInstance) {
 
     const decisionCard =
       user.isManager && l.status !== 'cancelled'
-        ? html`<form data-api="/api/admin/leave/${l.id}/decision" data-done="reload" class="stack-form decision">
+        ? html`<form data-api="/api/admin/leave/${l.id}/decision" data-done="/admin/leave" class="stack-form decision">
             ${l.status !== 'in_review' ? html`<p class="hint">Already ${STATUSES[l.status].toLowerCase()}. You can change the decision; ${l.employee_name.split(' ')[0]} is emailed again.</p>` : ''}
             <label class="fld"><span>Note to ${l.employee_name.split(' ')[0]} (optional)</span><textarea name="note" rows="4" maxlength="3000" placeholder="e.g. Enjoy the break, or why it can't be approved">${l.manager_note}</textarea></label>
             <p class="form-msg"></p>
             <div class="decide-btns">
-              <button class="btn btn-ok" type="submit" data-api="/api/admin/leave/${l.id}/decision?status=accepted" data-confirm="Accept ${ref} for ${l.employee_name}? They will be emailed." data-done="reload" data-ok="Leave accepted">Accept</button>
-              <button class="btn btn-danger" type="submit" data-api="/api/admin/leave/${l.id}/decision?status=denied" data-confirm="Deny ${ref} for ${l.employee_name}? They will be emailed." data-done="reload" data-ok="Leave denied">Deny</button>
+              <button class="btn btn-ok" type="submit" data-api="/api/admin/leave/${l.id}/decision?status=accepted" data-confirm="Accept ${ref} for ${l.employee_name}? They will be emailed." data-done="/admin/leave" data-ok="Leave accepted">Accept</button>
+              <button class="btn btn-danger" type="submit" data-api="/api/admin/leave/${l.id}/decision?status=denied" data-confirm="Deny ${ref} for ${l.employee_name}? They will be emailed." data-done="/admin/leave" data-ok="Leave denied">Deny</button>
             </div>
           </form>`
         : html`<div class="track-view">
@@ -418,6 +418,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
     if (!l) throw new HttpError(404, 'Leave request not found');
     if (l.status === 'cancelled') throw new HttpError(400, 'This request was cancelled by the employee');
     const next = check(decisionSchema, { ...(req.body as object), status: req.query.status ?? (req.body as { status?: string })?.status });
+    if (next.status === l.status && next.note === (l.manager_note ?? '')) throw new HttpError(409, `This request is already ${STATUSES[l.status].toLowerCase()}${next.note ? ' with that note' : ''}. Nothing was changed.`);
     const done = await decide(l, next, user.name);
     const mail = await notify(done, 'decided');
     await audit(req, { action: 'leave.decision', summary: `${STATUSES[done.status]} leave ${reference(l.number)} for ${l.employee_name} (${datesText(l)}). Employee email: ${mail}` });
