@@ -3,7 +3,7 @@ import { config } from '../config.js';
 import { one, query, tx } from '../db.js';
 import { esc } from '../lib/html.js';
 import { mailConfigured, sendMail } from '../lib/mailer.js';
-import { currentManager } from '../leave/model.js';
+import { managerEmails } from '../leave/model.js';
 
 // Suggestion box: an Employee portal form for signed-in staff (not technicians). Only the manager (and the
 // developer, while they have manager rights) sees the suggestions, and can comment back to the employee.
@@ -174,11 +174,11 @@ export function boxMail(s: BoxRow, kind: BoxMailKind, link: string, comment?: { 
 
 /** Send a suggestion box email. Returns sent / failed / not_configured / no_address. Never throws. */
 export async function emailBox(s: BoxRow, kind: BoxMailKind, log: (e: unknown, m: string) => void, comment?: { author: string; body: string; status: BoxStatus | null }): Promise<string> {
-  const to = kind === 'comment' ? s.employee_email : (await currentManager())?.email ?? '';
-  if (!to) return 'no_address';
+  const to = kind === 'comment' ? [s.employee_email].filter(Boolean) : await managerEmails();
+  if (!to.length) return 'no_address';
   if (!mailConfigured()) return 'not_configured';
   try {
-    await sendMail({ to: [to], ...boxMail(s, kind, `${config.publicUrl}/admin/suggestion-box/${s.id}`, comment) });
+    await sendMail({ to, ...boxMail(s, kind, `${config.publicUrl}/admin/suggestion-box/${s.id}`, comment) });
     return 'sent';
   } catch (e) {
     log(e, `Suggestion box email (${kind}) for ${reference(s.number)} failed`);

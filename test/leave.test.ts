@@ -183,3 +183,15 @@ test('for now the developer has manager rights too', async () => {
 test('Vacation and Other leave come off Leave days left (Jandre\'s choice); sick, family and unpaid do not', () => {
   assert.deepEqual([...BALANCE_TYPES].sort(), ['other', 'vacation']);
 });
+
+test('up to 3 managers: names read naturally', async () => {
+  const { joinNames, managersLabel, MAX_MANAGERS } = await import('../src/leave/model.js');
+  assert.equal(MAX_MANAGERS, 3);
+  assert.equal(joinNames([]), 'the manager');
+  assert.equal(joinNames(['Cobus']), 'Cobus');
+  assert.equal(joinNames(['Cobus', 'Jandre']), 'Cobus and Jandre');
+  assert.equal(joinNames(['Anna', 'Cobus', 'Jandre']), 'Anna, Cobus and Jandre');
+  assert.equal(managersLabel([]), 'the manager');
+  assert.equal(managersLabel([{ name: 'Cobus Van Rooyen' }]), 'Cobus Van Rooyen (manager)');
+  assert.equal(managersLabel([{ name: 'Cobus Van Rooyen' }, { name: 'Jandre Herbst' }]), 'Cobus Van Rooyen and Jandre Herbst (managers)');
+});

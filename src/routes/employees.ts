@@ -193,7 +193,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
     const filled = rows.filter((r) => r.info_updated_at).length;
     const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/manager">← Manager portal</a></div>
-      <p class="hint">Every Tally Employee login (subcontractors are under <a href="/admin/subcontractors">Subcontractors</a>). Each person fills in their own personal information in the Employee portal; only you (the manager) see it here. You can also fill it in or correct it for them (Edit); they can still change it afterwards, and whoever saves last wins.
+      <p class="hint">Every Tally Employee login (subcontractors are under <a href="/admin/subcontractors">Subcontractors</a>). Each person fills in their own personal information in the Employee portal; only managers see it here. You can also fill it in or correct it for them (Edit); they can still change it afterwards, and whoever saves last wins.
         Click an employee to see their details. Set each employee's <b>Leave days left</b> once, with the date the next ${fmtDays(MONTHLY_ACCRUAL)} days is added: from then on ${fmtDays(MONTHLY_ACCRUAL)} days is added on that day every month, accepted ${counted} leave is taken off, and they see it in their portal. Saving a new number and date starts the count again from there.</p>
       <div class="filters emp-tools">
         <label class="fld grow"><span>Find an employee</span><input type="search" class="emp-find" placeholder="Name or email"></label>

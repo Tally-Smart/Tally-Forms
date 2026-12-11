@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { query } from '../db.js';
 import { html } from '../lib/html.js';
-import { currentManager } from '../leave/model.js';
+import { listManagers, joinNames } from '../leave/model.js';
 import { fmtHours } from '../overtime/model.js';
 import { adminPage, icon } from '../views/layout.js';
 import { subcontractorCounts } from './subcontractors.js';
@@ -41,7 +41,8 @@ export default async function managerRoutes(app: FastifyInstance) {
                 (SELECT count(*)::int FROM audit_log WHERE at >= date_trunc('day', now() AT TIME ZONE 'Africa/Johannesburg') AT TIME ZONE 'Africa/Johannesburg') AS audit_today`,
       )
     ).rows[0];
-    const mgr = await currentManager();
+    const mgrs = await listManagers();
+    const others = mgrs.filter((m) => m.id !== user.id);
     const sc = await subcontractorCounts();
     const box = await boxCounts();
     const pj = await projectCounts();
@@ -50,7 +51,7 @@ export default async function managerRoutes(app: FastifyInstance) {
     const waiting = (n: number) => (n ? html`<span class="pill wait">${n} waiting for you</span>` : html`<span class="pill ok">Nothing waiting</span>`);
 
     const body = html`
-      <p class="hint">${mgr && mgr.id !== user.id ? html`Only the manager (<b>${mgr.name}</b>) and you (developer, with manager rights) see this.` : 'Only you (the manager) see this.'} Open a card to review requests, read suggestions, see your employees and subcontractors, or manage form settings, users and the audit log.</p>
+      <p class="hint">${mgrs.some((m) => m.id === user.id) ? (others.length ? html`Only the managers (you and <b>${joinNames(others.map((m) => m.name))}</b>) see this.` : 'Only you (the manager) see this.') : html`Only ${mgrs.length > 1 ? 'the managers' : 'the manager'}${mgrs.length ? html` (<b>${joinNames(mgrs.map((m) => m.name))}</b>)` : ''} and you (developer, with manager rights) see this.`} Open a card to review requests, read suggestions, see your employees and subcontractors, or manage form settings, users and the audit log.</p>
       <div class="portal-forms mgr-cards">
         <a class="pcard" href="/admin/projects">
           <span class="pcard-ico">${icon('projects')}</span>
