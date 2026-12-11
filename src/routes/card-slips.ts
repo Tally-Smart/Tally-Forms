@@ -485,7 +485,7 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
         ${!claim && user.isManager
           ? s.checked
             ? html`<button class="btn btn-ghost" data-api="${T.api}/${s.id}/checked" data-body='{"checked":false}' data-done="reload" data-ok="Marked as not checked">Undo checked</button>`
-            : html`<button class="btn btn-ok" data-api="${T.api}/${s.id}/checked" data-body='{"checked":true}' data-done="reload" data-ok="Marked as checked">${icon('check')}Mark as checked</button>`
+            : html`<button class="btn btn-ok" data-api="${T.api}/${s.id}/checked" data-body='{"checked":true}' data-done="${T.manager}" data-ok="Marked as checked">${icon('check')}Mark as checked</button>`
           : ''}
         ${!claim && ((mine && open) || user.isManager)
           ? html`<button class="btn btn-danger" data-api="${T.api}/${s.id}" data-method="DELETE" data-confirm="Delete slip ${ref} (${fmtRand(s.amount_cents)} at ${s.supplier})? Its photos are deleted too." data-done="${user.isManager ? T.manager : '/admin/portal'}" data-ok="Slip deleted">${icon('trash')}Delete</button>`
@@ -506,13 +506,13 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
         const st = s.status ?? 'in_review';
         const canDecide = user.isManager && st !== 'cancelled' && st !== 'paid';
         const decide = canDecide
-          ? html`<form data-api="${T.api}/${s.id}/decision" data-done="reload" class="stack-form decision">
+          ? html`<form data-api="${T.api}/${s.id}/decision" data-done="${T.manager}" class="stack-form decision">
               ${st !== 'in_review' ? html`<p class="hint">Already ${CLAIM_STATUSES[st].toLowerCase()}. You can change the decision; ${firstName} is emailed again.</p>` : ''}
               <label class="fld"><span>Note to ${firstName} (optional)</span><textarea name="note" rows="3" maxlength="3000" placeholder="e.g. Paid with this month's salary, or why it can't be approved">${s.manager_note}</textarea></label>
               <p class="form-msg"></p>
               <div class="decide-btns">
-                <button class="btn btn-ok" type="submit" data-api="${T.api}/${s.id}/decision?status=approved" data-confirm="Approve ${ref} (${fmtRand(s.amount_cents)}) for ${s.employee_name}? They will be emailed." data-done="reload" data-ok="Claim approved">Approve</button>
-                <button class="btn btn-danger" type="submit" data-api="${T.api}/${s.id}/decision?status=declined" data-confirm="Decline ${ref} for ${s.employee_name}? They will be emailed." data-done="reload" data-ok="Claim declined">Decline</button>
+                <button class="btn btn-ok" type="submit" data-api="${T.api}/${s.id}/decision?status=approved" data-confirm="Approve ${ref} (${fmtRand(s.amount_cents)}) for ${s.employee_name}? They will be emailed." data-done="${T.manager}" data-ok="Claim approved">Approve</button>
+                <button class="btn btn-danger" type="submit" data-api="${T.api}/${s.id}/decision?status=declined" data-confirm="Decline ${ref} for ${s.employee_name}? They will be emailed." data-done="${T.manager}" data-ok="Claim declined">Decline</button>
               </div>
             </form>`
           : html`<div class="track-view">
@@ -524,7 +524,7 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
           user.isManager && (st === 'approved' || st === 'paid')
             ? st === 'paid'
               ? html`<p class="muted">Paid by <b>${s.paid_by_name}</b> on ${fmtDateTime(s.paid_at)}.</p><button class="btn btn-ghost" data-api="${T.api}/${s.id}/paid" data-body='{"paid":false}' data-done="reload" data-ok="Marked as not paid">Undo paid</button>`
-              : html`<button class="btn btn-ok" data-api="${T.api}/${s.id}/paid" data-body='{"paid":true}' data-confirm="Mark ${ref} (${fmtRand(s.amount_cents)}) as paid back to ${s.employee_name}?" data-done="reload" data-ok="Marked as paid">${icon('check')}Mark as paid</button>`
+              : html`<button class="btn btn-ok" data-api="${T.api}/${s.id}/paid" data-body='{"paid":true}' data-confirm="Mark ${ref} (${fmtRand(s.amount_cents)}) as paid back to ${s.employee_name}?" data-done="${T.manager}" data-ok="Marked as paid">${icon('check')}Mark as paid</button>`
             : st === 'paid'
               ? html`<p class="muted">Paid on ${fmtDateTime(s.paid_at)}.</p>`
               : '';
@@ -660,6 +660,7 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
     const status = req.query.status ?? (req.body as { status?: string })?.status;
     if (status !== 'approved' && status !== 'declined') throw new HttpError(400, 'Choose approve or decline');
     const note = String((req.body as { note?: unknown })?.note ?? '').trim().slice(0, 3000);
+    if (status === s.status && note === (s.manager_note ?? '')) throw new HttpError(409, `This claim is already ${CLAIM_STATUSES[status].toLowerCase()}${note ? ' with that note' : ''}. Nothing was changed.`);
     await decideClaim(s.id, status, note, user.name);
     const done = (await getSlip(s.id))!;
     const mail = await emailClaim(done, 'decided', logError);

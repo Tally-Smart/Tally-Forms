@@ -27,11 +27,18 @@
     return out;
   }
 
+  // A confirmation carried over from the page before (see finish()).
+  try { const f = sessionStorage.getItem('tf-flash'); if (f) { sessionStorage.removeItem('tf-flash'); setTimeout(() => { if ($('#toast')) toast(f, true); }, 50); } } catch { /* blocked */ }
+
   function finish(el, out) {
     const done = el.dataset.done && out && out.id ? el.dataset.done.replace('{id}', encodeURIComponent(out.id)) : el.dataset.done;
-    if (el.dataset.ok) toast(out && out.total !== undefined ? `${el.dataset.ok}: ${out.sent} of ${out.total}` : el.dataset.ok, true);
-    if (done === 'reload') setTimeout(() => location.reload(), el.dataset.ok ? 700 : 0);
-    else if (done) location.href = done;
+    const msg = el.dataset.ok ? (out && out.total !== undefined ? `${el.dataset.ok}: ${out.sent} of ${out.total}` : el.dataset.ok) : '';
+    if (done === 'reload') { if (msg) toast(msg, true); setTimeout(() => location.reload(), msg ? 700 : 0); }
+    else if (done) {
+      // Going to another page (e.g. back to the list after Accept): show the confirmation there.
+      if (msg) try { sessionStorage.setItem('tf-flash', msg + (out && out.message ? ` ${out.message}` : '')); } catch { /* blocked */ }
+      location.href = done;
+    } else if (msg) toast(msg, true);
   }
 
   /* ---------- Developer "View as": preview the portal as another role (the server refuses changes meanwhile) ---------- */
