@@ -166,6 +166,8 @@ export const VIEWS = {
   by_me: 'I assigned',
   invited: 'Invited to',
   closed: 'Completed',
+  acknowledged: 'Acknowledged',
+  past_due: 'Past due',
 } as const;
 export type View = keyof typeof VIEWS;
 
@@ -176,6 +178,9 @@ const VIEW_WHERE: Record<View, string> = {
   by_me: `m.role = 'owner' AND t.assignee_name IS NOT NULL AND t.status NOT IN ('done', 'completed')`,
   invited: `m.role = 'invited' AND t.status NOT IN ('done', 'completed')`,
   closed: `t.status IN ('done', 'completed')`,
+  // Same tasks as "Everything open" (anything I can see), narrowed down. $2 is today's date in South Africa.
+  acknowledged: `t.status = 'acknowledged'`,
+  past_due: `t.deadline < $2::date AND t.status NOT IN ('done', 'completed')`,
 };
 
 export const SORTS = { deadline: 'Deadline, soonest first', updated: 'Last updated', priority: 'Priority', created: 'Newest first' } as const;
@@ -199,8 +204,9 @@ export interface ListRow extends TaskRow {
 const UNREAD = `(SELECT count(*) FROM tasks_entries e WHERE e.task_id = t.id AND e.kind IN ('message', 'event')
    AND e.author_id IS DISTINCT FROM m.user_id AND e.created_at > COALESCE(m.last_read_at, '-infinity'::timestamptz))::int`;
 
-export async function listTasks(meId: string, view: View, sort: Sort, q: string): Promise<ListRow[]> {
+export async function listTasks(meId: string, view: View, sort: Sort, q: string, today: string): Promise<ListRow[]> {
   const params: unknown[] = [meId];
+  if (view === 'past_due') params.push(today); // $2: Postgres rejects a parameter the query never uses
   const where = [VIEW_WHERE[view]];
   const words = q.toLowerCase().split(/\s+/).filter(Boolean).map((w) => `%${w.replace(/[\\%_]/g, (c) => '\\' + c)}%`);
   if (words.length) {
@@ -222,9 +228,9 @@ export async function listTasks(meId: string, view: View, sort: Sort, q: string)
   ).rows;
 }
 
-export async function viewCounts(meId: string): Promise<Record<View, number>> {
+export async function viewCounts(meId: string, today: string): Promise<Record<View, number>> {
   const sel = (Object.keys(VIEW_WHERE) as View[]).map((v) => `count(*) FILTER (WHERE ${VIEW_WHERE[v]})::int AS ${v}`).join(', ');
-  return (await one<Record<View, number>>(`SELECT ${sel} FROM tasks_tasks t JOIN tasks_members m ON m.task_id = t.id AND m.user_id = $1`, [meId]))!;
+  return (await one<Record<View, number>>(`SELECT ${sel} FROM tasks_tasks t JOIN tasks_members m ON m.task_id = t.id AND m.user_id = $1`, [meId, today]))!;
 }
 
 /** The count on the Tasks tab: tasks with something new for me (unread messages/events, or newly assigned to me). */
