@@ -13,7 +13,8 @@ import {
   OPEN_STATUSES, STATUSES, STATUS_KEYS, STATUS_TONE, fmtSchedule, getCallout, trackerSchema, updateTracker,
   type CalloutRow, type Status,
 } from '../callouts/model.js';
-import { adminPage, badge, fmtDateTime, icon, statCard } from '../views/layout.js';
+import { adminPage, badge, fmtDateTime, formTabs, icon, statCard } from '../views/layout.js';
+import { FORMS } from '../forms/registry.js';
 import { pageUser, sendPage } from '../lib/pages.js';
 
 // Callouts tracker in the backend: the list of service tickets clients logged, and one ticket
@@ -51,13 +52,16 @@ type ListRow = SubmissionRow & CalloutRow & { photos: number };
 
 export default async function calloutRoutes(app: FastifyInstance) {
   // ------------------------------------------------------------------ list
-  app.get<{ Querystring: { view?: string; urgency?: string; q?: string; page?: string } }>('/admin/callouts', async (req, reply) => {
+  app.get<{ Querystring: { view?: string; urgency?: string; q?: string; from?: string; to?: string; page?: string } }>('/admin/callouts', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
     const view: View = (req.query.view ?? '') in VIEWS ? (req.query.view as View) : 'open';
     const urgency = URGENCIES.includes(req.query.urgency ?? '') ? req.query.urgency! : '';
     const q = (req.query.q ?? '').trim().slice(0, 100);
     const page = Math.max(1, Number.parseInt(req.query.page ?? '1', 10) || 1);
+    const dFrom = /^\d{4}-\d{2}-\d{2}$/.test(req.query.from ?? '') ? req.query.from! : '';
+    const dTo = /^\d{4}-\d{2}-\d{2}$/.test(req.query.to ?? '') ? req.query.to! : '';
+    const filtered = !!(q || urgency || dFrom || dTo);
 
     const params: unknown[] = [VIEWS[view].statuses];
     const where = ['c.status = ANY($1::text[])'];
@@ -70,12 +74,20 @@ export default async function calloutRoutes(app: FastifyInstance) {
       params.push(words);
       where.push(`(s.search_text || ' ' || lower(c.technician)) ILIKE ALL ($${params.length}::text[])`);
     }
+    if (dFrom) {
+      params.push(dFrom);
+      where.push(`s.created_at >= ($${params.length}::date)::timestamp AT TIME ZONE 'Africa/Johannesburg'`);
+    }
+    if (dTo) {
+      params.push(dTo);
+      where.push(`s.created_at < ($${params.length}::date + 1)::timestamp AT TIME ZONE 'Africa/Johannesburg'`);
+    }
     const w = where.join(' AND ');
     const from = 'FROM submissions s JOIN callouts c ON c.submission_id = s.id';
     const total = (await query<{ n: number }>(`SELECT count(*)::int AS n ${from} WHERE ${w}`, params)).rows[0].n;
     const rows = (
       await query<ListRow>(
-        `SELECT s.id, s.reference, s.created_at, s.data, c.status, to_char(c.scheduled_date, 'YYYY-MM-DD') AS scheduled_date, c.scheduled_time, c.technician
+        `SELECT s.id, s.reference, s.created_at, s.data, s.email_status, c.status, to_char(c.scheduled_date, 'YYYY-MM-DD') AS scheduled_date, c.scheduled_time, c.technician
            ${from} WHERE ${w}
           ORDER BY array_position(ARRAY['new','in_progress','scheduled','completed','cancelled'], c.status),
                    array_position(ARRAY['Urgent','Normal','Low'], s.data->>'urgency'),
@@ -100,7 +112,8 @@ export default async function calloutRoutes(app: FastifyInstance) {
     ).rows[0];
     const viewCount: Record<View, number> = { open: c.open, completed: c.completed, cancelled: c.cancelled, all: c.total };
     const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-    const qs = (o: Record<string, string>) => `?${new URLSearchParams({ view, urgency, q, ...o })}`;
+    const qs = (o: Record<string, string>) => `?${new URLSearchParams({ view, urgency, q, from: dFrom, to: dTo, ...o })}`;
+    const formCounts = new Map((await query<{ form_slug: string; n: number }>('SELECT form_slug, count(*)::int AS n FROM submissions GROUP BY form_slug')).rows.map((x) => [x.form_slug, x.n]));
     const whole = Math.max(c.total, 1);
     const recipients = await getRecipients(callout.slug);
 
@@ -111,26 +124,29 @@ export default async function calloutRoutes(app: FastifyInstance) {
         ${statCard({ value: c.scheduled, label: 'Scheduled', sub: 'technician booked', part: c.scheduled, whole: Math.max(c.open, 1), tone: 'amber' })}
         ${statCard({ value: c.done30, label: 'Completed', sub: 'in the last 30 days', part: c.done30, whole, tone: 'green' })}
       </div>
+      ${formTabs(FORMS, callout.slug, formCounts)}
       <p class="hint">Callouts clients log from the public link (<a href="/f/${callout.slug}" target="_blank" rel="noopener">/f/${callout.slug}</a>).
         ${recipients.length ? html`New callouts are emailed to ${recipients.join(', ')}.` : html`<b>No one is notified of new callouts yet:</b> ${user.isManager ? html`add people under <a href="/admin/form-settings">Manager portal › Form settings</a>.` : 'ask the manager to add people under Manager portal › Form settings.'}`}
         The client is emailed when the callout is received, scheduled and completed.</p>
-      <div class="tabs">${(Object.keys(VIEWS) as View[]).map(
+      <div class="tabs sub" aria-label="Callout status">${(Object.keys(VIEWS) as View[]).map(
         (v) => html`<a href="${qs({ view: v, page: '1' })}" class="${v === view ? 'on' : ''}">${VIEWS[v].label}<i>${viewCount[v]}</i></a>`,
       )}</div>
       <form class="filters" method="get" action="/admin/callouts">
         <input type="hidden" name="view" value="${view}">
         <label class="fld grow"><span>Search</span><input name="q" value="${q}" placeholder="Company, site, contact, technician, CO-…"></label>
+        <label class="fld"><span>From</span><input type="date" name="from" value="${dFrom}"></label>
+        <label class="fld"><span>To</span><input type="date" name="to" value="${dTo}"></label>
         <label class="fld"><span>Urgency</span><select name="urgency"><option value="">All</option>${URGENCIES.map(
           (u) => html`<option${u === urgency ? raw(' selected') : ''}>${u}</option>`,
         )}</select></label>
         <button class="btn btn-dark" type="submit">Search</button>
-        ${q || urgency ? html`<a class="btn btn-ghost" href="/admin/callouts?view=${view}">Clear</a>` : ''}
+        ${filtered ? html`<a class="btn btn-ghost" href="/admin/callouts?view=${view}">Clear</a>` : ''}
         <span class="right"></span>
         <a class="btn btn-ghost" href="/admin/excel" title="One workbook, with a Callout sheet">${icon('download')}Excel workbook</a>
       </form>
-      <p class="muted">${total} ${total === 1 ? 'callout' : 'callouts'}${q || urgency ? ' match' : ''}</p>
+      <p class="muted">${total} ${total === 1 ? 'callout' : 'callouts'}${filtered ? ' match' : ''}</p>
       <div class="table-wrap"><table class="grid">
-        <thead><tr><th>Ref</th><th>Logged</th><th>Client &amp; site</th><th>System</th><th>Urgency</th><th>Status</th><th>Scheduled</th></tr></thead>
+        <thead><tr><th>Ref</th><th>Logged</th><th>Client &amp; site</th><th>System</th><th>Urgency</th><th>Status</th><th>Scheduled</th><th>Email</th><th></th></tr></thead>
         <tbody>${
           rows.length
             ? rows.map(
@@ -141,12 +157,14 @@ export default async function calloutRoutes(app: FastifyInstance) {
                   <td>${displayValue('text', r.data.system_type)}</td>
                   <td>${urgencyPill(r.data.urgency)}</td>
                   <td class="nowrap">${calloutStatusPill(r.status)}</td>
-                  <td>${r.scheduled_date && r.status !== 'new' ? html`${fmtSchedule(r)}${r.technician ? html`<small class="muted s-what">${r.technician}</small>` : ''}` : html`<span class="muted">—</span>`}</td></tr>`,
+                  <td>${r.scheduled_date && r.status !== 'new' ? html`${fmtSchedule(r)}${r.technician ? html`<small class="muted s-what">${r.technician}</small>` : ''}` : html`<span class="muted">—</span>`}</td>
+                  <td>${badge(r.email_status)}</td>
+                  <td class="nowrap"><a href="/admin/submissions/${r.id}/pdf" target="_blank" rel="noopener">PDF</a></td></tr>`,
               )
-            : html`<tr><td colspan="7" class="empty">No ${view === 'all' ? '' : VIEWS[view].label.toLowerCase() + ' '}callouts${q || urgency ? ' match your search' : ' yet'}.</td></tr>`
+            : html`<tr><td colspan="9" class="empty">No ${view === 'all' ? '' : VIEWS[view].label.toLowerCase() + ' '}callouts${filtered ? ' match your search' : ' yet'}.</td></tr>`
         }</tbody></table></div>
       ${pages > 1 ? html`<div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="${qs({ page: String(page - 1) })}">← Previous</a>` : ''}<span>Page ${page} of ${pages}</span>${page < pages ? html`<a class="btn btn-ghost" href="${qs({ page: String(page + 1) })}">Next →</a>` : ''}</div>` : ''}`;
-    return sendPage(reply, adminPage({ title: 'Callouts', active: 'callouts', user, body, scripts: SCRIPTS }));
+    return sendPage(reply, adminPage({ title: 'Submissions', active: 'submissions', user, body, scripts: SCRIPTS }));
   });
 
   // ------------------------------------------------------------------ one callout
@@ -252,7 +270,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
           </section>
         </aside>
       </div>`;
-    return sendPage(reply, adminPage({ title: `${sub.reference} · ${v('company')}`, kicker: 'Callouts', active: 'callouts', user, body, scripts: SCRIPTS }));
+    return sendPage(reply, adminPage({ title: `${sub.reference} · ${v('company')}`, kicker: 'Submissions › Callout', active: 'submissions', user, body, scripts: SCRIPTS }));
   });
 
   app.get<{ Params: { id: string; fid: string } }>('/admin/callouts/:id/photos/:fid', async (req, reply) => {

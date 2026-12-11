@@ -12,7 +12,7 @@ import { html, raw } from '../lib/html.js';
 import { getRecipients } from '../lib/settings.js';
 import { addonSettingsCard } from '../addons/registry.js';
 import { dataWithoutSignatureImages, ensurePdf, getSubmission, pdfFileName, refreshExcel, renderDocument, submissionTitle, technicianEmail } from '../lib/submissions.js';
-import { adminPage, badge, fmtDateTime, icon, loginPage, statCard } from '../views/layout.js';
+import { adminPage, badge, fmtDateTime, formTabs, icon, loginPage, statCard } from '../views/layout.js';
 import { ownerName } from './site-reports.js';
 import { pageUser, sendPage } from '../lib/pages.js';
 
@@ -142,6 +142,8 @@ export default async function adminPages(app: FastifyInstance) {
     const user = pageUser(req, reply);
     if (!user) return;
     const def = getForm(req.query.form ?? '') ?? FORMS[0];
+    // Callouts live in the Callout sub-tab, which is the callouts tracker (statuses, scheduling, client emails).
+    if (def.kind === 'callout') return reply.redirect(`/admin/callouts${req.query.q ? `?q=${encodeURIComponent(req.query.q)}` : ''}`);
     const q = (req.query.q ?? '').trim().slice(0, 100);
     const from = /^\d{4}-\d{2}-\d{2}$/.test(req.query.from ?? '') ? req.query.from! : '';
     const to = /^\d{4}-\d{2}-\d{2}$/.test(req.query.to ?? '') ? req.query.to! : '';
@@ -190,7 +192,8 @@ export default async function adminPages(app: FastifyInstance) {
                 count(*) FILTER (WHERE email_status = 'sent')::int AS sent,
                 count(*) FILTER (WHERE status = 'review')::int AS review,
                 count(*) FILTER (WHERE status = 'draft')::int AS draft
-           FROM submissions`,
+           FROM submissions WHERE form_slug = $1`,
+        [def.slug],
       )
     ).rows[0];
     const unsent = s.total - s.sent - s.review - s.draft;
@@ -225,14 +228,14 @@ export default async function adminPages(app: FastifyInstance) {
 
     const body = html`
       <div class="stats">
-        ${statCard({ value: s.week, label: 'This week', sub: `${s.total} kept in total`, part: s.week, whole: Math.max(s.total, 1) })}
+        ${statCard({ value: s.week, label: 'This week', sub: `${s.total} ${def.title} kept in total`, part: s.week, whole: Math.max(s.total, 1) })}
         ${statCard({ value: s.sent, label: 'Emailed', sub: s.total ? `${Math.round((s.sent / s.total) * 100)}% of submissions` : 'nothing yet', part: s.sent, whole: Math.max(s.total, 1), tone: 'green' })}
         ${statCard({ value: unsent, label: 'Not emailed', sub: unsent ? 'finalised, not sent yet' : 'all clear', part: unsent, whole: Math.max(s.total, 1), tone: unsent ? 'amber' : 'grey' })}
-        ${statCard({ value: s.review, label: 'Awaiting review', sub: s.review ? 'project manager to check and send' : 'nothing waiting', part: s.review, whole: Math.max(s.total, 1), tone: s.review ? 'amber' : 'grey' })}
+        ${def.kind === 'site-report'
+          ? statCard({ value: s.draft + s.review, label: 'Not final yet', sub: s.draft + s.review ? `${s.draft} in progress · ${s.review} submitted, waiting for final submit` : 'nothing open', part: s.draft + s.review, whole: Math.max(s.total, 1), tone: s.draft + s.review ? 'amber' : 'grey' })
+          : statCard({ value: s.review, label: 'Awaiting review', sub: s.review ? 'project manager to check and send' : 'nothing waiting', part: s.review, whole: Math.max(s.total, 1), tone: s.review ? 'amber' : 'grey' })}
       </div>
-      <div class="tabs">${FORMS.map(
-        (f) => html`<a href="/admin/submissions?form=${f.slug}" class="${f.slug === def.slug ? 'on' : ''}">${f.title}<i>${counts.get(f.slug) ?? 0}</i></a>`,
-      )}</div>
+      ${formTabs(FORMS, def.slug, counts)}
       <form class="filters" method="get" action="/admin/submissions">
         <input type="hidden" name="form" value="${def.slug}">
         <label class="fld grow"><span>Search</span><input name="q" value="${q}" placeholder="${def.fields.filter((f) => f.searchable).slice(0, 4).map((f) => f.label).join(', ')}, reference…" autofocus></label>
@@ -325,7 +328,7 @@ export default async function adminPages(app: FastifyInstance) {
             ? html`<a class="btn btn-primary" href="/admin/site-reports/${sub.id}">Review, edit &amp; submit</a>`
             : draft
             ? html`<a class="btn btn-primary" href="${def.kind === 'site-report' ? `/admin/site-reports/${sub.id}` : `/admin/submissions/${sub.id}/edit`}">Review, edit &amp; submit</a>`
-            : html`${def.kind === 'callout' ? html`<a class="btn btn-primary" href="/admin/callouts/${sub.id}">Open in Callouts tracker</a>` : ''}${emailBtn}
+            : html`${def.kind === 'callout' ? html`<a class="btn btn-primary" href="/admin/callouts/${sub.id}">Open in Callout tracker</a>` : ''}${emailBtn}
         <a class="btn btn-dark" href="/admin/submissions/${sub.id}/pdf" target="_blank" rel="noopener">Open PDF</a>
         <a class="btn btn-ghost" href="/admin/submissions/${sub.id}/pdf?download=1">Download</a>`
         }

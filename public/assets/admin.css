@@ -581,3 +581,9 @@ tr.unread td{font-weight:600}
 .choice-acts{margin-top:auto;display:flex;gap:8px;flex-wrap:wrap}
 /* Manager portal: second row of cards */
 .mgr-sub{font:800 13px var(--font-head);text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:22px 0 10px}
+/* Second row of tabs inside a sub-tab (e.g. Callout: Open / Completed / Cancelled / All) */
+.tabs.sub{gap:6px}
+.tabs.sub a{padding:6px 11px;font-size:12px;background:transparent;border:1px solid var(--line)}
+.tabs.sub a:hover{background:var(--grey)}
+.tabs.sub a.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+:root[data-theme="dark"] .tabs.sub a.on{background:#3A3A41;border-color:#3A3A41}
