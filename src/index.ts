@@ -4,7 +4,7 @@ import { migrate, one, pool, query, waitForDb } from './db.js';
 import { PASSWORD_MIN_LENGTH, hashPassword } from './lib/crypto.js';
 import { closePdf } from './lib/pdf.js';
 import { ensureDeveloper } from './suggestions/model.js';
-import { ensureManager, recountOpenLeave } from './leave/model.js';
+import { ensureManager, recountLeave } from './leave/model.js';
 import { processSubmission, refreshExcel, setLogger } from './lib/submissions.js';
 import { processCallout, setCalloutLogger } from './callouts/model.js';
 import { startAddons } from './addons/registry.js';
@@ -39,7 +39,7 @@ async function main() {
   await ensureInitialAdmin(log);
   await ensureDeveloper(log);
   await ensureManager(log);
-  await recountOpenLeave(log);
+  await recountLeave(log);
   await app.listen({ port: config.port, host: config.host });
 
   // Finish anything interrupted by a restart, then keep the Excel file current.

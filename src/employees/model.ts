@@ -184,7 +184,7 @@ export async function leaveBalances(userIds: string[], types: readonly string[],
   const rows = (
     await query<{ user_id: string; leave_days_left: string | null; leave_accrual_from: Date | null; leave_days_updated_at: Date | null; leave_days_updated_by: string | null; used: string }>(
       `SELECT p.user_id, p.leave_days_left, p.leave_accrual_from, p.leave_days_updated_at, p.leave_days_updated_by,
-              coalesce((SELECT sum(l.days) FROM leave_requests l
+              coalesce((SELECT sum(l.days - l.balance_offset) FROM leave_requests l
                          WHERE l.user_id = p.user_id AND l.status = 'accepted' AND l.leave_type = ANY($2::text[])
                            AND p.leave_days_updated_at IS NOT NULL AND l.decided_at > p.leave_days_updated_at), 0) AS used
          FROM employee_profiles p WHERE p.user_id = ANY($1::uuid[])`,
