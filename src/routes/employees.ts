@@ -5,8 +5,8 @@ import { query } from '../db.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
 import { html, raw, type Raw } from '../lib/html.js';
-import { NO_BALANCE, SECTIONS, age, since, cleanInfo, completeness, fmtDays, getProfile, leaveBalances, saveInfo, setLeaveDays, type Info, type InfoField } from '../employees/model.js';
-import { BALANCE_TYPES, TYPES, fmtDay, todaySA } from '../leave/model.js';
+import { NO_BALANCE, SECTIONS, age, since, cleanInfo, completeness, fmtDays, getProfile, leaveBalances, MONTHLY_ACCRUAL, saveInfo, setLeaveDays, type Info, type InfoField } from '../employees/model.js';
+import { BALANCE_TYPES, TYPES, addDays, fmtDay, todaySA, validIsoDate } from '../leave/model.js';
 import { adminPage, fmtDateTime } from '../views/layout.js';
 import { OWN_KINDS, docExpiryState, listDocs, passportState } from '../employees/documents.js';
 import { docsBlock, ownSection, ownUploadForm } from './employee-docs.js';
@@ -74,7 +74,7 @@ export function infoSections(info: Info): Raw {
   )}</div>`;
 }
 
-const leaveDaysSchema = z.object({ days: z.union([z.string(), z.number()]).optional() });
+const leaveDaysSchema = z.object({ days: z.union([z.string(), z.number()]).optional(), next: z.string().optional() });
 
 export default async function employeeRoutes(app: FastifyInstance) {
   // ------------------------------------------------------------------ the employee's own form
@@ -148,11 +148,13 @@ export default async function employeeRoutes(app: FastifyInstance) {
         <div class="emp-body">
           <form class="emp-leave" data-api="/api/admin/employees/${e.id}/leave-days" data-ok="Leave days saved for ${e.name}" data-done="reload">
             <label class="fld"><span>Leave days left</span><input name="days" type="number" step="0.01" min="0" max="365" inputmode="decimal" value="${fmtDays(b.left === null ? null : Math.max(0, b.left))}" placeholder="e.g. 15 or 21.75"></label>
+            <label class="fld"><span>Next +${fmtDays(MONTHLY_ACCRUAL)} days on</span><input name="next" type="date" min="${addDays(todaySA(), 1)}" max="${addDays(todaySA(), 366)}" value="${b.nextAccrual ?? ''}"></label>
             <button class="btn btn-dark" type="submit">Save</button>
             <div class="emp-leave-meta">
               <small><b>${e.taken}</b> day${e.taken === 1 ? '' : 's'} accepted in ${year}${e.review ? html` · <b>${e.review}</b> in review` : ''}</small>
               ${b.setAt
-                ? html`<small class="muted">Set to <b>${fmtDays(b.set)}</b> by ${b.setBy} on ${fmtDateTime(b.setAt)}${b.used ? html`, less <b>${fmtDays(b.used)}</b> day${b.used === 1 ? '' : 's'} of ${counted} leave accepted since` : ''}</small>`
+                ? html`<small class="muted">Set to <b>${fmtDays(b.set)}</b> by ${b.setBy} on ${fmtDateTime(b.setAt)}${b.accrued ? html`, plus <b>${fmtDays(b.accrued)}</b> added monthly` : ''}${b.used ? html`, less <b>${fmtDays(b.used)}</b> day${b.used === 1 ? '' : 's'} of ${counted} leave accepted since` : ''}</small>
+                  <small class="muted">${b.nextAccrual ? html`Next <b>+${fmtDays(MONTHLY_ACCRUAL)}</b> on ${fmtDay(b.nextAccrual)}, then on that day every month` : html`<span class="warn-text">No monthly top-up yet: pick the next +${fmtDays(MONTHLY_ACCRUAL)} date and save</span>`}</small>`
                 : html`<small class="muted">Not set yet</small>`}
             </div>
           </form>
@@ -169,7 +171,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
     const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/manager">← Manager portal</a></div>
       <p class="hint">Every Tally Employee login (subcontractors are under <a href="/admin/subcontractors">Subcontractors</a>). Each person fills in their own personal information in the Employee portal; only you (the manager) see it here.
-        Click an employee to see their details. Set each employee's <b>Leave days left</b> once: it then counts down by itself when you accept their ${counted} leave, and they see it in their portal. Saving a new number starts the count again from that number.</p>
+        Click an employee to see their details. Set each employee's <b>Leave days left</b> once, with the date the next ${fmtDays(MONTHLY_ACCRUAL)} days is added: from then on ${fmtDays(MONTHLY_ACCRUAL)} days is added on that day every month, accepted ${counted} leave is taken off, and they see it in their portal. Saving a new number and date starts the count again from there.</p>
       <div class="filters emp-tools">
         <label class="fld grow"><span>Find an employee</span><input type="search" class="emp-find" placeholder="Name or email"></label>
         <span class="muted">${rows.length} employee${rows.length === 1 ? '' : 's'} · ${filled} filled in</span>
@@ -195,8 +197,18 @@ b.addEventListener('click',function(){var o=b.dataset.open==='1';document.queryS
       if (!Number.isFinite(days) || days < 0 || days > 365) throw new HttpError(400, 'Leave days left must be a number from 0 to 365');
       if (Math.abs(days * 100 - Math.round(days * 100)) > 1e-6) throw new HttpError(400, 'Leave days left can have up to two decimals (e.g. 12, 12.5 or 21.75)');
     }
-    await setLeaveDays(u.id, days, me.name);
-    await audit(req, { action: 'employee.leave_days', summary: `${me.name} set leave days left for ${u.name} to ${days === null ? '(blank)' : fmtDays(days)}` });
+    // The date the next monthly top-up is added (Jandre, 11 Dec 2026): required with a balance, tomorrow up to a year ahead.
+    const next = r.success ? (r.data.next ?? '').trim() : '';
+    if (days !== null) {
+      if (!validIsoDate(next)) throw new HttpError(400, `Pick the date the next ${fmtDays(MONTHLY_ACCRUAL)} days will be added`);
+      const today = todaySA();
+      if (next <= today || next > addDays(today, 366)) throw new HttpError(400, `The next ${fmtDays(MONTHLY_ACCRUAL)} days date must be after today and within a year`);
+    }
+    await setLeaveDays(u.id, days, days === null ? null : next, me.name);
+    await audit(req, {
+      action: 'employee.leave_days',
+      summary: `${me.name} set leave days left for ${u.name} to ${days === null ? '(blank)' : `${fmtDays(days)}, +${fmtDays(MONTHLY_ACCRUAL)} monthly from ${next}`}`,
+    });
     return { ok: true };
   });
 }

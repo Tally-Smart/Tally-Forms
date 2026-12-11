@@ -1,4 +1,5 @@
 import { one, query } from '../db.js';
+import { todaySA } from '../leave/model.js';
 
 // Personal information each employee fills in in the Employee portal. Only they and the manager see it.
 
@@ -111,6 +112,7 @@ export interface Profile {
   leave_days_left: string | null; // numeric comes back as text
   leave_days_updated_at: Date | null;
   leave_days_updated_by: string;
+  leave_accrual_from: Date | string | null;
 }
 
 export async function getProfile(userId: string): Promise<Profile | null> {
@@ -125,12 +127,36 @@ export async function saveInfo(userId: string, info: Info): Promise<void> {
   );
 }
 
-/** The manager sets the leave days an employee has left (null clears it). */
-export async function setLeaveDays(userId: string, days: number | null, by: string): Promise<void> {
+/** Days added to every employee's Leave days left each month (Jandre, 11 Dec 2026). */
+export const MONTHLY_ACCRUAL = 1.75;
+
+const isoDate = (d: Date | string): string =>
+  typeof d === 'string' ? d.slice(0, 10) : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** The k-th monthly date from `from` (k = 0 is `from`), keeping its day of the month; the 31st becomes the 30th, 28th or 29th in shorter months. */
+export function accrualDate(from: string, k: number): string {
+  const [y, m, d] = from.split('-').map(Number);
+  const months = y * 12 + (m - 1) + k;
+  const yy = Math.floor(months / 12), mm = (months % 12) + 1;
+  const last = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+  return `${yy}-${String(mm).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`;
+}
+
+/** How many monthly top-ups from `from` have happened by `today` (inclusive), and the date of the next one. */
+export function accruals(from: string | null, today: string): { count: number; next: string | null } {
+  if (!from) return { count: 0, next: null };
+  let k = 0;
+  while (accrualDate(from, k) <= today) k++;
+  return { count: k, next: accrualDate(from, k) };
+}
+
+/** The manager sets the leave days an employee has left (null clears it) and the date of the next monthly top-up. */
+export async function setLeaveDays(userId: string, days: number | null, accrualFrom: string | null, by: string): Promise<void> {
   await query(
-    `INSERT INTO employee_profiles (user_id, leave_days_left, leave_days_updated_at, leave_days_updated_by) VALUES ($1, $2, now(), $3)
-     ON CONFLICT (user_id) DO UPDATE SET leave_days_left = EXCLUDED.leave_days_left, leave_days_updated_at = now(), leave_days_updated_by = EXCLUDED.leave_days_updated_by`,
-    [userId, days, by],
+    `INSERT INTO employee_profiles (user_id, leave_days_left, leave_accrual_from, leave_days_updated_at, leave_days_updated_by) VALUES ($1, $2, $3, now(), $4)
+     ON CONFLICT (user_id) DO UPDATE SET leave_days_left = EXCLUDED.leave_days_left, leave_accrual_from = EXCLUDED.leave_accrual_from,
+       leave_days_updated_at = now(), leave_days_updated_by = EXCLUDED.leave_days_updated_by`,
+    [userId, days, days === null ? null : accrualFrom, by],
   );
 }
 
@@ -141,18 +167,23 @@ export interface LeaveBalance {
   setBy: string;
   /** Accepted leave (of the counted types) decided after the balance was set. */
   used: number;
-  /** set - used, or null when no balance is set. */
+  /** Days added by the monthly top-up since the balance was set. */
+  accrued: number;
+  /** Date of the next monthly top-up (YYYY-MM-DD), or null when none is set. */
+  nextAccrual: string | null;
+  /** set + accrued - used, or null when no balance is set. */
   left: number | null;
 }
 
 /**
- * Leave days left, counted down automatically (Jandre, v0.1.30): the manager sets a balance, and every request
- * of a counted type (BALANCE_TYPES) accepted after that is taken off. Setting the balance again starts afresh.
+ * Leave days left, counted automatically: the manager sets a balance and the date of the next top-up (11 Dec 2026);
+ * MONTHLY_ACCRUAL is added on that day every month, and every request of a counted type (BALANCE_TYPES) accepted
+ * after the balance was set is taken off (v0.1.30). Setting the balance again starts afresh.
  */
-export async function leaveBalances(userIds: string[], types: readonly string[]): Promise<Map<string, LeaveBalance>> {
+export async function leaveBalances(userIds: string[], types: readonly string[], today = todaySA()): Promise<Map<string, LeaveBalance>> {
   const rows = (
-    await query<{ user_id: string; leave_days_left: string | null; leave_days_updated_at: Date | null; leave_days_updated_by: string | null; used: string }>(
-      `SELECT p.user_id, p.leave_days_left, p.leave_days_updated_at, p.leave_days_updated_by,
+    await query<{ user_id: string; leave_days_left: string | null; leave_accrual_from: Date | null; leave_days_updated_at: Date | null; leave_days_updated_by: string | null; used: string }>(
+      `SELECT p.user_id, p.leave_days_left, p.leave_accrual_from, p.leave_days_updated_at, p.leave_days_updated_by,
               coalesce((SELECT sum(l.days) FROM leave_requests l
                          WHERE l.user_id = p.user_id AND l.status = 'accepted' AND l.leave_type = ANY($2::text[])
                            AND p.leave_days_updated_at IS NOT NULL AND l.decided_at > p.leave_days_updated_at), 0) AS used
@@ -164,12 +195,17 @@ export async function leaveBalances(userIds: string[], types: readonly string[])
   for (const r of rows) {
     const set = r.leave_days_left === null ? null : Number(r.leave_days_left);
     const used = Number(r.used);
-    out.set(r.user_id, { set, setAt: r.leave_days_updated_at, setBy: r.leave_days_updated_by ?? '', used, left: set === null ? null : roundDays(set - used) });
+    const acc = set === null ? { count: 0, next: null } : accruals(r.leave_accrual_from ? isoDate(r.leave_accrual_from) : null, today);
+    const accrued = roundDays(acc.count * MONTHLY_ACCRUAL);
+    out.set(r.user_id, {
+      set, setAt: r.leave_days_updated_at, setBy: r.leave_days_updated_by ?? '', used, accrued, nextAccrual: acc.next,
+      left: set === null ? null : roundDays(set + accrued - used),
+    });
   }
   return out;
 }
 
-export const NO_BALANCE: LeaveBalance = { set: null, setAt: null, setBy: '', used: 0, left: null };
+export const NO_BALANCE: LeaveBalance = { set: null, setAt: null, setBy: '', used: 0, accrued: 0, nextAccrual: null, left: null };
 
 /** Rounds to two decimals so 21.75 - 0.5 shows 21.25, never 21.249999. */
 export const roundDays = (n: number) => Math.round(n * 100) / 100;

@@ -1,9 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import { query } from '../db.js';
 import { html } from '../lib/html.js';
-import { BALANCE_TYPES, NOTICE_DAYS, TYPES, currentManager, datesText, todaySA, reference, type LeaveRow } from '../leave/model.js';
+import { BALANCE_TYPES, NOTICE_DAYS, TYPES, currentManager, datesText, fmtDay, todaySA, reference, type LeaveRow } from '../leave/model.js';
 import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
-import { NO_BALANCE, completeness, fmtDays, getProfile, leaveBalances } from '../employees/model.js';
+import { MONTHLY_ACCRUAL, NO_BALANCE, completeness, fmtDays, getProfile, leaveBalances } from '../employees/model.js';
 import { leavePill, shortFlag } from './leave.js';
 import { listDocs } from '../employees/documents.js';
 import { BIRTHDAY_DAYS, dayMonth, upcomingBirthdays, weekday, whenText } from '../employees/birthdays.js';
@@ -117,7 +117,7 @@ export default async function portalRoutes(app: FastifyInstance) {
       <section class="card">
         <div class="card-h"><h2>My leave</h2></div>
         <div class="stats">
-          ${statCard({ value: left === null ? '0' : fmtDays(left), label: 'Leave days left', sub: left === null ? `not set yet by ${manager?.name ?? 'the manager'}` : bal.used ? `${fmtDays(bal.set)} set by ${bal.setBy || 'the manager'}, less ${fmtDays(bal.used)} taken` : `set by ${bal.setBy || 'the manager'}`, part: 1, whole: 1, tone: left === null ? 'grey' : left < 0 ? 'red' : 'green' })}
+          ${statCard({ value: left === null ? '0' : fmtDays(left), label: 'Leave days left', sub: left === null ? `not set yet by ${manager?.name ?? 'the manager'}` : `${bal.used || bal.accrued ? `${fmtDays(bal.set)} set by ${bal.setBy || 'the manager'}${bal.accrued ? `, plus ${fmtDays(bal.accrued)} added` : ''}${bal.used ? `, less ${fmtDays(bal.used)} taken` : ''}` : `set by ${bal.setBy || 'the manager'}`}${bal.nextAccrual ? `. Next +${fmtDays(MONTHLY_ACCRUAL)} on ${fmtDay(bal.nextAccrual)}` : ''}`, part: 1, whole: 1, tone: left === null ? 'grey' : left < 0 ? 'red' : 'green' })}
           ${statCard({ value: c.days, label: 'Days taken', sub: `accepted leave in ${year}`, part: c.days, whole: Math.max(c.days, 1), tone: 'green' })}
           ${statCard({ value: c.review, label: 'In review', sub: c.review ? `waiting for ${manager?.name ?? 'the manager'}` : 'nothing waiting', part: c.review, whole: Math.max(c.review, 1), tone: c.review ? 'amber' : 'grey' })}
           ${statCard({ value: c.upcoming, label: 'Coming up', sub: 'accepted, not over yet', part: c.upcoming, whole: Math.max(c.upcoming, 1), tone: 'grey' })}
