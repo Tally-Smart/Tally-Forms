@@ -11,6 +11,7 @@ import { LIST_SELECT, datesText as otDates, daysCountText, fmtHours, projectText
 import { OPEN_STATUSES } from '../suggestions/model.js';
 import { toLogin } from '../lib/pages.js';
 import { cardText, cardsOf, fmtRand } from '../card-slips/model.js';
+import { portalBoxes } from './card-slips.js';
 
 // Employee portal: each signed-in employee's own forms (leave, overtime, suggestion box, personal information).
 // Everything here is the signed-in person's own: nobody else's requests are listed. The one shared card is
@@ -80,12 +81,17 @@ export default async function portalRoutes(app: FastifyInstance) {
           <span><b>Request overtime</b><small>Claim overtime you worked, or ask ahead for planned overtime: project or job, dates and hours.</small></span>
           <span class="btn btn-primary">${icon('plus')}Request</span>
         </a>
-        ${myCards || slips.n ? html`<a class="pcard" href="/admin/portal/card-slips">
+        ${myCards || slips.n ? html`<a class="pcard" href="${myCards ? '/admin/portal/card-slips/new' : '/admin/portal/card-slips'}">
           <span class="pcard-ico">${icon('card')}</span>
-          <span><b>Credit card slips</b><small>Log each purchase on your company card${myCards?.length ? ` (${myCards.map(cardText).join(', ')})` : ''} with photos of the invoice and card slip.
+          <span><b>Credit card slips</b><small>Log each purchase on your company card${myCards?.length ? ` (${myCards.map(cardText).join(', ')})` : ''} with a photo of the invoice.
             <span class="pill">${slips.n ? `${slips.month_n} this month · ${fmtRand(Number(slips.month_sum))}` : 'None yet'}</span></small></span>
-          <span class="btn ${myCards ? 'btn-primary' : 'btn-ghost'}">Open</span>
+          ${myCards ? html`<span class="btn btn-primary">${icon('plus')}Add slip</span>` : html`<span class="btn btn-ghost">Open</span>`}
         </a>` : ''}
+        <a class="pcard" href="/admin/portal/claims/new">
+          <span class="pcard-ico">${icon('wallet')}</span>
+          <span><b>Personal claim</b><small>Spent your own money on work (fuel, materials, tolls…)? Claim it back with a photo of the invoice.</small></span>
+          <span class="btn btn-primary">${icon('plus')}Claim</span>
+        </a>
         <a class="pcard" href="/admin/portal/suggestion-box">
           <span class="pcard-ico">${icon('box')}</span>
           <span><b>Suggestion box</b><small>An idea or a concern? Only ${manager?.name ?? 'the manager'} reads it, and you can send it anonymously.
@@ -172,7 +178,8 @@ export default async function portalRoutes(app: FastifyInstance) {
                 )
               : html`<tr><td colspan="7" class="empty">No overtime requests yet. <a href="/admin/portal/overtime/new">Request overtime</a></td></tr>`
           }</tbody></table></div>
-      </section>`;
+      </section>
+      ${await portalBoxes(user, !!myCards)}`;
     return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(adminPage({ title: 'Employee portal', active: 'portal', user, body }));
   });
 }

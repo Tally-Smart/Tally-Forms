@@ -3,24 +3,65 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const TF = window.TF;
+
+  /* ---------- Manager: Card holders (several cards per employee) ---------- */
+  $$('.holders tbody tr').forEach(tr => {
+    const more = $('.card-more', tr), tick = $('input[type=checkbox]', tr);
+    const update = () => { more.hidden = !$$('.card-box[hidden]', tr).length; };
+    more.addEventListener('click', () => {
+      const next = $('.card-box[hidden]', tr);
+      if (next) { next.hidden = false; $('input', next).focus(); }
+      tick.checked = true;
+      update();
+    });
+    $$('.card-box input', tr).forEach(i => i.addEventListener('input', () => {
+      i.value = i.value.replace(/[^0-9]/g, '').slice(0, 4);
+      if (i.value) tick.checked = true;
+    }));
+    update();
+  });
+
   const form = $('form.slip-form');
   if (!form) return;
 
   const MAX_SIDE = 1800;
   const MAX_PDF = 5 * 1024 * 1024;
+  const editing = form.dataset.method === 'PUT';
 
-  /* ---------- Fuel or other ---------- */
+  /* ---------- Fuel or normal transaction ---------- */
   function kindChanged() {
-    const fuel = form.elements.kind.value === 'fuel';
+    const picked = $('input[name=kind]:checked', form);
+    const fuel = !!picked && picked.value === 'fuel';
     $('[data-for=fuel]', form).hidden = !fuel;
     form.elements.vehicle.required = fuel;
     form.elements.odo.required = fuel;
     form.elements.items.required = !fuel;
-    const items = $('[data-for=other] span', form);
-    items.textContent = fuel ? 'Notes (optional)' : 'What did you buy or do?';
+    $('[data-for=other] span', form).textContent = fuel ? 'Notes (optional)' : 'What did you buy or do?';
   }
   $$('input[name=kind]', form).forEach(r => r.addEventListener('change', kindChanged));
   kindChanged();
+
+  /* ---------- Project name: type-ahead from Projects & small jobs; picking one fills the TALQ number ---------- */
+  const list = $('#project-list');
+  let projects = [];
+  try { projects = JSON.parse(list.dataset.projects || '[]'); } catch { /* none */ }
+  const project = form.elements.project, jobRef = form.elements.job_ref, hint = $('.proj-hint', form);
+  const hintText = hint.textContent;
+  let autoFilled = '';
+  function projectChanged() {
+    const name = project.value.trim().toLowerCase();
+    const p = projects.find(x => x.name.trim().toLowerCase() === name);
+    if (p) {
+      if (p.job_ref && (!jobRef.value || jobRef.value === autoFilled)) { jobRef.value = p.job_ref; autoFilled = p.job_ref; }
+      hint.textContent = p.job_ref ? `${p.ref}: TALQ number filled in from the project.` : `${p.ref} has no TALQ number yet: fill it in.`;
+      hint.classList.add('ok');
+    } else {
+      if (autoFilled && jobRef.value === autoFilled) { jobRef.value = ''; autoFilled = ''; }
+      hint.textContent = hintText; hint.classList.remove('ok');
+    }
+  }
+  project.addEventListener('input', projectChanged);
+  project.addEventListener('change', projectChanged);
 
   /* ---------- Amount: tidy to 2 decimals when leaving the box ---------- */
   const amount = form.elements.amount;
@@ -61,33 +102,36 @@
     r.readAsDataURL(file);
   });
 
+  // Each box holds files already saved (on an edit: { id, url }) and new ones ({ data }).
   const boxes = {};
   $$('.slip-files', form).forEach(wrap => {
     const kind = wrap.dataset.kind, max = Number(wrap.dataset.max) || 4;
     const shots = $('.shots', wrap), add = $('.shot-add', wrap), input = $('input[type=file]', add);
-    const list = [];
+    let items = [];
+    try { items = JSON.parse(wrap.dataset.existing || '[]'); } catch { items = []; }
     function render() {
       $$('.shot', shots).forEach(el => el.remove());
-      list.forEach((f, i) => {
-        const el = document.createElement('figure'); el.className = 'shot';
+      items.forEach((f, i) => {
+        const el = document.createElement(f.url ? 'a' : 'figure'); el.className = 'shot' + (f.id ? ' kept' : '');
+        if (f.url) { el.href = f.url; el.target = '_blank'; el.rel = 'noopener'; }
         if (f.pdf) { const d = document.createElement('div'); d.className = 'pdf-ico'; d.textContent = 'PDF'; el.append(d); }
-        else { const img = document.createElement('img'); img.src = f.data; img.alt = f.name; el.append(img); }
+        else { const img = document.createElement('img'); img.src = f.url || f.data; img.alt = f.name; el.append(img); }
         const cap = document.createElement('figcaption'); cap.textContent = f.name;
         const del = document.createElement('button');
         del.type = 'button'; del.className = 'shot-del'; del.title = 'Remove'; del.setAttribute('aria-label', 'Remove ' + f.name); del.textContent = '×';
-        del.addEventListener('click', () => { list.splice(i, 1); render(); });
+        del.addEventListener('click', e => { e.preventDefault(); items.splice(i, 1); form.dataset.dirty = '1'; render(); });
         el.append(cap, del);
         shots.insertBefore(el, add);
       });
-      add.hidden = list.length >= max;
-      if (list.length) wrap.classList.remove('bad');
+      add.hidden = items.length >= max;
+      if (items.length) wrap.classList.remove('bad');
     }
     async function addFiles(files) {
       for (const f of [...files]) {
-        if (list.length >= max) { TF.toast(`At most ${max} files here`); break; }
+        if (items.length >= max) { TF.toast(`At most ${max} files here`); break; }
         try {
-          if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) list.push({ name: f.name || 'Document.pdf', data: await readPdf(f), pdf: true });
-          else if (/^image\//.test(f.type)) list.push({ name: (f.name || 'Photo').replace(/\.[a-z0-9]+$/i, '') + '.jpg', data: await shrink(f) });
+          if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) items.push({ name: f.name || 'Document.pdf', data: await readPdf(f), pdf: true });
+          else if (/^image\//.test(f.type)) items.push({ name: (f.name || 'Photo').replace(/\.[a-z0-9]+$/i, '') + '.jpg', data: await shrink(f) });
           else TF.toast(`${f.name}: only photos or PDF files`);
         } catch (err) { TF.toast(err.message); }
       }
@@ -99,45 +143,44 @@
     ['dragenter', 'dragover'].forEach(ev => shots.addEventListener(ev, e => { e.preventDefault(); shots.classList.add('drop'); }));
     ['dragleave', 'drop'].forEach(ev => shots.addEventListener(ev, () => shots.classList.remove('drop')));
     shots.addEventListener('drop', e => { e.preventDefault(); addFiles(e.dataTransfer.files); });
-    boxes[kind] = { wrap, list };
+    boxes[kind] = { wrap, items: () => items };
     render();
   });
 
-  const noSlip = form.elements.no_card_slip;
-  noSlip.addEventListener('change', () => { boxes.slip.wrap.style.opacity = noSlip.checked ? '.45' : ''; });
-
-  /* ---------- Submit ---------- */
+  /* ---------- Submit (new: POST, edit: PUT) ---------- */
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const msg = $('.form-msg', form); msg.textContent = '';
     const fail = (text, el) => { msg.textContent = text; (el || msg).scrollIntoView({ behavior: 'smooth', block: 'center' }); };
-    if (!boxes.invoice.list.length) { boxes.invoice.wrap.classList.add('bad'); return fail('Add a photo of the invoice.', boxes.invoice.wrap); }
-    if (!noSlip.checked && !boxes.slip.list.length) { boxes.slip.wrap.classList.add('bad'); return fail('Add a photo of the card machine slip, or tick that there is none.', boxes.slip.wrap); }
+    if (!boxes.invoice.items().length) { boxes.invoice.wrap.classList.add('bad'); return fail('Add a photo of the invoice.', boxes.invoice.wrap); }
     const el = form.elements;
+    const picked = $('input[name=kind]:checked', form);
+    const fresh = k => boxes[k].items().filter(f => f.data).map(f => ({ name: f.name, data: f.data }));
     const out = {
-      card_last4: el.card_last4.value,
+      card_last4: el.card_last4 ? el.card_last4.value : '',
       tx_date: el.tx_date.value,
       job_ref: el.job_ref.value,
       project: el.project.value,
       amount: el.amount.value,
       supplier: el.supplier.value,
-      kind: el.kind.value,
+      kind: picked ? picked.value : '',
       vehicle: el.vehicle.value,
       odo: el.odo.value,
       items: el.items.value,
-      no_card_slip: noSlip.checked,
-      invoice_files: boxes.invoice.list.map(f => ({ name: f.name, data: f.data })),
-      slip_files: noSlip.checked ? [] : boxes.slip.list.map(f => ({ name: f.name, data: f.data })),
+      invoice_files: fresh('invoice'),
+      slip_files: fresh('slip'),
+      keep_files: [...boxes.invoice.items(), ...boxes.slip.items()].filter(f => f.id).map(f => f.id),
     };
-    const btn = $('[type=submit]', form); btn.disabled = true; btn.textContent = 'Sending…';
+    const btn = $('[type=submit]', form), label = btn.textContent;
+    btn.disabled = true; btn.textContent = 'Sending…';
     try {
-      const res = await TF.call(form.dataset.api, 'POST', out);
+      const res = await TF.call(form.dataset.api, form.dataset.method || 'POST', out);
       delete form.dataset.dirty;
-      TF.toast(`Slip ${res.reference} submitted`, true);
+      TF.toast(`${res.reference} ${editing ? 'saved' : 'submitted'}. ${res.message || ''}`.trim(), true);
       setTimeout(() => { location.href = form.dataset.done.replace('{id}', encodeURIComponent(res.id)); }, 800);
     } catch (err) {
       fail(err.message);
-      btn.disabled = false; btn.textContent = 'Submit slip';
+      btn.disabled = false; btn.textContent = label;
     }
   });
 })();

@@ -1,7 +1,9 @@
 import ExcelJS from 'exceljs';
 import { config } from '../config.js';
 import { one, query, tx } from '../db.js';
-import { todaySA, validIsoDate, addDays } from '../leave/model.js';
+import { esc } from '../lib/html.js';
+import { mailConfigured, sendMail } from '../lib/mailer.js';
+import { currentManager, todaySA, validIsoDate, addDays } from '../leave/model.js';
 
 // Credit card slips: employees who hold a company credit card log each purchase in the Employee portal,
 // with photos of the invoice and the card machine slip. The manager says who holds a card (and its last
@@ -9,8 +11,19 @@ import { todaySA, validIsoDate, addDays } from '../leave/model.js';
 // export them to Excel, and ticks each one off as checked against the card statement. No emails are sent.
 
 export const reference = (n: number) => `CS-${String(n).padStart(3, '0')}`;
+export const claimReference = (n: number) => `PC-${String(n).padStart(3, '0')}`;
+/** CS-001 for a credit card slip, PC-001 for a personal claim. */
+export const refOf = (s: { record_type: RecordType; number: number }) => (s.record_type === 'claim' ? claimReference(s.number) : reference(s.number));
 
-export const KINDS = { fuel: 'Fuel', other: 'Other products / items' } as const;
+/** Credit card slips (company card) and personal claims (own money, paid back) share one table and form. */
+export type RecordType = 'card' | 'claim';
+
+export const KINDS = { fuel: 'Fuel', other: 'Normal transaction' } as const;
+
+/** Personal claims: in review → approved / declined → paid (or cancelled by the employee while in review). */
+export const CLAIM_STATUSES = { in_review: 'In review', approved: 'Approved', declined: 'Declined', paid: 'Paid', cancelled: 'Cancelled' } as const;
+export type ClaimStatus = keyof typeof CLAIM_STATUSES;
+export const CLAIM_TONE: Record<ClaimStatus, string> = { in_review: 'wait', approved: 'ok', declined: 'bad', paid: 'ok', cancelled: '' };
 export type SlipKind = keyof typeof KINDS;
 
 /** Files per slip: invoice and card machine slip, each a photo or a PDF. */
@@ -25,10 +38,11 @@ export const MAX_CARDS = 4;
 export interface SlipRow {
   id: string;
   number: number;
+  record_type: RecordType;
   user_id: string | null;
   employee_name: string;
   employee_email: string;
-  card_last4: string;
+  card_last4: string | null;
   tx_date: string;
   job_ref: string;
   project: string;
@@ -38,13 +52,23 @@ export interface SlipRow {
   vehicle: string;
   odo: number | null;
   items: string;
-  no_card_slip: boolean;
+  no_card_slip: boolean; // no longer used: the card slip photo became optional
   checked: boolean;
   checked_by_name: string;
   checked_at: Date | null;
+  status: ClaimStatus | null;
+  manager_note: string;
+  decided_by_name: string;
+  decided_at: Date | null;
+  paid_by_name: string;
+  paid_at: Date | null;
   created_at: Date;
+  updated_at: Date;
   file_count?: number;
 }
+
+/** The owner may still change it: a slip until the manager checks it, a claim while it is in review. */
+export const editable = (s: SlipRow) => (s.record_type === 'claim' ? s.status === 'in_review' : !s.checked);
 
 export interface SlipFile {
   id: string;
@@ -96,6 +120,25 @@ export function parseCards(input: unknown): string[] | null {
   return [...new Set(parts)].slice(0, MAX_CARDS);
 }
 
+/** The card boxes of one employee on the Card holders form (cards_<id>_0 … _3): null if one isn't 4 digits. */
+export function cardsFromForm(body: Record<string, unknown>, userId: string): string[] | null {
+  const out: string[] = [];
+  for (let i = 0; i < MAX_CARDS; i++) {
+    const v = String(body[`cards_${userId}_${i}`] ?? '').replace(/[\s•.]/g, '');
+    if (!v) continue;
+    if (!/^\d{4}$/.test(v)) return null;
+    if (!out.includes(v)) out.push(v);
+  }
+  return out;
+}
+
+/** Card → the employees who hold it (a card can be shared). */
+export function cardUsers(holders: { id: string; name: string; cards: string[] | null }[]): Map<string, { id: string; name: string }[]> {
+  const m = new Map<string, { id: string; name: string }[]>();
+  for (const h of holders) for (const c of h.cards ?? []) m.set(c, [...(m.get(c) ?? []), { id: h.id, name: h.name }]);
+  return m;
+}
+
 // ------------------------------------------------------------------ files
 
 /** What a file really is from its first bytes: JPEG, PNG, WebP or PDF. */
@@ -128,7 +171,7 @@ export function readFile(f: unknown, kind: 'invoice' | 'slip', label: string): N
 // ------------------------------------------------------------------ input
 
 export interface SlipInput {
-  card_last4: string;
+  card_last4: string | null;
   tx_date: string;
   job_ref: string;
   project: string;
@@ -138,20 +181,25 @@ export interface SlipInput {
   vehicle: string;
   odo: number | null;
   items: string;
-  no_card_slip: boolean;
   files: NewFile[];
 }
 
 const text = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max + 1);
 const longText = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max + 1);
 
-/** Check a new slip. Returns the clean values, or the problems as sentences. */
-export function cleanSlip(body: unknown, cards: string[], today = todaySA()): { slip: SlipInput } | { errors: string[] } {
+/**
+ * Check a new or edited slip or claim. `cards` is the employee's company cards (slips), or 'claim' for a personal claim.
+ * `kept` counts the files an edit keeps. Returns the clean values, or the problems as sentences.
+ */
+export function cleanSlip(body: unknown, cards: string[] | 'claim', today = todaySA(), kept = { invoice: 0, slip: 0 }): { slip: SlipInput } | { errors: string[] } {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   const errors: string[] = [];
-  const card = String(b.card_last4 ?? '').replace(/\D/g, '');
-  if (!/^\d{4}$/.test(card)) errors.push('Give the last 4 digits of the card used');
-  else if (cards.length && !cards.includes(card)) errors.push('Choose one of your company cards');
+  let card: string | null = null;
+  if (cards !== 'claim') {
+    card = String(b.card_last4 ?? '').replace(/\D/g, '');
+    if (!/^\d{4}$/.test(card)) errors.push(cards.length > 1 ? 'Choose the card you used' : 'Give the last 4 digits of the card used');
+    else if (cards.length && !cards.includes(card)) errors.push('Choose one of your company cards');
+  }
   const date = String(b.tx_date ?? '').trim();
   if (!validIsoDate(date)) errors.push('Give the date of the transaction');
   else if (date > today) errors.push('The transaction date can’t be in the future');
@@ -169,7 +217,7 @@ export function cleanSlip(body: unknown, cards: string[], today = todaySA()): { 
   if (supplier.length < 2) errors.push('Give the supplier');
   else if (supplier.length > 200) errors.push('The supplier name is too long');
   const kind = String(b.kind ?? '') as SlipKind;
-  if (!(kind in KINDS)) errors.push('Choose fuel or other products / items');
+  if (!(kind in KINDS)) errors.push('Choose Fuel or Normal transaction');
   const vehicle = text(b.vehicle, 120);
   const odoRaw = String(b.odo ?? '').replace(/[\s,]/g, '');
   let odo: number | null = null;
@@ -181,13 +229,13 @@ export function cleanSlip(body: unknown, cards: string[], today = todaySA()): { 
   } else if (kind === 'other' && items.length < 2) errors.push('Say what you bought or booked');
   if (vehicle.length > 120) errors.push('The vehicle is too long');
   if (items.length > 2000) errors.push('The description is too long');
-  const noSlip = b.no_card_slip === true || b.no_card_slip === 'on' || b.no_card_slip === 'true';
 
   const files: NewFile[] = [];
   for (const [k, label] of [['invoice', 'Invoice'], ['slip', 'Card machine slip']] as const) {
     const list = Array.isArray(b[k === 'invoice' ? 'invoice_files' : 'slip_files']) ? (b[k === 'invoice' ? 'invoice_files' : 'slip_files'] as unknown[]) : [];
-    if (list.length > MAX_FILES_EACH) errors.push(`${label}: ${MAX_FILES_EACH} files at most`);
-    if (!list.length && (k === 'invoice' || !noSlip)) errors.push(`Add a photo of the ${label.toLowerCase()}`);
+    if (list.length + kept[k] > MAX_FILES_EACH) errors.push(`${label}: ${MAX_FILES_EACH} files at most`);
+    // The invoice is required; the card machine slip is optional (Jandre, 11 Dec 2026).
+    if (k === 'invoice' && !list.length && !kept.invoice) errors.push('Add a photo of the invoice');
     for (const f of list.slice(0, MAX_FILES_EACH)) {
       const r = readFile(f, k, label);
       if (typeof r === 'string') errors.push(r);
@@ -197,7 +245,7 @@ export function cleanSlip(body: unknown, cards: string[], today = todaySA()): { 
   if (files.reduce((s, f) => s + f.bytes.length, 0) > MAX_TOTAL_BYTES) errors.push('The photos are too large together. Use fewer or smaller files.');
   if (errors.length) return { errors };
   return {
-    slip: { card_last4: card, tx_date: date, job_ref: job, project, amount_cents: cents!, supplier, kind, vehicle: kind === 'fuel' ? vehicle : '', odo: kind === 'fuel' ? odo : null, items, no_card_slip: noSlip, files },
+    slip: { card_last4: card, tx_date: date, job_ref: job, project, amount_cents: cents!, supplier, kind, vehicle: kind === 'fuel' ? vehicle : '', odo: kind === 'fuel' ? odo : null, items, files },
   };
 }
 
@@ -240,13 +288,14 @@ export async function setHolder(userId: string, cards: string[] | null, by: stri
 
 const COLS = `s.*, (SELECT count(*)::int FROM card_slip_files f WHERE f.slip_id = s.id) AS file_count`;
 
-export async function createSlip(input: SlipInput, user: { id: string; name: string; email: string }): Promise<SlipRow> {
+export async function createSlip(input: SlipInput, user: { id: string; name: string; email: string }, type: RecordType = 'card'): Promise<SlipRow> {
   return tx(async (c) => {
     const s = (
       await query<SlipRow>(
-        `INSERT INTO card_slips (user_id, employee_name, employee_email, card_last4, tx_date, job_ref, project, amount_cents, supplier, kind, vehicle, odo, items, no_card_slip)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING *`,
-        [user.id, user.name, user.email, input.card_last4, input.tx_date, input.job_ref, input.project, input.amount_cents, input.supplier, input.kind, input.vehicle, input.odo, input.items, input.no_card_slip],
+        `INSERT INTO card_slips (record_type, number, status, user_id, employee_name, employee_email, card_last4, tx_date, job_ref, project, amount_cents, supplier, kind, vehicle, odo, items)
+         VALUES ($1, nextval(CASE WHEN $1 = 'claim' THEN 'claim_number_seq' ELSE 'card_slip_number_seq' END), CASE WHEN $1 = 'claim' THEN 'in_review' END,
+                 $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING *`,
+        [type, user.id, user.name, user.email, type === 'claim' ? null : input.card_last4, input.tx_date, input.job_ref, input.project, input.amount_cents, input.supplier, input.kind, input.vehicle, input.odo, input.items],
         c,
       )
     ).rows[0];
@@ -256,6 +305,39 @@ export async function createSlip(input: SlipInput, user: { id: string; name: str
     }
     return { ...s, file_count: input.files.length };
   });
+}
+
+/** Save an edit: the fields, the files kept (by id) and any new files. */
+export async function updateSlip(s: SlipRow, input: SlipInput, keepIds: string[]): Promise<void> {
+  await tx(async (c) => {
+    await query(
+      `UPDATE card_slips SET card_last4 = $2, tx_date = $3, job_ref = $4, project = $5, amount_cents = $6, supplier = $7, kind = $8, vehicle = $9, odo = $10, items = $11, updated_at = now() WHERE id = $1`,
+      [s.id, s.record_type === 'claim' ? null : input.card_last4, input.tx_date, input.job_ref, input.project, input.amount_cents, input.supplier, input.kind, input.vehicle, input.odo, input.items],
+      c,
+    );
+    await query('DELETE FROM card_slip_files WHERE slip_id = $1 AND NOT (id = ANY($2::uuid[]))', [s.id, keepIds], c);
+    const max = (await query<{ kind: 'invoice' | 'slip'; p: number }>('SELECT kind, max(pos)::int AS p FROM card_slip_files WHERE slip_id = $1 GROUP BY kind', [s.id], c)).rows;
+    const pos = { invoice: 0, slip: 0 };
+    for (const m of max) pos[m.kind] = m.p + 1;
+    for (const f of input.files) {
+      await query('INSERT INTO card_slip_files (slip_id, kind, pos, name, mime, size, bytes) VALUES ($1, $2, $3, $4, $5, $6, $7)', [s.id, f.kind, pos[f.kind]++, f.name, f.mime, f.bytes.length, f.bytes], c);
+    }
+  });
+}
+
+export async function decideClaim(id: string, status: 'approved' | 'declined', note: string, by: string): Promise<void> {
+  await query(`UPDATE card_slips SET status = $2, manager_note = $3, decided_by_name = $4, decided_at = now(), paid_by_name = '', paid_at = NULL, updated_at = now() WHERE id = $1 AND record_type = 'claim'`, [id, status, note, by]);
+}
+
+export async function markPaid(id: string, paid: boolean, by: string): Promise<void> {
+  await query(
+    `UPDATE card_slips SET status = CASE WHEN $2 THEN 'paid' ELSE 'approved' END, paid_by_name = CASE WHEN $2 THEN $3 ELSE '' END, paid_at = CASE WHEN $2 THEN now() END, updated_at = now() WHERE id = $1 AND record_type = 'claim'`,
+    [id, paid, by],
+  );
+}
+
+export async function cancelClaim(id: string): Promise<void> {
+  await query(`UPDATE card_slips SET status = 'cancelled', updated_at = now() WHERE id = $1 AND record_type = 'claim'`, [id]);
 }
 
 export async function getSlip(id: string): Promise<SlipRow | null> {
@@ -283,6 +365,7 @@ export async function deleteSlip(id: string): Promise<void> {
 // ------------------------------------------------------------------ filter and sort (manager list + Excel)
 
 export const SORTS = {
+  action: { label: 'Needs action first', sql: "(s.status = 'in_review') DESC, (s.status = 'approved') DESC, s.tx_date DESC, s.number DESC" },
   newest: { label: 'Transaction date, newest first', sql: 's.tx_date DESC, s.number DESC' },
   oldest: { label: 'Transaction date, oldest first', sql: 's.tx_date ASC, s.number ASC' },
   amount_high: { label: 'Amount, highest first', sql: 's.amount_cents DESC, s.tx_date DESC' },
@@ -295,6 +378,7 @@ export const SORTS = {
 export type SortKey = keyof typeof SORTS;
 
 export const CHECKED_FILTERS = { no: 'Not checked yet', yes: 'Checked' } as const;
+export const STATUS_FILTERS = { ...CLAIM_STATUSES, to_pay: 'Approved, not paid yet' } as const;
 
 export interface SlipFilter {
   q: string;
@@ -302,20 +386,22 @@ export interface SlipFilter {
   card: string;
   kind: string;
   checked: string;
+  status: string;
   from: string;
   to: string;
   sort: SortKey;
 }
 
-export function readFilter(qs: Record<string, unknown>): SlipFilter {
+export function readFilter(qs: Record<string, unknown>, defaultSort: SortKey = 'newest'): SlipFilter {
   const s = (k: string, max = 100) => String(qs[k] ?? '').trim().slice(0, max);
-  const sort = s('sort') in SORTS ? (s('sort') as SortKey) : 'newest';
+  const sort = s('sort') in SORTS ? (s('sort') as SortKey) : defaultSort;
   return {
     q: s('q'),
     employee: /^[0-9a-f-]{36}$/i.test(s('employee')) ? s('employee') : '',
     card: /^\d{4}$/.test(s('card')) ? s('card') : '',
     kind: s('kind') in KINDS ? s('kind') : '',
     checked: s('checked') in CHECKED_FILTERS ? s('checked') : '',
+    status: s('status') in STATUS_FILTERS ? s('status') : '',
     from: validIsoDate(s('from')) ? s('from') : '',
     to: validIsoDate(s('to')) ? s('to') : '',
     sort,
@@ -323,31 +409,37 @@ export function readFilter(qs: Record<string, unknown>): SlipFilter {
 }
 
 /** The WHERE clause and parameters for a filter. `extra` adds conditions first (e.g. one user's own slips). */
-export function filterSql(f: SlipFilter, extra: { userId?: string } = {}): { where: string; params: unknown[] } {
+export function filterSql(f: SlipFilter, extra: { userId?: string; type?: RecordType } = {}): { where: string; params: unknown[] } {
   const params: unknown[] = [];
   const where: string[] = ['true'];
   const add = (sql: (n: number) => string, v: unknown) => {
     params.push(v);
     where.push(sql(params.length));
   };
+  const type = extra.type ?? 'card';
+  add((n) => `s.record_type = $${n}`, type);
   if (extra.userId) add((n) => `s.user_id = $${n}`, extra.userId);
   if (f.employee) add((n) => `s.user_id = $${n}`, f.employee);
   if (f.card) add((n) => `s.card_last4 = $${n}`, f.card);
   if (f.kind) add((n) => `s.kind = $${n}`, f.kind);
-  if (f.checked) where.push(f.checked === 'yes' ? 's.checked' : 'NOT s.checked');
+  if (f.checked && type === 'card') where.push(f.checked === 'yes' ? 's.checked' : 'NOT s.checked');
+  if (f.status && type === 'claim') {
+    if (f.status === 'to_pay') where.push(`s.status = 'approved'`);
+    else add((n) => `s.status = $${n}`, f.status);
+  }
   if (f.from) add((n) => `s.tx_date >= $${n}::date`, f.from);
   if (f.to) add((n) => `s.tx_date <= $${n}::date`, f.to);
   const words = f.q.toLowerCase().split(/\s+/).filter(Boolean).map((w) => `%${w.replace(/[\\%_]/g, (c) => '\\' + c)}%`);
   if (words.length)
     add(
-      (n) => `lower(concat_ws(' ', 'cs-' || lpad(s.number::text, 3, '0'), s.employee_name, s.card_last4, s.job_ref, s.project, s.supplier, s.vehicle, s.items)) ILIKE ALL ($${n}::text[])`,
+      (n) => `lower(concat_ws(' ', CASE s.record_type WHEN 'claim' THEN 'pc-' ELSE 'cs-' END || lpad(s.number::text, 3, '0'), s.employee_name, s.card_last4, s.job_ref, s.project, s.supplier, s.vehicle, s.items)) ILIKE ALL ($${n}::text[])`,
       words,
     );
   return { where: where.join(' AND '), params };
 }
 
-export async function listSlips(f: SlipFilter, opts: { userId?: string; limit?: number; offset?: number } = {}): Promise<{ rows: SlipRow[]; total: number; sum: number }> {
-  const { where, params } = filterSql(f, { userId: opts.userId });
+export async function listSlips(f: SlipFilter, opts: { userId?: string; type?: RecordType; limit?: number; offset?: number } = {}): Promise<{ rows: SlipRow[]; total: number; sum: number }> {
+  const { where, params } = filterSql(f, { userId: opts.userId, type: opts.type });
   const t = (await query<{ n: number; sum: string }>(`SELECT count(*)::int AS n, coalesce(sum(amount_cents), 0)::bigint AS sum FROM card_slips s WHERE ${where}`, params)).rows[0];
   const lim = opts.limit ? ` LIMIT ${Math.max(1, Math.floor(opts.limit))} OFFSET ${Math.max(0, Math.floor(opts.offset ?? 0))}` : '';
   const rows = (await query<SlipRow>(`SELECT ${COLS} FROM card_slips s WHERE ${where} ORDER BY ${SORTS[f.sort].sql}${lim}`, params)).rows;
@@ -356,9 +448,10 @@ export async function listSlips(f: SlipFilter, opts: { userId?: string; limit?: 
 
 // ------------------------------------------------------------------ Excel
 
-export const excelName = (today = todaySA()) => `Tally Portal - Credit card slips ${today}.xlsx`;
+export const excelName = (type: RecordType = 'card', today = todaySA()) => `Tally Portal - ${type === 'claim' ? 'Personal claims' : 'Credit card slips'} ${today}.xlsx`;
 
-export function slipsWorkbook(rows: SlipRow[], filterNote: string): ExcelJS.Workbook {
+export function slipsWorkbook(rows: SlipRow[], filterNote: string, type: RecordType = 'card'): ExcelJS.Workbook {
+  const claim = type === 'claim';
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Tally Portal';
   wb.created = new Date();
@@ -377,12 +470,12 @@ export function slipsWorkbook(rows: SlipRow[], filterNote: string): ExcelJS.Work
   const sa = (d: Date) => new Date(d.getTime() + 2 * 3600_000); // Excel has no time zones: South African time
   const RAND = '"R" #,##0.00';
 
-  const ws = wb.addWorksheet('Slips', { views: [{ state: 'frozen', ySplit: 1, xSplit: 1 }] });
+  const ws = wb.addWorksheet(claim ? 'Claims' : 'Slips', { views: [{ state: 'frozen', ySplit: 1, xSplit: 1 }] });
   ws.columns = [
     { header: 'Reference', width: 10 },
     { header: 'Open', width: 8 },
     { header: 'Employee', width: 22 },
-    { header: 'Card used', width: 10 },
+    { header: claim ? 'Status' : 'Card used', width: 11 },
     { header: 'Date of transaction', width: 13 },
     { header: 'TALQ / TS number', width: 14 },
     { header: 'Project name', width: 26 },
@@ -393,16 +486,16 @@ export function slipsWorkbook(rows: SlipRow[], filterNote: string): ExcelJS.Work
     { header: 'ODO reading (km)', width: 12 },
     { header: 'Products / items', width: 40 },
     { header: 'Files', width: 7 },
-    { header: 'Checked', width: 9 },
-    { header: 'Checked by', width: 18 },
+    { header: claim ? 'Decided by' : 'Checked', width: claim ? 18 : 9 },
+    { header: claim ? 'Paid' : 'Checked by', width: 18 },
     { header: 'Submitted', width: 17 },
   ];
   for (const s of rows) {
     const row = ws.addRow([
-      reference(s.number),
-      { text: 'Open', hyperlink: `${config.publicUrl}/admin/credit-cards/${s.id}` },
+      refOf(s),
+      { text: 'Open', hyperlink: `${config.publicUrl}${claim ? '/admin/claims' : '/admin/credit-cards'}/${s.id}` },
       s.employee_name,
-      `…${s.card_last4}`,
+      claim ? CLAIM_STATUSES[s.status ?? 'in_review'] : `…${s.card_last4}`,
       day(s.tx_date),
       s.job_ref,
       s.project,
@@ -413,14 +506,14 @@ export function slipsWorkbook(rows: SlipRow[], filterNote: string): ExcelJS.Work
       s.odo,
       s.items,
       s.file_count ?? 0,
-      s.checked ? 'Yes' : 'No',
-      s.checked_by_name,
+      claim ? s.decided_by_name : s.checked ? 'Yes' : 'No',
+      claim ? (s.paid_at ? `${s.paid_by_name}, ${sa(s.paid_at).toISOString().slice(0, 10)}` : '') : s.checked_by_name,
       sa(s.created_at),
     ]);
     row.alignment = { vertical: 'top', wrapText: true };
     row.getCell(2).font = { color: { argb: 'FFD60000' }, underline: true };
   }
-  const total = ws.addRow(['Total', '', `${rows.length} slip${rows.length === 1 ? '' : 's'}`, '', null, '', '', rows.reduce((t, s) => t + s.amount_cents, 0) / 100]);
+  const total = ws.addRow(['Total', '', `${rows.length} ${claim ? 'claim' : 'slip'}${rows.length === 1 ? '' : 's'}`, '', null, '', '', rows.reduce((t, s) => t + s.amount_cents, 0) / 100]);
   total.font = { bold: true };
   ws.getColumn(5).numFmt = 'yyyy-mm-dd';
   ws.getColumn(8).numFmt = RAND;
@@ -432,7 +525,7 @@ export function slipsWorkbook(rows: SlipRow[], filterNote: string): ExcelJS.Work
   sum.columns = [
     { header: 'Employee', width: 24 },
     { header: 'Month', width: 10 },
-    { header: 'Slips', width: 8 },
+    { header: claim ? 'Claims' : 'Slips', width: 8 },
     { header: 'Fuel (R)', width: 14 },
     { header: 'Other (R)', width: 14 },
     { header: 'Total (R)', width: 14 },
@@ -456,8 +549,71 @@ export function slipsWorkbook(rows: SlipRow[], filterNote: string): ExcelJS.Work
 
   const info = wb.addWorksheet('About');
   info.columns = [{ width: 100 }];
-  info.addRow([`Tally Portal credit card slips, exported ${todaySA()}.`]);
-  info.addRow([filterNote ? `Filter: ${filterNote}` : 'All slips (no filter).']);
-  info.addRow(['Photos of each invoice and card slip are on the slip page: use the Open link.']);
+  info.addRow([`Tally Portal ${claim ? 'personal claims' : 'credit card slips'}, exported ${todaySA()}.`]);
+  info.addRow([filterNote ? `Filter: ${filterNote}` : `All ${claim ? 'claims' : 'slips'} (no filter).`]);
+  info.addRow([`Photos of each invoice and slip are on the ${claim ? 'claim' : 'slip'} page: use the Open link.`]);
   return wb;
+}
+
+// ------------------------------------------------------------------ personal claim emails (like overtime)
+
+export type ClaimMailKind = 'new' | 'decided' | 'cancelled';
+
+export function claimMail(c: SlipRow, kind: ClaimMailKind, link: string) {
+  const ref = refOf(c);
+  const ok = c.status === 'approved';
+  const first = c.employee_name.split(/\s+/)[0] || 'there';
+  const head =
+    kind === 'new'
+      ? { subject: `Personal claim ${ref} – ${c.employee_name}, ${fmtRand(c.amount_cents)}`, title: 'Personal claim', hi: 'Hi', intro: `${c.employee_name} has claimed back money spent from their own account. Please approve or decline it in Tally Portal.` }
+      : kind === 'cancelled'
+        ? { subject: `Personal claim ${ref} cancelled – ${c.employee_name}`, title: 'Claim cancelled', hi: 'Hi', intro: `${c.employee_name} cancelled this claim. Nothing more is needed.` }
+        : { subject: `Your personal claim ${ref} was ${ok ? 'approved' : 'declined'}`, title: `Claim ${ok ? 'approved' : 'declined'}`, hi: `Hi ${first}`, intro: `${c.decided_by_name || 'The manager'} has ${ok ? 'approved' : 'declined'} your claim.` };
+  const lines: [string, string][] = [
+    ['Reference', ref],
+    ['Employee', c.employee_name],
+    ['Amount incl. VAT', fmtRand(c.amount_cents)],
+    ['Date of transaction', c.tx_date],
+    ['Project / TALQ', `${c.project} · ${c.job_ref}`],
+    ['Supplier', c.supplier],
+    [c.kind === 'fuel' ? 'Fuel' : 'Items', c.kind === 'fuel' ? `${c.vehicle}${c.odo !== null ? `, ODO ${c.odo} km` : ''}` : c.items],
+  ];
+  if (kind === 'decided' && c.manager_note) lines.push(['Manager note', c.manager_note]);
+  const text = `${head.hi},\n\n${head.intro}\n\n${lines.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\nOpen it: ${link}\n\nTally Portal\n`;
+  const colour = kind === 'decided' ? (ok ? '#15803D' : '#B91C1C') : '#D60000';
+  const htmlBody = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#18181B;max-width:600px">
+    <div style="background:#1E1E21;color:#fff;padding:14px 18px;border-bottom:5px solid ${colour}">
+      <div style="color:#FF1A1A;font-size:11px;letter-spacing:4px;font-weight:bold">TALLY SOLUTIONS</div>
+      <div style="font-size:20px;font-weight:bold;text-transform:uppercase">${esc(head.title)}</div>
+      <div style="color:#A1A1AA;font-size:12px">NO. ${esc(ref)}</div></div>
+    <p>${esc(head.hi)},</p><p>${esc(head.intro)}</p>
+    <table style="border-collapse:collapse">${lines
+      .map(([k, v]) => `<tr><td style="padding:3px 14px 3px 0;color:#6B6B74;font-size:12px;text-transform:uppercase;vertical-align:top">${esc(k)}</td><td style="padding:3px 0;font-weight:bold;white-space:pre-wrap">${esc(v)}</td></tr>`)
+      .join('')}</table>
+    <p style="margin-top:18px"><a href="${esc(link)}" style="background:#D60000;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;font-weight:bold">Open ${esc(ref)}</a></p></div>`;
+  return { subject: head.subject, text, html: htmlBody };
+}
+
+/** Email the manager (new, cancelled) or the employee (decision). Returns sent / not_configured / no_address / failed. */
+export async function emailClaim(c: SlipRow, kind: ClaimMailKind, log: (e: unknown, m: string) => void): Promise<string> {
+  const to = kind === 'decided' ? c.employee_email : (await currentManager())?.email ?? '';
+  if (!to) return 'no_address';
+  if (!mailConfigured()) return 'not_configured';
+  try {
+    await sendMail({ to: [to], ...claimMail(c, kind, `${config.publicUrl}/admin/claims/${c.id}`) });
+    return 'sent';
+  } catch (e) {
+    log(e, `Claim email (${kind}) for ${refOf(c)} failed`);
+    return 'failed';
+  }
+}
+
+/** Active projects and small jobs for the type-ahead on the slip / claim form (name + TALQ / job number). */
+export async function projectChoices(): Promise<{ name: string; job_ref: string; ref: string }[]> {
+  return (
+    await query<{ name: string; job_ref: string; ref: string }>(
+      `SELECT name, job_ref, CASE kind WHEN 'project' THEN 'PRJ-' ELSE 'SJ-' END || lpad(number::text, 3, '0') AS ref
+         FROM projects WHERE status <> 'completed' ORDER BY lower(name) LIMIT 500`,
+    )
+  ).rows;
 }

@@ -41,7 +41,7 @@ test('files are checked by their bytes', () => {
   assert.equal(sniffFile(Buffer.from('<html><script>x</script>')), null);
 });
 
-test('a good slip passes; invoice and card slip photos are required', () => {
+test('a good slip passes; invoice required, card machine slip optional', () => {
   const ok = cleanSlip(base, ['5040']);
   assert.ok('slip' in ok);
   if ('slip' in ok) {
@@ -50,9 +50,26 @@ test('a good slip passes; invoice and card slip photos are required', () => {
   }
   const noInv = cleanSlip({ ...base, invoice_files: [] }, ['5040']);
   assert.ok('errors' in noInv && noInv.errors.some((e) => /invoice/i.test(e)));
-  const noSlip = cleanSlip({ ...base, slip_files: [] }, ['5040']);
-  assert.ok('errors' in noSlip && noSlip.errors.some((e) => /card machine slip/i.test(e)));
-  assert.ok('slip' in cleanSlip({ ...base, slip_files: [], no_card_slip: true }, ['5040']), 'paid online: no card slip needed');
+  assert.ok('slip' in cleanSlip({ ...base, slip_files: [] }, ['5040']), 'no card slip is fine');
+  assert.ok('slip' in cleanSlip({ ...base, invoice_files: [] }, ['5040'], today, { invoice: 1, slip: 0 }), 'an edit may keep the saved invoice');
+});
+
+test('personal claims: no card; several cards means choose one', () => {
+  const c = cleanSlip({ ...base, card_last4: '' }, 'claim');
+  assert.ok('slip' in c && c.slip.card_last4 === null);
+  const r = cleanSlip({ ...base, card_last4: '' }, ['5040', '8812']);
+  assert.ok('errors' in r && r.errors[0] === 'Choose the card you used');
+});
+
+test('claims references and edit rules', async () => {
+  const { refOf, editable } = await import('../src/card-slips/model.js');
+  assert.equal(refOf({ record_type: 'claim', number: 3 }), 'PC-003');
+  assert.equal(refOf({ record_type: 'card', number: 3 }), 'CS-003');
+  const row = { record_type: 'card', checked: false, status: null } as never as Parameters<typeof editable>[0];
+  assert.equal(editable(row), true);
+  assert.equal(editable({ ...row, checked: true }), false);
+  assert.equal(editable({ ...row, record_type: 'claim', status: 'in_review' }), true);
+  assert.equal(editable({ ...row, record_type: 'claim', status: 'approved' }), false);
 });
 
 test('card must be one of theirs; date not in the future; fuel needs vehicle and ODO', () => {
@@ -71,7 +88,18 @@ test('filter: unknown values are dropped, own slips come first', () => {
   assert.equal(f.sort, 'newest');
   assert.equal(f.card, '');
   const { where, params } = filterSql(f, { userId: '00000000-0000-0000-0000-000000000001' });
-  assert.match(where, /s\.user_id = \$1/);
+  assert.match(where, /s\.record_type = \$1/);
+  assert.match(where, /s\.user_id = \$2/);
   assert.match(where, /NOT s\.checked/);
   assert.deepEqual(params.at(-1), ['%keyes%', '%50\\%%']);
+});
+
+test('card holders form: several card boxes per employee; shared cards', async () => {
+  const { cardsFromForm, cardUsers } = await import('../src/card-slips/model.js');
+  assert.deepEqual(cardsFromForm({ cards_u1_0: '5040', cards_u1_1: '', cards_u1_2: '1234', cards_u1_3: '5040' }, 'u1'), ['5040', '1234']);
+  assert.deepEqual(cardsFromForm({}, 'u1'), []);
+  assert.equal(cardsFromForm({ cards_u1_1: '123' }, 'u1'), null);
+  const m = cardUsers([{ id: 'a', name: 'Chris', cards: ['5040', '1234'] }, { id: 'b', name: 'Thabo', cards: ['5040'] }, { id: 'c', name: 'Nobody', cards: null }]);
+  assert.deepEqual(m.get('5040')?.map((u) => u.name), ['Chris', 'Thabo']);
+  assert.deepEqual(m.get('1234')?.map((u) => u.name), ['Chris']);
 });
