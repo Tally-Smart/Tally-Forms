@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { technicianMay } from '../src/auth.js';
 import { easterSunday, publicHolidays } from '../src/leave/holidays.js';
-import { BALANCE_TYPES, EDITABLE, STATUSES, TYPES, addDays, changesText, leaveDays, offRange, workingSpan, decisionSchema, isShortNotice, leaveMail, newLeaveSchema, reference, todaySA, workingDays, workingDaysBetween, type LeaveRow } from '../src/leave/model.js';
+import { BALANCE_TYPES, EDITABLE, STATUSES, TYPES, addDays, changesText, leaveDays, managerEditSchema, offRange, workingSpan, decisionSchema, isShortNotice, leaveMail, newLeaveSchema, reference, todaySA, workingDays, workingDaysBetween, type LeaveRow } from '../src/leave/model.js';
 
 const SIG = { type: 'typed', text: 'Chris Scrooby' };
 
@@ -182,6 +182,24 @@ test('for now the developer has manager rights too', async () => {
 
 test('Vacation and Other leave come off Leave days left (Jandre\'s choice); sick, family and unpaid do not', () => {
   assert.deepEqual([...BALANCE_TYPES].sort(), ['other', 'vacation']);
+});
+
+test('the manager can correct a request without a signature, and the employee is told what changed', () => {
+  const base = { leave_type: 'vacation', start_date: '2026-12-21', end_date: '2027-01-08' };
+  assert.equal(managerEditSchema.safeParse(base).success, true);
+  assert.equal(managerEditSchema.safeParse({ ...base, note: 'Back on the 11th' }).success, true);
+  assert.equal(managerEditSchema.safeParse({ ...base, end_date: '2026-12-20' }).success, false, 'last before first');
+  assert.equal(managerEditSchema.safeParse({ ...base, leave_type: 'other' }).success, false, 'Other needs a reason');
+  const l = {
+    id: '00000000-0000-0000-0000-000000000002', number: 11, user_id: null, employee_name: 'Chris Scrooby', employee_email: 'chris@example.com',
+    leave_type: 'vacation', start_date: new Date(2026, 11, 21), end_date: new Date(2027, 0, 8), date_rule: 'inclusive', balance_offset: '0', off_start: new Date(2026, 11, 21), off_end: new Date(2027, 0, 8), days: 13, reason: '', signature: SIG,
+    short_notice: false, status: 'accepted', manager_note: '', decided_by_name: 'Jandre Herbst', decided_at: new Date(), created_at: new Date(), updated_at: new Date(),
+  } as unknown as LeaveRow;
+  const m = leaveMail(l, 'manager_edited', 'https://forms.example/admin/leave/x', 'Last day of leave Fri 8 Jan 2027 → Fri 15 Jan 2027');
+  assert.match(m.subject, /LV-011 was corrected/);
+  assert.match(m.text, /still accepted/);
+  assert.match(m.text, /What changed: Last day of leave/);
+  assert.equal(changesText(l, { ...base, reason: '' }, 13, 'nothing changed'), 'nothing changed');
 });
 
 test('up to 3 managers: names read naturally', async () => {

@@ -46,7 +46,8 @@
   form.addEventListener('change', update);
 
   // ---------------------------------------------------------------- signature (draw or type), from sigpad.js
-  const sig = window.TFSig($('.lsig', form), form);
+  // The manager's correction form has no signature (the employee's stays) but a note instead.
+  const sig = $('.lsig', form) ? window.TFSig($('.lsig', form), form) : null;
 
   update();
 
@@ -54,17 +55,19 @@
     e.preventDefault();
     const msg = $('.form-msg', form); msg.textContent = '';
     update();
-    if (!sig.signed()) { sig.invalid(); msg.textContent = 'Please sign the form.'; return; }
+    if (sig && !sig.signed()) { sig.invalid(); msg.textContent = 'Please sign the form.'; return; }
     const body = {
       leave_type: form.elements.leave_type.value,
       start_date: start.value, end_date: end.value,
-      reason: reason.value, signature: sig.value(),
+      reason: reason.value,
     };
+    if (sig) body.signature = sig.value();
+    if (form.elements.note) body.note = form.elements.note.value;
     const btn = $('[type=submit]', form); btn.disabled = true;
     try {
       const out = await TF.call(form.dataset.api, 'POST', body);
       delete form.dataset.dirty;
-      TF.toast(`Leave request ${out.reference} ${'edit' in form.dataset ? 'changed and sent for approval again' : 'submitted'}. ${out.message || ''}`.trim(), true);
+      TF.toast(`Leave request ${out.reference} ${'manager' in form.dataset ? 'corrected' : 'edit' in form.dataset ? 'changed and sent for approval again' : 'submitted'}. ${out.message || ''}`.trim(), true);
       setTimeout(() => { location.href = form.dataset.done.replace('{id}', encodeURIComponent(out.id)); }, 900);
     } catch (err) {
       msg.textContent = err.message; msg.scrollIntoView({ behavior: 'smooth', block: 'center' });
