@@ -162,12 +162,15 @@
   $$('.prefill').forEach(box => {
     const out = $('.pf-out', box), wa = $('.pf-wa', box), mail = $('.pf-mail', box);
     const update = () => {
-      const url = new URL(box.dataset.base);
+      // Group company (Tally Solutions, Amabutho, TS Networking): each has its own link.
+      const co = $('[data-co]', box);
+      const url = new URL(co ? co.value : box.dataset.base);
+      const coName = co ? co.selectedOptions[0].textContent : 'Tally Solutions';
       $$('input,select', box).forEach(i => { if (i.name && i.value.trim()) url.searchParams.set(i.name, i.value.trim()); });
       out.value = url.toString();
-      const text = `Please complete the Tally Solutions ${box.dataset.title} form: ${out.value}`;
+      const text = `Please complete the ${coName} ${box.dataset.title} form: ${out.value}`;
       wa.href = 'https://wa.me/?text=' + encodeURIComponent(text);
-      mail.href = `mailto:?subject=${encodeURIComponent('Tally Solutions – ' + box.dataset.title)}&body=${encodeURIComponent(text)}`;
+      mail.href = `mailto:?subject=${encodeURIComponent(coName + ' – ' + box.dataset.title)}&body=${encodeURIComponent(text)}`;
     };
     box.addEventListener('input', update); box.addEventListener('change', update); update();
     $('.pf-copy', box).addEventListener('click', () => copy(out.value));
@@ -253,7 +256,7 @@
       const s = Math.max(0, Math.ceil(msLeft / 1000));
       const left = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
       $('.idle-left', box).textContent = left;
-      document.title = '(' + left + ') Signing out – Tally Portal';
+      document.title = '(' + left + ') Signing out – Tally Smart Portal';
     };
 
     const tick = () => {

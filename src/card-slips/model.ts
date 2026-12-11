@@ -453,12 +453,12 @@ export async function listSlips(f: SlipFilter, opts: { userId?: string; type?: R
 
 // ------------------------------------------------------------------ Excel
 
-export const excelName = (type: RecordType = 'card', today = todaySA()) => `Tally Portal - ${type === 'claim' ? 'Personal claims' : 'Credit card slips'} ${today}.xlsx`;
+export const excelName = (type: RecordType = 'card', today = todaySA()) => `Tally Smart Portal - ${type === 'claim' ? 'Personal claims' : 'Credit card slips'} ${today}.xlsx`;
 
 export function slipsWorkbook(rows: SlipRow[], filterNote: string, type: RecordType = 'card'): ExcelJS.Workbook {
   const claim = type === 'claim';
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'Tally Portal';
+  wb.creator = 'Tally Smart Portal';
   wb.created = new Date();
   const styleHead = (ws: ExcelJS.Worksheet) => {
     const head = ws.getRow(1);
@@ -554,7 +554,7 @@ export function slipsWorkbook(rows: SlipRow[], filterNote: string, type: RecordT
 
   const info = wb.addWorksheet('About');
   info.columns = [{ width: 100 }];
-  info.addRow([`Tally Portal ${claim ? 'personal claims' : 'credit card slips'}, exported ${todaySA()}.`]);
+  info.addRow([`Tally Smart Portal ${claim ? 'personal claims' : 'credit card slips'}, exported ${todaySA()}.`]);
   info.addRow([filterNote ? `Filter: ${filterNote}` : `All ${claim ? 'claims' : 'slips'} (no filter).`]);
   info.addRow([`Photos of each invoice and slip are on the ${claim ? 'claim' : 'slip'} page: use the Open link.`]);
   return wb;
@@ -570,7 +570,7 @@ export function claimMail(c: SlipRow, kind: ClaimMailKind, link: string) {
   const first = c.employee_name.split(/\s+/)[0] || 'there';
   const head =
     kind === 'new'
-      ? { subject: `Personal claim ${ref} – ${c.employee_name}, ${fmtRand(c.amount_cents)}`, title: 'Personal claim', hi: 'Hi', intro: `${c.employee_name} has claimed back money spent from their own account. Please approve or decline it in Tally Portal.` }
+      ? { subject: `Personal claim ${ref} – ${c.employee_name}, ${fmtRand(c.amount_cents)}`, title: 'Personal claim', hi: 'Hi', intro: `${c.employee_name} has claimed back money spent from their own account. Please approve or decline it in Tally Smart Portal.` }
       : kind === 'cancelled'
         ? { subject: `Personal claim ${ref} cancelled – ${c.employee_name}`, title: 'Claim cancelled', hi: 'Hi', intro: `${c.employee_name} cancelled this claim. Nothing more is needed.` }
         : { subject: `Your personal claim ${ref} was ${ok ? 'approved' : 'declined'}`, title: `Claim ${ok ? 'approved' : 'declined'}`, hi: `Hi ${first}`, intro: `${c.decided_by_name || 'The manager'} has ${ok ? 'approved' : 'declined'} your claim.` };
@@ -584,7 +584,7 @@ export function claimMail(c: SlipRow, kind: ClaimMailKind, link: string) {
     [c.kind === 'fuel' ? 'Fuel' : 'Items', c.kind === 'fuel' ? `${c.vehicle}${c.odo !== null ? `, ODO ${c.odo} km` : ''}` : c.items],
   ];
   if (kind === 'decided' && c.manager_note) lines.push(['Manager note', c.manager_note]);
-  const text = `${head.hi},\n\n${head.intro}\n\n${lines.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\nOpen it: ${link}\n\nTally Portal\n`;
+  const text = `${head.hi},\n\n${head.intro}\n\n${lines.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\nOpen it: ${link}\n\nTally Smart Portal\n`;
   const colour = kind === 'decided' ? (ok ? '#15803D' : '#B91C1C') : '#D60000';
   const htmlBody = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#18181B;max-width:600px">
     <div style="background:#1E1E21;color:#fff;padding:14px 18px;border-bottom:5px solid ${colour}">

@@ -4,19 +4,30 @@ import { config } from '../config.js';
 import { displayValue } from '../forms/validate.js';
 import type { FieldDef, FormData, FormDef, Signature } from '../forms/types.js';
 import { html, raw, type Raw } from '../lib/html.js';
+import { companyOf, companyText } from '../companies.js';
 
 // The submitted form as a job-card style document. Used for the PDF and the backend view.
 
-let logo: string | null = null;
-export function logoDataUri(): string {
-  if (logo === null) {
+const logos = new Map<string, string>();
+/** A logo under public/ as a data: URL (PDFs load nothing from the network). Tally Solutions by default. */
+export function logoDataUri(file = 'assets/tally-logo-light.png'): string {
+  let logo = logos.get(file);
+  if (logo === undefined) {
     try {
-      logo = 'data:image/png;base64,' + fs.readFileSync(path.join(config.publicDir, 'assets/tally-logo-light.png')).toString('base64');
+      logo = 'data:image/png;base64,' + fs.readFileSync(path.join(config.publicDir, file)).toString('base64');
     } catch {
       logo = '';
     }
+    logos.set(file, logo);
   }
   return logo;
+}
+
+/** The dark header's left (logo) and kicker for the company whose form this is. */
+export function docBrand(companyId: unknown): { brand: Raw; kicker: string } {
+  const c = companyOf(companyId);
+  const uri = logoDataUri(c.logo);
+  return { brand: uri ? html`<img src="${uri}" alt="${c.name}">` : html`<b>${c.name.toUpperCase()}</b>`, kicker: c.name.toUpperCase() };
 }
 
 export const CSS = `
@@ -116,6 +127,8 @@ function cellGrid(items: { field: Pick<FieldDef, 'span' | 'type'>; render: (span
 
 export interface DocSubmission {
   reference: string;
+  /** Company in the group (src/companies.ts); missing = Tally Solutions. */
+  company?: string;
   created_at: Date;
   data: FormData;
   /** 'review': not final yet, shown with a draft banner (never made into a PDF). */
@@ -158,7 +171,7 @@ export function documentHtml(def: FormDef, sub: DocSubmission, opts: { photos?: 
         <tr>${cols.map((c) => html`<td>${c.value || raw('<span class="val empty">—</span>')}</td>`)}</tr></table>`;
     } else if (s.panels) {
       body = html`<div class="panels">${s.panels.map(
-        (p) => html`<div class="panel"><div class="panel-h">${p.title}</div><div class="cells c1">${fields
+        (p) => html`<div class="panel"><div class="panel-h">${companyText(p.title, sub.company)}</div><div class="cells c1">${fields
           .filter((f) => f.panel === p.id)
           .map((f) => cell(f, d, { inPanel: true }))}</div></div>`,
       )}</div>`;
@@ -192,8 +205,8 @@ export function documentHtml(def: FormDef, sub: DocSubmission, opts: { photos?: 
   return html`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${sub.reference} – ${def.title}</title><style>${raw(CSS)}</style></head>
 <body><div class="doc">
   <header class="head">
-    <div class="brand">${logoDataUri() ? html`<img src="${logoDataUri()}" alt="Tally Solutions">` : html`<b>TALLY SOLUTIONS</b>`}</div>
-    <div class="title"><span class="kicker">TALLY SOLUTIONS</span><h1>${def.title}</h1><div class="no">NO.<b>${sub.reference}</b></div></div>
+    <div class="brand">${docBrand(sub.company).brand}</div>
+    <div class="title"><span class="kicker">${docBrand(sub.company).kicker}</span><h1>${def.title}</h1><div class="no">NO.<b>${sub.reference}</b></div></div>
   </header>
   <div class="bar"></div>
   ${sub.status === 'review' ? html`<div class="draft">Draft · waiting for project manager review · not final</div><div class="wm">DRAFT</div>` : ''}

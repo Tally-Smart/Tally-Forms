@@ -1,10 +1,10 @@
-import fs from 'node:fs/promises';
+import { companyOf, DEFAULT_COMPANY, getCompany } from '../companies.js';
+import { formPage } from '../forms/company-page.js';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import fastifyStatic from '@fastify/static';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireStaff, requireUser, type SessionUser } from '../auth.js';
-import { config } from '../config.js';
 import { one } from '../db.js';
 import { siteReport } from '../forms/site-report.js';
 import { audit } from '../lib/audit.js';
@@ -83,7 +83,7 @@ async function state(sub: SubmissionRow) {
 }
 
 async function editorPage(cfg: Record<string, unknown>): Promise<string> {
-  const page = await fs.readFile(path.join(config.publicDir, 'forms', siteReport.page), 'utf8');
+  const page = await formPage(siteReport, companyOf(cfg.company));
   return page.replace('<!--FORM_CONFIG-->', raw(`<script>window.TALLY_FORM=${jsonForScript(cfg)};</script>`).value);
 }
 
@@ -144,30 +144,35 @@ export default async function siteReportRoutes(app: FastifyInstance) {
   });
 
   // Start a report (technician or project manager).
-  app.get('/admin/site-reports/new', async (req, reply) => {
+  // ?company=amabutho starts one of the other group companies' site reports (Forms & Links).
+  app.get<{ Querystring: { company?: string } }>('/admin/site-reports/new', async (req, reply) => {
     if (!req.user) return toLogin(req, reply);
     const u = req.user;
+    const co = companyOf(req.query.company);
     const back = u.isTechnician ? '/admin/site-reports' : `/admin/submissions?form=${siteReport.slug}`;
-    return sendPage(reply, await editorPage({ slug: siteReport.slug, title: siteReport.title, mode: modeOf(u), id: null, user: u.name, email: u.email, technician: u.isTechnician ? u.name : '', back }));
+    return sendPage(reply, await editorPage({ slug: siteReport.slug, title: siteReport.title, mode: modeOf(u), id: null, user: u.name, email: u.email, technician: u.isTechnician ? u.name : '', back, company: co.id, companyName: co.name }));
   });
 
   app.get<{ Params: { id: string } }>('/admin/site-reports/:id', async (req, reply) => {
     if (!req.user) return toLogin(req, reply);
     const u = req.user;
     const sub = await findReport(u, req.params.id);
-    if (!sub) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin">Back to Tally Portal</a></p>');
+    if (!sub) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin">Back to Tally Smart Portal</a></p>');
     if (!u.isTechnician && sub.status === 'final') return reply.redirect(`/admin/submissions/${sub.id}`);
     const back = u.isTechnician ? '/admin/site-reports' : `/admin/submissions/${sub.id}`;
-    return sendPage(reply, await editorPage({ slug: siteReport.slug, title: siteReport.title, mode: modeOf(u), id: sub.id, user: u.name, email: u.email, back }));
+    const co = companyOf(sub.company);
+    return sendPage(reply, await editorPage({ slug: siteReport.slug, title: siteReport.title, mode: modeOf(u), id: sub.id, user: u.name, email: u.email, back, company: co.id, companyName: co.name }));
   });
 
   // ------------------------------------------------------------------ start
   app.post('/api/admin/site-reports', async (req, reply) => {
     const u = requireUser(req);
-    const body = (req.body ?? {}) as { details?: unknown };
+    const body = (req.body ?? {}) as { details?: unknown; company?: unknown };
     const { data, errors } = cleanDetails(body.details, true);
     if (errors.length) throw new HttpError(400, 'Please check the site details', errors);
-    const r = await createReport(data, { ownerId: u.id, ip: req.ip, userAgent: String(req.headers['user-agent'] ?? '') });
+    const company = body.company === undefined || body.company === '' ? DEFAULT_COMPANY : getCompany(body.company)?.id;
+    if (!company) throw new HttpError(400, 'Unknown company');
+    const r = await createReport(data, { ownerId: u.id, ip: req.ip, userAgent: String(req.headers['user-agent'] ?? '') }, company);
     req.log.info({ reference: r.reference, by: u.name }, 'Site report started');
     return reply.status(201).send({ id: r.id, reference: r.reference });
   });

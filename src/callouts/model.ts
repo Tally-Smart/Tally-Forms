@@ -1,3 +1,4 @@
+import { companyOf, DEFAULT_COMPANY } from '../companies.js';
 import { z } from 'zod';
 import { one, query, tx } from '../db.js';
 import { callout } from '../forms/callout.js';
@@ -96,15 +97,15 @@ export async function getCallout(submissionId: string): Promise<CalloutRow | nul
 }
 
 /** Save a new callout: submission, photos, tracker row and its first history line, all at once. */
-export async function createCallout(data: FormData, photos: Photo[], meta: { ip: string; userAgent: string }): Promise<{ id: string; reference: string }> {
+export async function createCallout(data: FormData, photos: Photo[], meta: { ip: string; userAgent: string }, company = DEFAULT_COMPANY): Promise<{ id: string; reference: string }> {
   return withUniqueRetry((attempt) =>
     tx(async (c) => {
       const reference = await nextReference(callout, data, c, attempt);
       const row = (
         await c.query<{ id: string }>(
-          `INSERT INTO submissions (form_slug, reference, data, search_text, ip, user_agent, status, email_status)
-           VALUES ($1, $2, $3, $4, $5, $6, 'final', 'pending') RETURNING id`,
-          [callout.slug, reference, JSON.stringify(data), searchText(callout, data, reference), meta.ip, meta.userAgent.slice(0, 300)],
+          `INSERT INTO submissions (form_slug, reference, data, search_text, ip, user_agent, status, email_status, company)
+           VALUES ($1, $2, $3, $4, $5, $6, 'final', 'pending', $7) RETURNING id`,
+          [callout.slug, reference, JSON.stringify(data), searchText(callout, data, reference), meta.ip, meta.userAgent.slice(0, 300), company],
         )
       ).rows[0];
       for (const [i, p] of photos.entries()) {
@@ -191,8 +192,9 @@ export function fmtSchedule(row: Pick<CalloutRow, 'scheduled_date' | 'scheduled_
 type ClientMailKind = 'received' | 'scheduled' | 'rescheduled' | 'completed';
 
 /** The client's email for a stage. Exported for tests. */
-export function clientMail(sub: Pick<SubmissionRow, 'reference' | 'data'>, kind: ClientMailKind, row: Pick<CalloutRow, 'scheduled_date' | 'scheduled_time' | 'technician'> | null, message: string) {
+export function clientMail(sub: Pick<SubmissionRow, 'reference' | 'data'> & { company?: string }, kind: ClientMailKind, row: Pick<CalloutRow, 'scheduled_date' | 'scheduled_time' | 'technician'> | null, message: string) {
   const d = sub.data;
+  const co = companyOf(sub.company);
   const name = String(d.contact_name ?? '').split(/\s+/)[0] || 'there';
   const site = [d.site_name, d.company].filter(Boolean).join(', ');
   const when = row ? fmtSchedule(row) : '';
@@ -229,10 +231,10 @@ export function clientMail(sub: Pick<SubmissionRow, 'reference' | 'data'>, kind:
   if ((kind === 'scheduled' || kind === 'rescheduled') && row?.technician) lines.push(['Technician', row.technician]);
   if (kind === 'received') lines.push(["What's wrong", displayValue('textarea', d.fault_description)]);
   const shown = lines.filter(([, v]) => v);
-  const text = `Hi ${name},\n\n${h.intro}\n\n${shown.map(([k, v]) => `${k}: ${v}`).join('\n')}${message ? `\n\n${message}` : ''}\n\nKind regards\nTally Solutions\nwww.tallysolutions.co.za\n`;
+  const text = `Hi ${name},\n\n${h.intro}\n\n${shown.map(([k, v]) => `${k}: ${v}`).join('\n')}${message ? `\n\n${message}` : ''}\n\nKind regards\n${co.emailSignOff.name}\n${co.emailSignOff.website}\n`;
   const htmlBody = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#18181B;max-width:600px">
     <div style="background:#1E1E21;color:#fff;padding:14px 18px;border-bottom:5px solid #D60000">
-      <div style="color:#FF1A1A;font-size:11px;letter-spacing:4px;font-weight:bold">TALLY SOLUTIONS</div>
+      <div style="color:#FF1A1A;font-size:11px;letter-spacing:4px;font-weight:bold">${esc(co.name.toUpperCase())}</div>
       <div style="font-size:20px;font-weight:bold;text-transform:uppercase">${esc(h.title)}</div>
       <div style="color:#A1A1AA;font-size:12px">NO. ${esc(sub.reference)}</div></div>
     <p>Hi ${esc(name)},</p>
@@ -241,7 +243,7 @@ export function clientMail(sub: Pick<SubmissionRow, 'reference' | 'data'>, kind:
       .map(([k, v]) => `<tr><td style="padding:3px 14px 3px 0;color:#6B6B74;font-size:12px;text-transform:uppercase;vertical-align:top">${esc(k)}</td><td style="padding:3px 0;font-weight:bold;white-space:pre-wrap">${esc(v)}</td></tr>`)
       .join('')}</table>
     ${message ? `<p style="white-space:pre-wrap;border-left:4px solid #D60000;padding:6px 12px;background:#F6F6F7">${esc(message)}</p>` : ''}
-    <p>Kind regards<br><b>Tally Solutions</b><br><a href="https://www.tallysolutions.co.za" style="color:#D60000">www.tallysolutions.co.za</a></p></div>`;
+    <p>Kind regards<br><b>${esc(co.emailSignOff.name)}</b><br><a href="https://${esc(co.emailSignOff.website)}" style="color:#D60000">${esc(co.emailSignOff.website)}</a></p></div>`;
   return { subject: h.subject, text, html: htmlBody };
 }
 

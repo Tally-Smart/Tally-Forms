@@ -103,7 +103,7 @@ export default async function portalRoutes(app: FastifyInstance) {
         </a>
         <a class="pcard" href="/admin/suggestions">
           <span class="pcard-ico">${icon('suggestions')}</span>
-          <span><b>Development suggestions</b><small>Ideas, changes or problems with Tally Portal and the forms. The developer tracks each one; everyone can see them.
+          <span><b>Development suggestions</b><small>Ideas, changes or problems with Tally Smart Portal and the forms. The developer tracks each one; everyone can see them.
             ${devSugg.open ? html`<span class="pill">${devSugg.open} open</span>` : html`<span class="pill ok">Nothing open</span>`}${devSugg.mine ? html` <span class="pill wait">${devSugg.mine} of yours open</span>` : ''}</small></span>
           <span class="btn btn-ghost">Open</span>
         </a>

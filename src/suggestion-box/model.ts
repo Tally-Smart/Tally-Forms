@@ -140,7 +140,7 @@ export function boxMail(s: BoxRow, kind: BoxMailKind, link: string, comment?: { 
           subject: `Suggestion box ${ref}: ${s.title}`,
           title: 'Suggestion box',
           hi: 'Hi',
-          intro: s.anonymous ? 'Someone has posted an anonymous suggestion. You can comment back in Tally Forms; they will see it in their Employee portal.' : `${s.employee_name} has posted a suggestion. You can comment back in Tally Forms.`,
+          intro: s.anonymous ? 'Someone has posted an anonymous suggestion. You can comment back in Tally Smart Portal; they will see it in their Employee portal.' : `${s.employee_name} has posted a suggestion. You can comment back in Tally Smart Portal.`,
         }
       : {
           subject: `Reply to your suggestion ${ref}: ${s.title}`,
@@ -156,7 +156,7 @@ export function boxMail(s: BoxRow, kind: BoxMailKind, link: string, comment?: { 
     if (comment.status) lines.push(['Status', STATUSES[comment.status]]);
     if (comment.body) lines.push(['Comment', comment.body]);
   }
-  const textBody = `${head.hi},\n\n${head.intro}\n\n${lines.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\nOpen it: ${link}\n\nTally Forms\n`;
+  const textBody = `${head.hi},\n\n${head.intro}\n\n${lines.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\nOpen it: ${link}\n\nTally Smart Portal\n`;
   const htmlBody = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#18181B;max-width:600px">
     <div style="background:#1E1E21;color:#fff;padding:14px 18px;border-bottom:5px solid #D60000">
       <div style="color:#FF1A1A;font-size:11px;letter-spacing:4px;font-weight:bold">TALLY SOLUTIONS</div>
@@ -168,7 +168,7 @@ export function boxMail(s: BoxRow, kind: BoxMailKind, link: string, comment?: { 
       .map(([k, v]) => `<tr><td style="padding:3px 14px 3px 0;color:#6B6B74;font-size:12px;text-transform:uppercase;vertical-align:top">${esc(k)}</td><td style="padding:3px 0;font-weight:bold;white-space:pre-wrap">${esc(v)}</td></tr>`)
       .join('')}</table>
     <p><a href="${esc(link)}" style="display:inline-block;background:#D60000;color:#fff;text-decoration:none;font-weight:bold;padding:10px 16px;border-radius:6px">Open ${esc(ref)}</a></p>
-    <p style="color:#6B6B74;font-size:12px">Tally Forms</p></div>`;
+    <p style="color:#6B6B74;font-size:12px">Tally Smart Portal</p></div>`;
   return { subject: head.subject, text: textBody, html: htmlBody };
 }
 

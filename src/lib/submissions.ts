@@ -4,6 +4,7 @@ import { config } from '../config.js';
 import type { PoolClient } from 'pg';
 import { one, query, tx } from '../db.js';
 import { getForm } from '../forms/registry.js';
+import { companyOf, DEFAULT_COMPANY } from '../companies.js';
 import { displayValue, searchText } from '../forms/validate.js';
 import type { FormData, FormDef } from '../forms/types.js';
 import { documentHtml } from '../views/document.js';
@@ -19,6 +20,8 @@ import { getRecipients } from './settings.js';
 export interface SubmissionRow {
   id: string;
   form_slug: string;
+  /** Which company in the group the form belongs to (src/companies.ts). */
+  company: string;
   reference: string;
   data: FormData;
   created_at: Date;
@@ -112,16 +115,16 @@ export async function withUniqueRetry<T>(fn: (attempt: number) => Promise<T>): P
   throw new Error('Could not create a unique reference');
 }
 
-export async function createSubmission(def: FormDef, data: FormData, meta: { ip: string; userAgent: string }): Promise<{ id: string; reference: string; review: boolean }> {
+export async function createSubmission(def: FormDef, data: FormData, meta: { ip: string; userAgent: string }, company = DEFAULT_COMPANY): Promise<{ id: string; reference: string; review: boolean }> {
   const review = !!def.review;
   return withUniqueRetry((attempt) =>
     tx(async (c) => {
       const reference = review ? draftReference(def) : await nextReference(def, data, c, attempt);
       const row = await one<{ id: string }>(
-        `INSERT INTO submissions (form_slug, reference, data, search_text, ip, user_agent, status, email_status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+        `INSERT INTO submissions (form_slug, reference, data, search_text, ip, user_agent, status, email_status, company)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
         [def.slug, reference, JSON.stringify(data), searchText(def, data, reference), meta.ip, meta.userAgent.slice(0, 300),
-          review ? 'review' : 'final', review ? 'awaiting_review' : 'pending'],
+          review ? 'review' : 'final', review ? 'awaiting_review' : 'pending', company],
         c,
       );
       return { id: row!.id, reference, review };
@@ -192,7 +195,7 @@ export async function ensurePdf(sub: SubmissionRow): Promise<Buffer> {
   }
   const def = getForm(sub.form_slug);
   if (!def) throw new Error(`Unknown form ${sub.form_slug}`);
-  const pdf = await renderPdf(await renderDocument(def, sub), `${sub.reference} · ${def.title}`);
+  const pdf = await renderPdf(await renderDocument(def, sub), `${sub.reference} · ${def.title}`, companyOf(sub.company).footer);
   await fs.mkdir(pdfDir(), { recursive: true });
   const file = `${sub.reference}.pdf`;
   await fs.writeFile(path.join(pdfDir(), file), pdf);
@@ -218,7 +221,7 @@ export async function refreshExcel(): Promise<void> {
     async () =>
       (
         await query<ExcelRow>(
-          `SELECT s.id, s.form_slug, s.reference, s.created_at, ${dataWithoutSignatureImages('s.data')} AS data, s.email_status,
+          `SELECT s.id, s.form_slug, s.company, s.reference, s.created_at, ${dataWithoutSignatureImages('s.data')} AS data, s.email_status,
                   c.status AS callout_status, to_char(c.scheduled_date, 'YYYY-MM-DD') AS scheduled_date, c.scheduled_time, c.technician
              FROM submissions s LEFT JOIN callouts c ON c.submission_id = s.id
             WHERE s.status = 'final' ORDER BY s.created_at`,
@@ -246,6 +249,9 @@ export async function emailSubmission(sub: SubmissionRow): Promise<string> {
     try {
       const pdf = await ensurePdf(sub);
       const title = submissionTitle(def, sub.data);
+      const company = companyOf(sub.company);
+      // Other group companies' forms say whose they are in the subject; Tally Solutions' stay as before.
+      const formName = company.id === DEFAULT_COMPANY ? def.title : `${company.name} ${def.title}`;
       const link = `${config.publicUrl}/admin/submissions/${sub.id}`;
       const lines = def.listColumns
         .filter((c) => c !== def.repeat?.name)
@@ -256,14 +262,14 @@ export async function emailSubmission(sub: SubmissionRow): Promise<string> {
         .filter((x): x is [string, string] => !!x && !!x[1]);
       await sendMail({
         to,
-        subject: `${def.title} ${sub.reference} – ${title}`,
-        text: `A new ${def.title} form was submitted.\n\n${lines.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\nThe completed form is attached as a PDF.\nView it online (sign-in needed): ${link}\n`,
+        subject: `${formName} ${sub.reference} – ${title}`,
+        text: `A new ${formName} form was submitted.\n\n${lines.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\nThe completed form is attached as a PDF.\nView it online (sign-in needed): ${link}\n`,
         html: `<div style="font-family:Arial,sans-serif;font-size:14px;color:#18181B">
           <div style="background:#1E1E21;color:#fff;padding:14px 18px;border-bottom:5px solid #D60000">
-            <div style="color:#FF1A1A;font-size:11px;letter-spacing:4px;font-weight:bold">TALLY SOLUTIONS</div>
+            <div style="color:#FF1A1A;font-size:11px;letter-spacing:4px;font-weight:bold">${esc(company.name.toUpperCase())}</div>
             <div style="font-size:20px;font-weight:bold;text-transform:uppercase">${esc(def.title)}</div>
             <div style="color:#A1A1AA;font-size:12px">NO. ${esc(sub.reference)}</div></div>
-          <p>A new <b>${esc(def.title)}</b> form was submitted. The completed form is attached as a PDF.</p>
+          <p>A new <b>${esc(formName)}</b> form was submitted. The completed form is attached as a PDF.</p>
           <table style="border-collapse:collapse">${lines
             .map(([k, v]) => `<tr><td style="padding:3px 14px 3px 0;color:#6B6B74;font-size:12px;text-transform:uppercase">${esc(k)}</td><td style="padding:3px 0;font-weight:bold">${esc(v)}</td></tr>`)
             .join('')}</table>
@@ -305,6 +311,7 @@ export function technicianEmail(sub: { data: FormData }): string | null {
 
 function techMail(def: FormDef, sub: SubmissionRow, kind: 'draft' | 'final') {
   const title = submissionTitle(def, sub.data);
+  const company = companyOf(sub.company);
   const draft = kind === 'draft';
   const what = def.slug === 'training-register' ? 'training register' : 'sign-off';
   const intro = draft
@@ -313,7 +320,7 @@ function techMail(def: FormDef, sub: SubmissionRow, kind: 'draft' | 'final') {
   const subject = draft ? `DRAFT – ${def.title} ${sub.reference} – ${title} (pending review)` : `${def.title} ${sub.reference} – ${title} (final copy)`;
   const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#18181B">
     <div style="background:#1E1E21;color:#fff;padding:14px 18px;border-bottom:5px solid #D60000">
-      <div style="color:#FF1A1A;font-size:11px;letter-spacing:4px;font-weight:bold">TALLY SOLUTIONS</div>
+      <div style="color:#FF1A1A;font-size:11px;letter-spacing:4px;font-weight:bold">${esc(company.name.toUpperCase())}</div>
       <div style="font-size:20px;font-weight:bold;text-transform:uppercase">${esc(def.title)}${draft ? ' · DRAFT' : ''}</div>
       <div style="color:#A1A1AA;font-size:12px">${draft ? 'PROVISIONAL NO.' : 'NO.'} ${esc(sub.reference)}</div></div>
     ${draft ? '<p style="background:#FEF3C7;color:#92400E;padding:8px 12px;font-weight:bold">DRAFT · waiting for project manager review · not final</p>' : ''}
@@ -335,7 +342,7 @@ export async function emailTechnician(id: string, kind: 'draft' | 'final'): Prom
   if (!mailConfigured()) entry.status = 'not_configured';
   else {
     try {
-      const pdf = kind === 'draft' ? await renderPdf(await renderDocument(def, sub), `DRAFT ${sub.reference} · ${def.title}`) : await ensurePdf(sub);
+      const pdf = kind === 'draft' ? await renderPdf(await renderDocument(def, sub), `DRAFT ${sub.reference} · ${def.title}`, companyOf(sub.company).footer) : await ensurePdf(sub);
       await sendMail({ to: [to], ...techMail(def, sub, kind), attachments: [{ filename: pdfFileName(def, sub), content: pdf, contentType: 'application/pdf' }] });
     } catch (e) {
       entry.status = 'failed';

@@ -197,7 +197,8 @@ test('excel: one sheet per form, row with PDF link', () => {
   assert.deepEqual(wb.worksheets.map((w) => w.name), FORMS.map((f) => f.title));
   const ws = wb.getWorksheet('Sign-off & Handover')!;
   assert.equal(ws.rowCount, 2);
-  const link = ws.getRow(2).getCell(2).value as { hyperlink: string };
+  assert.equal(ws.getRow(2).getCell(2).value, 'Tally Solutions'); // Group company: missing = Tally Solutions
+  const link = ws.getRow(2).getCell(3).value as { hyperlink: string };
   assert.ok(link.hyperlink.endsWith('/admin/submissions/00000000-0000-0000-0000-000000000001/pdf'));
   const headers = (ws.getRow(1).values as string[]).filter(Boolean);
   assert.ok(headers.includes('TALQ number') && headers.includes('Hours on site'));

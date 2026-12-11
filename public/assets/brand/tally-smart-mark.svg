@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="30 14 548 444" role="img" aria-label="Tally Smart">
+  <!-- Tally Smart mark: four tally strokes (light grey) crossed by the red "t" with its dot. For dark backgrounds. -->
+  <g stroke-linecap="round" fill="none" stroke-width="40">
+    <path d="M108 382 L168 152" stroke="#D8DADF"/>
+    <path d="M178 382 L238 152" stroke="#D8DADF"/>
+    <path d="M248 382 L304 160" stroke="#D8DADF"/>
+    <path d="M62 300 L468 186" stroke="#E0312F"/>
+    <path d="M402 44 L340 318 Q322 418 448 428" stroke="#E0312F"/>
+  </g>
+  <circle cx="532" cy="176" r="34" fill="#E0312F"/>
+</svg>

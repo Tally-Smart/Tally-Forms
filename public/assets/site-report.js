@@ -748,7 +748,7 @@
       const btn = $('[type=submit]', f); btn.disabled = true;
       const box = $('.form-errors', f); box.hidden = true;
       try {
-        const out = await api('POST', '/api/admin/site-reports', { details });
+        const out = await api('POST', '/api/admin/site-reports', { details, company: CFG.company });
         history.replaceState(null, '', `/admin/site-reports/${out.id}`);
         await openReport(out.id, true);
       } catch (err) {
@@ -797,13 +797,14 @@
   // Top bar: back to the backend, and who is signed in.
   const back = CFG.back || '/admin';
   $('.brand').href = back;
-  $('.crumb').textContent = `${PM ? 'Site Report' : 'My site reports'} · ${CFG.user || ''}`;
+  const coName = CFG.company && CFG.company !== 'tally-solutions' ? CFG.companyName + ' · ' : '';
+  $('.crumb').textContent = `${coName}${PM ? 'Site Report' : 'My site reports'} · ${CFG.user || ''}`;
   const backBtn = el('a', 'btn btn-ghost bar-btn', PM ? '← Back to backend' : '← My site reports'); backBtn.href = back;
   $('.topbar-actions').append(backBtn);
   $$('[data-my-reports]').forEach(a => { a.href = back; });
   if (PM) {
     $('#final-submit').firstChild.textContent = 'Final submit ';
-    if (CFG.id) { document.title = 'Review site report – Tally Forms'; $('.title h1').textContent = 'Review site report'; }
+    if (CFG.id) { document.title = 'Review site report – Tally Smart Portal'; $('.title h1').textContent = 'Review site report'; }
   }
   if (CFG.id) openReport(CFG.id); else showStart();
 })();

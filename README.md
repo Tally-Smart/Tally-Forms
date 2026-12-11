@@ -73,7 +73,7 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
     6 months ahead; "No passport" pill). Only the employee and the manager/developer can open them.
     Medicals: employees upload theirs under Personal information (`/admin/portal/profile`), shown to the manager on the
     Employees page. In the backend the role names are **Tally Employee** (internal role `user`) and **Subcontractor**
-    (internal role `technician`), and the staff side is branded **Tally Portal** (client forms, PDFs and emails keep Tally Forms).
+    (internal role `technician`), and the staff side is branded **Tally Smart Portal** (v0.1.59, Tally Smart logo; client forms, their PDFs and emails keep the company branding).
   - Users: only the manager and the developer add users or change access. Each user has an **Edit** page (`/admin/users/<id>/edit`):
     name, email (login), job title, hard password reset (no old password needed), access, disable and delete. Users change
     their own password under their name, which needs their current password. Others see the list only.
@@ -155,3 +155,13 @@ Tests: `npm install` then `npm test`.
 4. `npm test` checks that the page has an input for every field.
 
 It then gets its own public link, Excel sheet, PDF layout, search and email recipients automatically.
+
+## Group companies (Tally Solutions, Amabutho, TS Networking)
+
+Every client form has a copy for each company in the Tally Solutions group (`src/companies.ts`).
+Tally Solutions keeps the old links (`/f/<form>`); the others are `/f/<company>/<form>` (Site Report:
+`/admin/site-reports/new?company=<company>`). Each submission records its company (`submissions.company`), shown
+as a pill and filter on Submissions and Callouts, a "Group company" column in Excel, and the name on the PDF and emails.
+References and email recipients are shared across companies. For now the copies use the Tally Solutions design.
+To give a company its own design later, put its pages in `public/forms/<company>/` (same file names) and set its
+`logo` and `footer` in `src/companies.ts`.

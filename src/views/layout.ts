@@ -1,3 +1,4 @@
+import { companyOf } from '../companies.js';
 import { VIEW_AS_LABEL, type SessionUser } from '../auth.js';
 import { config } from '../config.js';
 import { html, raw, type Raw } from '../lib/html.js';
@@ -109,8 +110,8 @@ const THEME_SCRIPT = raw(
 const HEAD = (title: string) => html`<meta charset="utf-8">
 ${THEME_SCRIPT}
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${title} – Tally Portal</title>
-<link rel="icon" href="/assets/tally-icon.png">
+<title>${title} – Tally Smart Portal</title>
+<link rel="icon" href="/assets/app/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#141416">
 <link rel="apple-touch-icon" href="/assets/app/apple-touch-icon.png">
@@ -140,20 +141,20 @@ export function adminPage(opts: { title: string; active: string; user: SessionUs
   // data-idle-minutes switches on the idle sign-out in admin.js (warning first, then sign out).
   return html`<!DOCTYPE html><html lang="en"><head>${HEAD(opts.title)}</head><body data-idle-minutes="${config.sessionIdleMinutes}"${opts.user.viewAs ? raw(` data-preview="${opts.user.viewAs}"`) : ''}>
 <header class="bar-top">
-  <a class="logo" href="${opts.user.isTechnician ? '/admin/site-reports' : '/admin'}"><img src="/assets/tally-icon.png" alt=""><span><b>Tally</b> Portal</span></a>
+  <a class="logo" href="${opts.user.isTechnician ? '/admin/site-reports' : '/admin'}"><img src="/assets/brand/tally-smart-mark.svg" alt=""><span><b>Tally <em>Smart</em></b> Portal</span></a>
   <nav class="nav">${navFor(opts.user).map((n) => n.iconOnly
       ? html`<a href="${n.href}" class="ico-only ${n.id === opts.active ? 'on' : ''}" title="${n.label}" aria-label="${n.label}">${icon(n.id)}</a>`
       : html`<a href="${n.href}" class="${n.id === opts.active ? 'on' : ''}">${n.svg ? addonIcon(n.svg) : icon(n.id)}${n.label}</a>`)}</nav>
   <div class="me">
     ${viewAsSwitch(opts.user)}
     <a class="who" href="/admin/account" title="Your account"><span class="av">${opts.user.name.trim().charAt(0).toUpperCase()}</span>${opts.user.name}${opts.user.isTechnician ? html` <span class="pill tech">Subcontractor</span>` : ''}</a>
-    <button type="button" class="btn btn-quiet sm" data-install hidden title="Install Tally Portal as an app on this computer">Install app</button>
+    <button type="button" class="btn btn-quiet sm" data-install hidden title="Install Tally Smart Portal as an app on this computer">Install app</button>
     <button type="button" class="btn btn-quiet sm" data-api="/api/auth/logout" data-done="/admin/login">Sign out</button>
   </div>
 </header>
 ${viewAsBanner(opts.user)}
 <main class="main">
-  <div class="page-h"><span class="kicker">${opts.kicker ?? 'Tally Portal'}</span><h1>${opts.title}</h1></div>
+  <div class="page-h"><span class="kicker">${opts.kicker ?? 'Tally Smart Portal'}</span><h1>${opts.title}</h1></div>
   ${opts.body}
 </main>
 <div class="toast" id="toast"></div>
@@ -165,7 +166,12 @@ ${[...addonTabsFor(opts.user).flatMap((t) => t.scripts), ...(opts.scripts ?? [])
 export function loginPage(next: string, notice = ''): string {
   return html`<!DOCTYPE html><html lang="en"><head>${HEAD('Sign in')}</head><body class="login-body">
 <div class="login">
-  <div class="login-head"><img src="/assets/tally-logo-light.png" alt="Tally Solutions"><h1><b>Tally</b> Portal</h1><span>Sign in</span></div>
+  <div class="login-head">
+    <img class="login-mark" src="/assets/brand/tally-smart-mark.svg" alt="">
+    <div class="wordmark"><b>Tally <em>Smart</em></b><small>count on experience</small></div>
+    <hr class="login-rule">
+    <h1>Tally Smart Portal</h1><span>Staff and subcontractor sign-in</span>
+  </div>
   <form class="login-form" data-api="/api/auth/login" data-done="${next}">
     <label class="fld"><span>Email</span><input name="email" type="email" autocomplete="username" required autofocus></label>
     <label class="fld"><span>Password</span><input name="password" type="password" autocomplete="current-password" required></label>
@@ -197,4 +203,10 @@ export function badge(status: string): Raw {
 export function fmtDateTime(d: Date | null | undefined): string {
   if (!d) return '—';
   return d.toLocaleString('en-ZA', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Johannesburg' });
+}
+
+/** Which group company a submission belongs to (Tally Solutions, Amabutho, TS Networking), as a small pill. */
+export function companyPill(id: unknown): Raw {
+  const c = companyOf(id);
+  return html`<span class="pill co co-${c.id}">${c.name}</span>`;
 }
