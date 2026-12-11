@@ -41,15 +41,14 @@ export function icon(name: string): Raw {
   return raw(`<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name] ?? ''}</svg>`);
 }
 
-// Tab order (Jandre, 2026-12-11): Employee portal, Tasks (add-on), Projects, Forms & links, Submissions,
-// Callouts, Manager portal (manager only), then the Settings gear. Development suggestions is a card in the
+// Tab order (Jandre, 2026-12-11): Employee portal, Tasks (add-on), Projects, Forms & links, Submissions
+// (callouts are its Callout sub-tab), Manager portal (manager only), then the Settings gear. Development suggestions is a card in the
 // Employee portal; Users and Audit log are cards in the Manager portal.
 const NAV = [
   { id: 'portal', href: '/admin/portal', label: 'Employee portal' },
   { id: 'projects', href: '/admin/my-projects', label: 'Projects' },
   { id: 'forms', href: '/admin/forms', label: 'Forms & links' },
   { id: 'submissions', href: '/admin/submissions', label: 'Submissions' },
-  { id: 'callouts', href: '/admin/callouts', label: 'Callouts' },
   { id: 'manager', href: '/admin/manager', label: 'Manager portal' },
   // Settings shows as a gear only (the label stays as the tooltip and for screen readers).
   { id: 'settings', href: '/admin/settings', label: 'Settings', iconOnly: true },
@@ -78,6 +77,13 @@ function navFor(u: SessionUser): NavItem[] {
 
 const addonIcon = (svg: string): Raw =>
   raw(`<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${svg}</svg>`);
+
+/** The form sub-tabs under Submissions. The Callout tab opens the callouts tracker (/admin/callouts). */
+export function formTabs(forms: { slug: string; title: string; kind?: string }[], active: string, counts: Map<string, number>): Raw {
+  return html`<div class="tabs">${forms.map(
+    (f) => html`<a href="${f.kind === 'callout' ? '/admin/callouts' : `/admin/submissions?form=${f.slug}`}" class="${f.slug === active ? 'on' : ''}">${f.title}<i>${counts.get(f.slug) ?? 0}</i></a>`,
+  )}</div>`;
+}
 
 /** Summary card with a ring gauge, like the Tally Smart overview. part/whole fill the ring; colour is the ring's stroke. */
 export function statCard(opts: { value: number | string; label: string; sub: string; part?: number; whole?: number; tone?: 'red' | 'green' | 'amber' | 'grey' }): Raw {
