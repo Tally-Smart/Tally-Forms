@@ -52,7 +52,7 @@ function landingPage(co: Company | null): string {
       <span class="btn btn-primary go">${signIn ? 'Sign in to start →' : 'Open form →'}</span></a>`;
   })}</div>`
     : html`<div class="title"><h1>Choose a form</h1></div>
-  <p class="intro">First pick the company in the Tally Solutions group, then the form.</p>
+  <p class="intro">First pick the company in the Group of Companies, then the form.</p>
   <div class="co-cards">${COMPANIES.map((c) => companyCard(c, `/f/${c.id}`))}</div>`;
   return html`<!DOCTYPE html><html lang="en"><head>${HEAD(co ? `Field Forms – ${co.name}` : 'Field Forms – Tally Smart Portal')}</head><body>
 ${top}

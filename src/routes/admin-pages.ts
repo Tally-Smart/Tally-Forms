@@ -444,7 +444,7 @@ export default async function adminPages(app: FastifyInstance) {
   app.get('/admin/forms', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
-    const body = html`<p class="hint">Pick the company in the Tally Solutions group, then the form. The same forms are on the public page (${config.publicUrl}).${
+    const body = html`<p class="hint">Pick the company in the Group of Companies, then the form. The same forms are on the public page (${config.publicUrl}).${
       user.isManager ? html` Who gets emailed and pre-filled links are under <a href="/admin/form-settings">Manager portal › Form settings</a>.` : ''
     }</p><div class="co-cards">${COMPANIES.map((co) => companyCard(co, `/admin/forms/${co.id}`))}</div>`;
     return sendPage(reply, adminPage({ title: 'Forms & Links', active: 'forms', user, body }));
