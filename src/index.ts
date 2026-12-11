@@ -1,5 +1,6 @@
 import { buildApp } from './app.js';
 import { config } from './config.js';
+import { recordVersionChange } from './lib/app-version.js';
 import { migrate, one, pool, query, waitForDb } from './db.js';
 import { PASSWORD_MIN_LENGTH, hashPassword } from './lib/crypto.js';
 import { closePdf } from './lib/pdf.js';
@@ -40,6 +41,7 @@ async function main() {
   await ensureDeveloper(log);
   await ensureManager(log);
   await recountLeave(log);
+  await recordVersionChange(log);
   await app.listen({ port: config.port, host: config.host });
 
   // Finish anything interrupted by a restart, then keep the Excel file current.

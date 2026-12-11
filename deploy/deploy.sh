@@ -19,6 +19,8 @@ BRANCH="$REF"
 git fetch --prune origin
 git checkout -q --detach "origin/$BRANCH"
 echo "Deploying $BRANCH ($(git rev-parse --short HEAD))"
+# Baked into the image; on startup the app notes "Portal updated from vX to vY" in the audit log.
+export APP_VERSION="$REF" APP_COMMIT="$(git rev-parse --short HEAD)"
 
 "${COMPOSE[@]}" up -d --build
 "${COMPOSE[@]}" image prune -f >/dev/null 2>&1 || true

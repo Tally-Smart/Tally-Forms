@@ -10,6 +10,7 @@ import { FORMS, columnLabel, getForm } from '../forms/registry.js';
 import { displayValue } from '../forms/validate.js';
 import type { FieldDef, FormData, FormDef, Signature } from '../forms/types.js';
 import { audit } from '../lib/audit.js';
+import { appCommit, appVersion } from '../lib/app-version.js';
 import { EXCEL_NAME, excelPath } from '../lib/excel.js';
 import { html, raw } from '../lib/html.js';
 import { getRecipients } from '../lib/settings.js';
@@ -757,7 +758,7 @@ export default async function adminPages(app: FastifyInstance) {
     const page = Math.max(1, Number.parseInt(req.query.page ?? '1', 10) || 1);
     const rows = (await query(`SELECT at, user_name, summary, ip FROM audit_log ORDER BY at DESC LIMIT 101 OFFSET ${(page - 1) * 100}`)).rows;
     const more = rows.length > 100;
-    const body = html`<div class="toolbar"><a class="btn btn-ghost" href="/admin/manager">← Manager portal</a></div><div class="table-wrap"><table class="grid">
+    const body = html`<div class="toolbar"><a class="btn btn-ghost" href="/admin/manager">← Manager portal</a><span class="muted">${appVersion ? `Portal version ${appVersion}${appCommit ? ` (${appCommit})` : ''}` : 'Portal version unknown'}</span></div><div class="table-wrap"><table class="grid">
       <thead><tr><th>When</th><th>Who</th><th>What</th><th>IP address</th></tr></thead>
       <tbody>${rows.slice(0, 100).map((r) => html`<tr><td class="nowrap">${fmtDateTime(r.at)}</td><td>${r.user_name}</td><td>${r.summary}</td><td class="muted">${r.ip ?? ''}</td></tr>`)}</tbody></table></div>
       <div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="?page=${page - 1}">← Newer</a>` : ''}${more ? html`<a class="btn btn-ghost" href="?page=${page + 1}">Older →</a>` : ''}</div>`;
