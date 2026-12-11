@@ -140,7 +140,7 @@ export async function myProjects(userId: string): Promise<(ProjectRow & { role: 
 }
 
 /** Can this person open the project? The manager always; otherwise the person in charge or a contributor. */
-export const canSee = (u: { id: string; isManager: boolean }, p: ProjectRow) => u.isManager || p.lead_id === u.id || p.members.some((m) => m.id === u.id);
+export const canSee = (u: { id: string; cards: readonly string[]; isTechnician: boolean }, p: ProjectRow) => (!u.isTechnician && u.cards.includes('projects')) || p.lead_id === u.id || p.members.some((m) => m.id === u.id);
 
 export async function projectCounts(): Promise<{ projects: number; jobs: number; overdue: number; unassigned: number }> {
   return (

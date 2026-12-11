@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { can } from '../auth.js';
 import { query } from '../db.js';
 import { html } from '../lib/html.js';
 import { BALANCE_TYPES, NOTICE_DAYS, TYPES, listManagers, joinNames, managersLabel, datesText, fmtDay, todaySA, reference, type LeaveRow } from '../leave/model.js';
@@ -87,8 +88,10 @@ export default async function portalRoutes(app: FastifyInstance) {
     const monthName = new Date(`${todaySA().slice(0, 7)}-01T00:00:00Z`).toLocaleDateString('en-ZA', { month: 'long', timeZone: 'UTC' });
     const myDocs = (await listDocs([user.id])).get(user.id) ?? [];
     const docCount = { cv: myDocs.filter((d) => d.kind === 'cv').length, warning: myDocs.filter((d) => d.kind === 'warning').length, passport: myDocs.filter((d) => d.kind === 'passport').length };
-    const managers = await listManagers();
+    // Names follow Manager Portal Rights: who handles leave, and who reads the suggestion box.
+    const [managers, boxManagers] = await Promise.all([listManagers('leave'), listManagers('suggestion_box')]);
     const mgrNames = joinNames(managers.map((m) => m.name));
+    const boxNames = joinNames(boxManagers.map((m) => m.name));
     const profile = await getProfile(user.id);
     const done = profile?.info_updated_at ? completeness(profile.info) : null;
     const bal = (await leaveBalances([user.id], BALANCE_TYPES)).get(user.id) ?? NO_BALANCE;
@@ -133,7 +136,7 @@ export default async function portalRoutes(app: FastifyInstance) {
         </a>
         <a class="pcard" href="/admin/portal/suggestion-box">
           <span class="pcard-ico">${icon('box')}</span>
-          <span><b>Suggestion box</b><small>An idea or a concern? Only ${mgrNames} ${managers.length > 1 ? 'read' : 'reads'} it, and you can send it anonymously.
+          <span><b>Suggestion box</b><small>An idea or a concern? Only ${boxNames} ${boxManagers.length > 1 ? 'read' : 'reads'} it, and you can send it anonymously.
             ${myBox.n ? html`<span class="pill">${myBox.n} sent</span>` : ''}${myBox.replies ? html` <span class="pill wait">${myBox.replies} comment${myBox.replies === 1 ? '' : 's'} back</span>` : ''}</small></span>
           <span class="btn btn-primary">${icon('plus')}Suggest</span>
         </a>
@@ -169,7 +172,7 @@ export default async function portalRoutes(app: FastifyInstance) {
         }
         <p class="hint">From the date of birth each person fills in under Personal information. Only the day and month are shown.</p>
       </section>
-      ${await newsCard(user.isManager)}
+      ${await newsCard(can(user, 'news'))}
       </div>
 
       <section class="card">

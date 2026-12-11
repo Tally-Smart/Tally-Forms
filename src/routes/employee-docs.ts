@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { requireManager, requireStaff, requireUser, type SessionUser } from '../auth.js';
+import { can, requireCard, requireStaff, requireUser, type SessionUser } from '../auth.js';
 import { one } from '../db.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
@@ -221,7 +221,7 @@ export default async function employeeDocRoutes(app: FastifyInstance) {
 
   // ------------------------------------------------------------------ the manager
   app.post<{ Params: { uid: string }; Querystring: { name?: string; title?: string } }>('/api/admin/employees/:uid/contract', async (req, reply) => {
-    const me = requireManager(req);
+    const me = requireCard(req, 'employees');
     const emp = await employee(req.params.uid);
     if ((await countDocs(emp.id, 'contract')) >= MAX_DOCS_PER_KIND) throw new HttpError(400, 'Too many contracts on file. Remove an old one first.');
     const file = readUpload(req);
@@ -232,7 +232,7 @@ export default async function employeeDocRoutes(app: FastifyInstance) {
   });
 
   app.post<{ Params: { uid: string } }>('/api/admin/employees/:uid/warnings', async (req, reply) => {
-    const me = requireManager(req);
+    const me = requireCard(req, 'employees');
     const emp = await employee(req.params.uid);
     if ((await countDocs(emp.id, 'warning')) >= MAX_DOCS_PER_KIND) throw new HttpError(400, 'Too many warnings on file.');
     const w = cleanWarning(req.body, todaySA());
@@ -243,7 +243,7 @@ export default async function employeeDocRoutes(app: FastifyInstance) {
   });
 
   app.post<{ Params: { uid: string; id: string }; Querystring: { name?: string } }>('/api/admin/employees/:uid/warnings/:id/file', async (req) => {
-    requireManager(req);
+    requireCard(req, 'employees');
     const emp = await employee(req.params.uid);
     const d = await getDoc(req.params.id);
     if (!d || d.user_id !== emp.id || d.kind !== 'warning') throw new HttpError(404, 'Warning not found');
@@ -252,7 +252,7 @@ export default async function employeeDocRoutes(app: FastifyInstance) {
   });
 
   app.delete<{ Params: { uid: string; id: string } }>('/api/admin/employees/:uid/documents/:id', async (req) => {
-    const me = requireManager(req);
+    const me = requireCard(req, 'employees');
     // Employees, or a subcontractor's passport copies and medicals.
     const emp = /^[0-9a-f-]{36}$/i.test(req.params.uid) ? await one<{ id: string; name: string; role: string }>(`SELECT id, name, role FROM users WHERE id = $1`, [req.params.uid]) : null;
     const d = emp ? await getDoc(req.params.id) : null;
@@ -268,7 +268,7 @@ export default async function employeeDocRoutes(app: FastifyInstance) {
     if (!user) return toLogin(req, reply);
     const d = await getDoc(req.params.id);
     const own = d && d.user_id === user.id && (d.kind in OWN_KINDS || (!user.isTechnician && (d.kind === 'cv' || EMPLOYEE_SEES_OWN)));
-    if (!d || !d.bytes || !(own || (user.isManager && !user.isTechnician))) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1>');
+    if (!d || !d.bytes || !(own || can(user, 'employees') || can(user, 'subcontractors'))) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1>');
     const inline = d.mime === 'application/pdf' || d.mime === 'image/jpeg' || d.mime === 'image/png';
     return reply
       .type(d.mime ?? 'application/octet-stream')

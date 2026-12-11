@@ -29,10 +29,12 @@ test('form: due date may not be before the start date', () => {
 
 test('who can open a project: the manager, the person in charge and contributors', () => {
   const p = { lead_id: A, members: [{ id: B, name: 'Tim', technician: true }] } as unknown as ProjectRow;
-  assert.equal(canSee({ id: A, isManager: false }, p), true);
-  assert.equal(canSee({ id: B, isManager: false }, p), true);
-  assert.equal(canSee({ id: 'x', isManager: false }, p), false);
-  assert.equal(canSee({ id: 'x', isManager: true }, p), true);
+  const u = (id: string, cards: string[] = []) => ({ id, cards, isTechnician: false });
+  assert.equal(canSee(u(A), p), true);
+  assert.equal(canSee(u(B), p), true);
+  assert.equal(canSee(u('x'), p), false);
+  assert.equal(canSee(u('x', ['projects']), p), true); // a manager with the Projects right
+  assert.equal(canSee(u('x', ['leave']), p), false); // a manager without it
 });
 
 test('technicians can open a project page but not the list or the API', () => {

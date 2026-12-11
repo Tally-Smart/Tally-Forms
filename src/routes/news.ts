@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { requireStaff } from '../auth.js';
+import { can, requireCard } from '../auth.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
 import { html, type Raw } from '../lib/html.js';
@@ -63,7 +63,7 @@ export default async function newsRoutes(app: FastifyInstance) {
     if (!user) return;
     const rows = await listNews();
     const body = html`
-      <div class="toolbar"><a class="btn btn-ghost" href="/admin/portal">← Employee portal</a>${user.isManager ? html`<a class="btn btn-primary" href="/admin/news">${icon('plus')}Post news</a>` : ''}</div>
+      <div class="toolbar"><a class="btn btn-ghost" href="/admin/portal">← Employee portal</a>${can(user, 'news') ? html`<a class="btn btn-primary" href="/admin/news">${icon('plus')}Post news</a>` : ''}</div>
       <p class="hint">Announcements from management to everyone at Tally, newest first.</p>
       ${
         rows.length
@@ -127,7 +127,7 @@ export default async function newsRoutes(app: FastifyInstance) {
   app.get('/admin/news', async (req, reply) => {
     const user = staffPageUser(req, reply);
     if (!user) return;
-    if (!user.isManager) return reply.redirect('/admin/portal/news');
+    if (!can(user, 'news')) return reply.redirect('/admin/portal/news');
     const rows = await listNews();
     const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/manager">← Manager portal</a><a class="btn btn-ghost" href="/admin/portal/news">See it as employees do</a></div>
@@ -152,7 +152,7 @@ export default async function newsRoutes(app: FastifyInstance) {
   app.get<{ Params: { id: string } }>('/admin/news/:id/edit', async (req, reply) => {
     const user = staffPageUser(req, reply);
     if (!user) return;
-    if (!user.isManager) return reply.redirect('/admin/portal/news');
+    if (!can(user, 'news')) return reply.redirect('/admin/portal/news');
     const p = await getNews(req.params.id);
     if (!p) return notFound(reply);
     const body = html`<div class="toolbar"><a class="btn btn-ghost" href="/admin/news">← News of the week</a></div>${form(p)}`;
@@ -160,14 +160,8 @@ export default async function newsRoutes(app: FastifyInstance) {
   });
 
   // ------------------------------------------------------------------ API (manager only)
-  const requireManager = (req: Parameters<typeof requireStaff>[0]) => {
-    const user = requireStaff(req);
-    if (!user.isManager) throw new HttpError(403, 'Only the manager can post news');
-    return user;
-  };
-
   app.post('/api/admin/news', async (req) => {
-    const user = requireManager(req);
+    const user = requireCard(req, 'news');
     const { input, img } = check(req.body);
     const p = await createNews(input, img, user);
     await audit(req, { action: 'news.create', summary: `${user.name} posted news "${p.title}"${p.has_image ? ` with a ${p.image_style === 'banner' ? 'banner' : 'picture'}` : ''}` });
@@ -175,7 +169,7 @@ export default async function newsRoutes(app: FastifyInstance) {
   });
 
   app.put<{ Params: { id: string } }>('/api/admin/news/:id', async (req) => {
-    const user = requireManager(req);
+    const user = requireCard(req, 'news');
     const { input, img } = check(req.body);
     const p = await updateNews(req.params.id, input, img, user);
     if (!p) throw new HttpError(404, 'News not found');
@@ -185,7 +179,7 @@ export default async function newsRoutes(app: FastifyInstance) {
   });
 
   app.delete<{ Params: { id: string } }>('/api/admin/news/:id', async (req) => {
-    const user = requireManager(req);
+    const user = requireCard(req, 'news');
     const p = await getNews(req.params.id);
     if (!p || !(await deleteNews(p.id))) throw new HttpError(404, 'News not found');
     await audit(req, { action: 'news.delete', summary: `${user.name} deleted news "${p.title}"` });

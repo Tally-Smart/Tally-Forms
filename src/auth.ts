@@ -3,6 +3,7 @@ import { config } from './config.js';
 import { one, query } from './db.js';
 import { randomToken, sha256 } from './lib/crypto.js';
 import { HttpError } from './lib/errors.js';
+import { CARD_IDS, cardLabel, cardsFrom, type CardId } from './managers/rights.js';
 
 export const SESSION_COOKIE = 'tf_session';
 
@@ -17,6 +18,13 @@ export interface SessionUser {
    * (for now) so does the developer; see hasManagerRights.
    */
   isManager: boolean;
+  /** The one Super Manager: every right, and the only one (with the developer) who sets Manager Portal Rights. */
+  isSuperManager: boolean;
+  /**
+   * The Manager portal cards this person may open (and whose requests, actions and emails they get). Every card for
+   * the Super Manager and the developer with manager rights; the ticked cards for a manager; none for anyone else.
+   */
+  cards: readonly CardId[];
   /** Technicians only reach Site Reports, and only the reports they started. */
   isTechnician: boolean;
   /**
@@ -33,9 +41,22 @@ export type ViewAs = (typeof VIEW_AS)[number];
 export const VIEW_AS_LABEL: Record<ViewAs | 'developer', string> = { developer: 'Developer', manager: 'Manager', employee: 'Tally Employee', subcontractor: 'Subcontractor' };
 
 /** The flags a role has, for the developer's View as preview. */
-function previewFlags(v: ViewAs): Pick<SessionUser, 'isDeveloper' | 'isManager' | 'isTechnician'> {
-  return { isDeveloper: false, isManager: v === 'manager', isTechnician: v === 'subcontractor' };
+function previewFlags(v: ViewAs): Pick<SessionUser, 'isDeveloper' | 'isManager' | 'isSuperManager' | 'cards' | 'isTechnician'> {
+  return { isDeveloper: false, isManager: v === 'manager', isSuperManager: false, cards: v === 'manager' ? CARD_IDS : [], isTechnician: v === 'subcontractor' };
 }
+
+export type RoleRow = { is_developer: boolean; is_manager: boolean; is_super_manager: boolean; role: Role; cards_off: string[] | null };
+
+/** The role flags of a signed-in user, from their users row (plus the cards switched off for them). */
+export function roleFlags(row: RoleRow): Pick<SessionUser, 'isDeveloper' | 'isManager' | 'isSuperManager' | 'cards' | 'isTechnician'> {
+  const tech = row.role === 'technician';
+  const all = !tech && (row.is_super_manager || row.is_developer);
+  const cards: readonly CardId[] = tech ? [] : all ? CARD_IDS : row.is_manager ? cardsFrom(row.cards_off) : [];
+  return { isDeveloper: row.is_developer, isManager: !tech && (all || row.is_manager), isSuperManager: !tech && row.is_super_manager, cards, isTechnician: tech };
+}
+
+/** SQL for RoleRow's cards_off, with the users table as u. */
+export const CARDS_OFF_SQL = `COALESCE((SELECT array_agg(card) FROM manager_card_off WHERE user_id = u.id), '{}') AS cards_off`;
 
 /** Requests allowed while previewing as another role: signing out, staying signed in, and switching the view. */
 const PREVIEW_ALLOWED = new Set(['/api/auth/logout', '/api/auth/ping', '/api/auth/view-as']);
@@ -96,8 +117,8 @@ type Lookup = { user: SessionUser | null; idleExpired: boolean };
 async function userFromToken(token: string | undefined): Promise<Lookup> {
   if (!token) return { user: null, idleExpired: false };
   const hash = sha256(token);
-  const row = await one<{ id: string; email: string; name: string; is_developer: boolean; is_manager: boolean; role: Role; view_as: ViewAs | null; expires_at: Date; idle_seconds: number }>(
-    `SELECT u.id, u.email, u.name, u.is_developer, u.is_manager, u.role, s.view_as, s.expires_at, EXTRACT(EPOCH FROM now() - s.last_seen_at)::float8 AS idle_seconds
+  const row = await one<RoleRow & { id: string; email: string; name: string; view_as: ViewAs | null; expires_at: Date; idle_seconds: number }>(
+    `SELECT u.id, u.email, u.name, u.is_developer, u.is_manager, u.is_super_manager, u.role, ${CARDS_OFF_SQL}, s.view_as, s.expires_at, EXTRACT(EPOCH FROM now() - s.last_seen_at)::float8 AS idle_seconds
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active`,
     [hash],
@@ -115,7 +136,7 @@ async function userFromToken(token: string | undefined): Promise<Lookup> {
   if (row.is_developer && row.view_as && (VIEW_AS as readonly string[]).includes(row.view_as)) {
     return { user: { ...base, ...previewFlags(row.view_as), viewAs: row.view_as }, idleExpired: false };
   }
-  return { user: { ...base, isDeveloper: row.is_developer, isManager: hasManagerRights(row), isTechnician: row.role === 'technician', viewAs: null }, idleExpired: false };
+  return { user: { ...base, ...roleFlags(row), viewAs: null }, idleExpired: false };
 }
 
 export function registerAuth(app: FastifyInstance): void {
@@ -207,8 +228,24 @@ export function requireDeveloper(req: FastifyRequest): SessionUser {
   return u;
 }
 
-/** Adding users and changing their access (roles, passwords, disabling): only the manager and the developer (Jandre's rule). */
-export const canManageUsers = (u: SessionUser) => !u.isTechnician && (u.isManager || u.isDeveloper);
+/** May this person open a Manager portal card (and act on and be emailed about what it holds)? */
+export const can = (u: Pick<SessionUser, 'cards' | 'isTechnician'> | null | undefined, card: CardId): boolean => !!u && !u.isTechnician && u.cards.includes(card);
+
+/** For API routes: refuse anyone without the card's right. */
+export function requireCard(req: FastifyRequest, card: CardId): SessionUser {
+  const u = requireStaff(req);
+  if (!can(u, card)) throw new HttpError(403, `You don't have the ${cardLabel(card)} right. The Manager sets this under Manager portal › Manager Portal Rights.`);
+  return u;
+}
+
+/** Sets Manager Portal Rights: the Super Manager, and the developer while they have manager rights. */
+export const canSetRights = (u: SessionUser) => !u.isTechnician && (u.isSuperManager || u.isDeveloper);
+
+/**
+ * Adding users and changing their access (roles, passwords, disabling): the developer, the Super Manager and
+ * managers with the Users right (Jandre's rule, narrowed by Manager Portal Rights).
+ */
+export const canManageUsers = (u: SessionUser) => !u.isTechnician && (u.isDeveloper || can(u, 'users'));
 
 export function requireUserAdmin(req: FastifyRequest): SessionUser {
   const u = requireStaff(req);
@@ -224,9 +261,9 @@ export function requireManager(req: FastifyRequest): SessionUser {
 }
 
 /**
- * The manager has manager rights. For now the developer has them too, so the developer can see and do
- * everything. Switch this off with DEVELOPER_HAS_MANAGER_RIGHTS=false in .env (no code change needed).
+ * Portal Admins, the Manager and the developer reach the Manager portal. The developer always has every right
+ * (Jandre, 11 Dec 2026: "the Developer always has super super rights above all").
  */
-export function hasManagerRights(u: { is_manager: boolean; is_developer: boolean }): boolean {
-  return u.is_manager || (config.developerHasManagerRights && u.is_developer);
+export function hasManagerRights(u: { is_manager: boolean; is_developer: boolean; is_super_manager?: boolean }): boolean {
+  return u.is_manager || !!u.is_super_manager || u.is_developer;
 }

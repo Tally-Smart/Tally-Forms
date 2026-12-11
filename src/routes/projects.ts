@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { requireUser, type SessionUser } from '../auth.js';
+import { can, requireUser, type SessionUser } from '../auth.js';
 import { query } from '../db.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
@@ -23,7 +23,7 @@ function signedIn(req: FastifyRequest, reply: FastifyReply): SessionUser | null 
 
 function requireProjectManager(req: FastifyRequest): SessionUser {
   const u = requireUser(req);
-  if (u.isTechnician || !u.isManager) throw new HttpError(403, 'Only the manager can add or change projects');
+  if (!can(u, 'projects')) throw new HttpError(403, 'Only the manager can add or change projects');
   return u;
 }
 
@@ -65,7 +65,7 @@ export default async function projectRoutes(app: FastifyInstance) {
             )}</tbody></table></div>`
         : html`<p class="muted">${empty}</p>`;
     const body = html`
-      ${user.isManager && !user.isTechnician ? html`<div class="toolbar"><span class="grow"></span><a class="btn btn-ghost" href="/admin/projects">${icon('projects')}All projects &amp; small jobs</a></div>` : ''}
+      ${can(user, 'projects') && !user.isTechnician ? html`<div class="toolbar"><span class="grow"></span><a class="btn btn-ghost" href="/admin/projects">${icon('projects')}All projects &amp; small jobs</a></div>` : ''}
       <p class="hint">Only the projects and small jobs you are on: in charge of, or added to as a contributor. The manager assigns them.</p>
       <div class="stats">
         ${statCard({ value: open.length, label: 'Open', sub: 'projects and small jobs you are on', part: open.length, whole: Math.max(rows.length, 1), tone: open.length ? 'green' : 'grey' })}
@@ -82,7 +82,7 @@ export default async function projectRoutes(app: FastifyInstance) {
   app.get<{ Querystring: { kind?: string; view?: string; q?: string } }>('/admin/projects', async (req, reply) => {
     const user = signedIn(req, reply);
     if (!user) return;
-    if (user.isTechnician || !user.isManager) return reply.redirect('/admin/my-projects');
+    if (user.isTechnician || !can(user, 'projects')) return reply.redirect('/admin/my-projects');
     const kind: Kind = req.query.kind === 'small_job' ? 'small_job' : 'project';
     const view: View = (req.query.view ?? '') in VIEWS ? (req.query.view as View) : 'open';
     const q = (req.query.q ?? '').trim().slice(0, 100);
@@ -200,7 +200,7 @@ export default async function projectRoutes(app: FastifyInstance) {
   app.get<{ Querystring: { kind?: string } }>('/admin/projects/new', async (req, reply) => {
     const user = signedIn(req, reply);
     if (!user) return;
-    if (user.isTechnician || !user.isManager) return reply.redirect('/admin/my-projects');
+    if (user.isTechnician || !can(user, 'projects')) return reply.redirect('/admin/my-projects');
     const kind: Kind = req.query.kind === 'small_job' ? 'small_job' : 'project';
     const body = html`<div class="toolbar"><a class="btn btn-ghost" href="/admin/projects?kind=${kind}">← ${KINDS[kind]}</a></div>${editForm(null, kind, await people())}`;
     return sendPage(reply, adminPage({ title: `New ${KIND_ONE[kind].toLowerCase()}`, kicker: 'Projects & small jobs', active: 'manager', user, body }));
@@ -210,7 +210,7 @@ export default async function projectRoutes(app: FastifyInstance) {
   app.get<{ Params: { id: string } }>('/admin/projects/:id/edit', async (req, reply) => {
     const user = signedIn(req, reply);
     if (!user) return;
-    if (user.isTechnician || !user.isManager) return reply.redirect(`/admin/projects/${encodeURIComponent(req.params.id)}`);
+    if (user.isTechnician || !can(user, 'projects')) return reply.redirect(`/admin/projects/${encodeURIComponent(req.params.id)}`);
     const p = await getProject(req.params.id);
     if (!p) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/projects">Projects &amp; small jobs</a></p>');
     const ref = reference(p);
@@ -232,7 +232,7 @@ export default async function projectRoutes(app: FastifyInstance) {
     const ref = reference(p);
     const onIt = p.lead_id === user.id || p.members.some((m) => m.id === user.id);
     const back = html`<a class="btn btn-ghost" href="/admin/my-projects">← ${user.isTechnician ? 'My projects' : 'Projects'}</a>`;
-    const body = html`<div class="toolbar">${back}<span class="grow"></span>${user.isManager && !user.isTechnician ? html`<a class="btn btn-ghost" href="/admin/projects/${p.id}/edit">${icon('edit')}Edit details &amp; people (Manager portal)</a>` : ''}</div>
+    const body = html`<div class="toolbar">${back}<span class="grow"></span>${can(user, 'projects') && !user.isTechnician ? html`<a class="btn btn-ghost" href="/admin/projects/${p.id}/edit">${icon('edit')}Edit details &amp; people (Manager portal)</a>` : ''}</div>
       <div class="info">
         <div><span>Type</span><b>${KIND_ONE[p.kind]}</b><small>${ref}</small></div>
         <div><span>Status</span>${statusPill(p.status)}</div>

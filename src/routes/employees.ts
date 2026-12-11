@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { requireManager, requireStaff, type SessionUser } from '../auth.js';
+import { can, requireCard, requireStaff, type SessionUser } from '../auth.js';
 import { query } from '../db.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
@@ -119,15 +119,15 @@ export default async function employeeRoutes(app: FastifyInstance) {
   app.get('/admin/employees', async (req, reply) => {
     const user = staffPageUser(req, reply);
     if (!user) return;
-    if (!user.isManager) return reply.redirect('/admin/portal');
+    if (!can(user, 'employees')) return reply.redirect('/admin/portal');
     const year = Number(todaySA().slice(0, 4));
     const rows = (
       await query<{
-        id: string; name: string; email: string; is_manager: boolean; is_developer: boolean;
+        id: string; name: string; email: string; is_manager: boolean; is_super_manager: boolean; is_developer: boolean;
         info: Info | null; info_updated_at: Date | null; info_updated_by: string | null; info_updated_by_name: string | null; leave_days_left: string | null; leave_days_updated_at: Date | null; leave_days_updated_by: string | null;
         taken: number; review: number;
       }>(
-        `SELECT u.id, u.name, u.email, u.is_manager, u.is_developer,
+        `SELECT u.id, u.name, u.email, u.is_manager, u.is_super_manager, u.is_developer,
                 p.info, p.info_updated_at, p.info_updated_by, p.info_updated_by_name, p.leave_days_left, p.leave_days_updated_at, p.leave_days_updated_by,
                 coalesce((SELECT sum(days) FROM leave_requests l WHERE l.user_id = u.id AND l.status = 'accepted' AND extract(year FROM l.off_start) = $1), 0)::int AS taken,
                 coalesce((SELECT sum(days) FROM leave_requests l WHERE l.user_id = u.id AND l.status = 'in_review'), 0)::int AS review
@@ -157,7 +157,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
       return html`<details class="card emp" data-name="${e.name.toLowerCase()} ${e.email}">
         <summary class="emp-h">
           <span class="av big">${e.name.trim().charAt(0).toUpperCase()}</span>
-          <span class="emp-who"><b>${e.name}</b>${e.is_manager ? html` <span class="pill mgr">Manager</span>` : ''}${e.is_developer ? html` <span class="pill dev">Developer</span>` : ''}
+          <span class="emp-who"><b>${e.name}</b>${e.is_super_manager ? html` <span class="pill mgr">Manager</span>` : ''}${e.is_manager ? html` <span class="pill mgr">Portal Admin</span>` : ''}${e.is_developer ? html` <span class="pill dev">Developer</span>` : ''}
             <small class="muted">${e.email}${info.cell ? html` · ${info.cell}` : ''}</small></span>
           <span class="emp-days" title="Leave days left"><b class="${b.left !== null && b.left < 0 ? 'neg' : ''}">${b.left === null ? '—' : fmtDays(b.left)}</b><small>days left</small></span>
           ${passports.length ? (passOk ? '' : html`<span class="pill bad" title="Passport copy">Passport expired</span>`) : html`<span class="pill" title="Passport copy">No passport</span>`}
@@ -214,7 +214,7 @@ b.addEventListener('click',function(){var o=b.dataset.open==='1';document.queryS
   app.get<{ Params: { id: string } }>('/admin/employees/:id/profile', async (req, reply) => {
     const user = staffPageUser(req, reply);
     if (!user) return;
-    if (!user.isManager) return reply.redirect('/admin/portal');
+    if (!can(user, 'employees')) return reply.redirect('/admin/portal');
     const e = await employeeOf(req.params.id);
     if (!e) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Employee not found</h1><p><a href="/admin/employees">Employees</a></p>');
     return sendPage(reply, await profilePage(user, { portal: 'Employees', href: '/admin/employees', api: `/api/admin/employees/${e.id}/profile`, active: 'manager', target: e }));
@@ -222,7 +222,7 @@ b.addEventListener('click',function(){var o=b.dataset.open==='1';document.queryS
 
   app.post<{ Params: { id: string } }>('/api/admin/employees/:id/profile', async (req) => {
     const me = requireStaff(req);
-    if (!me.isManager) throw new HttpError(403, 'Only the manager can change another employee\'s personal information');
+    if (!can(me, 'employees')) throw new HttpError(403, 'Only the manager can change another employee\'s personal information');
     const e = await employeeOf(req.params.id);
     if (!e) throw new HttpError(404, 'Employee not found');
     const r = cleanInfo(req.body);
@@ -234,7 +234,7 @@ b.addEventListener('click',function(){var o=b.dataset.open==='1';document.queryS
   });
 
   app.post<{ Params: { id: string } }>('/api/admin/employees/:id/leave-days', async (req) => {
-    const me = requireManager(req);
+    const me = requireCard(req, 'employees');
     if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) throw new HttpError(404, 'Employee not found');
     const u = (await query<{ id: string; name: string }>(`SELECT id, name FROM users WHERE id = $1 AND role = 'user'`, [req.params.id])).rows[0];
     if (!u) throw new HttpError(404, 'Employee not found');

@@ -601,7 +601,7 @@ export function claimMail(c: SlipRow, kind: ClaimMailKind, link: string) {
 
 /** Email the manager (new, cancelled) or the employee (decision). Returns sent / not_configured / no_address / failed. */
 export async function emailClaim(c: SlipRow, kind: ClaimMailKind, log: (e: unknown, m: string) => void): Promise<string> {
-  const to = kind === 'decided' ? [c.employee_email].filter(Boolean) : await managerEmails();
+  const to = kind === 'decided' ? [c.employee_email].filter(Boolean) : await managerEmails('claims');
   if (!to.length) return 'no_address';
   if (!mailConfigured()) return 'not_configured';
   try {

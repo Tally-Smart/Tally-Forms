@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { requireUser, type SessionUser } from '../auth.js';
+import { can, requireUser, type SessionUser } from '../auth.js';
 import { query } from '../db.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
@@ -71,7 +71,7 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
   app.get('/admin/subcontractor', async (req, reply) => {
     const user = techUser(req, reply);
     if (!user) return;
-    const [p, certs, mgr, docMap] = await Promise.all([getProfile(user.id), listCerts(user.id), listManagers(), listDocs([user.id])]);
+    const [p, certs, mgr, docMap] = await Promise.all([getProfile(user.id), listCerts(user.id), listManagers('subcontractors'), listDocs([user.id])]);
     const docs = docMap.get(user.id) ?? [];
     const own = (k: OwnKind) => docs.filter((d) => d.kind === k);
     const ownPills = (k: OwnKind) => {
@@ -182,7 +182,7 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
     const user = req.user;
     if (!user) return toLogin(req, reply);
     const c = await getCert(req.params.id);
-    if (!c || !(c.user_id === user.id || (user.isManager && !user.isTechnician))) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1>');
+    if (!c || !(c.user_id === user.id || (can(user, 'subcontractors') && !user.isTechnician))) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1>');
     return reply
       .type('application/pdf')
       .header('content-disposition', `inline; filename="${c.file_name.replace(/[^\w .()-]/g, '')}"`)
@@ -195,7 +195,7 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
     const user = req.user;
     if (!user) return toLogin(req, reply);
     if (user.isTechnician) return reply.redirect('/admin/site-reports');
-    if (!user.isManager) return reply.redirect('/admin/portal');
+    if (!can(user, 'subcontractors')) return reply.redirect('/admin/portal');
 
     const rows = (
       await query<{ id: string; name: string; email: string; active: boolean; info: Info | null; info_updated_at: Date | null }>(

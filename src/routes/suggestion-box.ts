@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { z } from 'zod';
-import { requireStaff } from '../auth.js';
+import { can, requireStaff } from '../auth.js';
 import { query } from '../db.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
@@ -45,7 +45,7 @@ export default async function suggestionBoxRoutes(app: FastifyInstance) {
   app.get('/admin/portal/suggestion-box', async (req, reply) => {
     const user = staffPageUser(req, reply);
     if (!user) return;
-    const managers = await listManagers();
+    const managers = await listManagers('suggestion_box');
     const mine = (await query<BoxRow>(`SELECT ${LIST_SELECT} WHERE s.user_id = $1 ORDER BY s.created_at DESC LIMIT 200`, [user.id])).rows;
     const mgrName = joinNames(managers.map((m) => m.name));
     const body = html`
@@ -93,7 +93,7 @@ export default async function suggestionBoxRoutes(app: FastifyInstance) {
   app.get<{ Querystring: { view?: string; q?: string; page?: string } }>('/admin/suggestion-box', async (req, reply) => {
     const user = staffPageUser(req, reply);
     if (!user) return;
-    if (!user.isManager) return reply.redirect('/admin/portal/suggestion-box');
+    if (!can(user, 'suggestion_box')) return reply.redirect('/admin/portal/suggestion-box');
     const view: View = (req.query.view ?? '') in VIEWS ? (req.query.view as View) : 'open';
     const q = (req.query.q ?? '').trim().slice(0, 100);
     const page = Math.max(1, Number.parseInt(req.query.page ?? '1', 10) || 1);
@@ -163,15 +163,15 @@ export default async function suggestionBoxRoutes(app: FastifyInstance) {
     if (!user) return;
     const s = await getSuggestion(req.params.id);
     const mine = !!s && s.user_id === user.id;
-    if (!s || !(mine || user.isManager)) return notFound(reply);
-    if (user.isManager && !mine) await markSeen(s.id);
-    const [list, managers] = await Promise.all([comments(s.id), listManagers()]);
+    if (!s || !(mine || can(user, 'suggestion_box'))) return notFound(reply);
+    if (can(user, 'suggestion_box') && !mine) await markSeen(s.id);
+    const [list, managers] = await Promise.all([comments(s.id), listManagers('suggestion_box')]);
     const ref = reference(s.number);
     // The manager (and the developer with manager rights) never sees an anonymous sender's name. The sender sees their own.
     const from = mine ? html`<b>You</b>${s.anonymous ? html`<small>Sent anonymously: ${managers.length > 1 ? "the managers don't" : "the manager doesn't"} see your name</small>` : html`<small>${s.employee_email}</small>`}` : s.anonymous ? html`<b>${ANONYMOUS}</b><small>The sender chose to hide their name</small>` : html`<b>${s.employee_name}</b><small>${s.employee_email}</small>`;
     const who = s.anonymous ? 'the sender' : s.employee_name.split(' ')[0];
 
-    const commentForm = user.isManager
+    const commentForm = can(user, 'suggestion_box')
       ? html`<form data-api="/api/admin/suggestion-box/${s.id}/comment" data-done="reload" data-ok="Saved" class="stack-form">
           <label class="fld"><span>Status</span><select name="status">${(Object.keys(STATUSES) as BoxStatus[]).map((k) => html`<option value="${k}" ${k === s.status ? 'selected' : ''}>${STATUSES[k]}</option>`)}</select></label>
           <label class="fld"><span>Comment to ${who} (optional)</span><textarea name="body" rows="5" maxlength="3000" placeholder="e.g. Thanks, good idea. We'll try it from next month."></textarea></label>
@@ -183,7 +183,7 @@ export default async function suggestionBoxRoutes(app: FastifyInstance) {
 
     const body = html`
       <div class="toolbar">
-        ${user.isManager && !mine ? html`<a class="btn btn-ghost" href="/admin/suggestion-box">← Suggestion box</a>` : html`<a class="btn btn-ghost" href="/admin/portal/suggestion-box">← My suggestions</a>`}
+        ${can(user, 'suggestion_box') && !mine ? html`<a class="btn btn-ghost" href="/admin/suggestion-box">← Suggestion box</a>` : html`<a class="btn btn-ghost" href="/admin/portal/suggestion-box">← My suggestions</a>`}
       </div>
       <div class="sugg-cols">
         <div>
@@ -210,12 +210,12 @@ export default async function suggestionBoxRoutes(app: FastifyInstance) {
         </div>
         <aside>
           <section class="card tracker">
-            <div class="card-h"><h2>${user.isManager ? 'Reply' : 'Status'}</h2><span class="right">${boxPill(s.status)}</span></div>
+            <div class="card-h"><h2>${can(user, 'suggestion_box') ? 'Reply' : 'Status'}</h2><span class="right">${boxPill(s.status)}</span></div>
             ${commentForm}
           </section>
         </aside>
       </div>`;
-    return sendPage(reply, adminPage({ title: `${ref} · ${s.title}`, kicker: user.isManager && !mine ? 'Suggestion box' : 'Employee portal', active: user.isManager && !mine ? 'manager' : 'portal', user, body }));
+    return sendPage(reply, adminPage({ title: `${ref} · ${s.title}`, kicker: can(user, 'suggestion_box') && !mine ? 'Suggestion box' : 'Employee portal', active: can(user, 'suggestion_box') && !mine ? 'manager' : 'portal', user, body }));
   });
 
   // ------------------------------------------------------------------ API
@@ -224,7 +224,7 @@ export default async function suggestionBoxRoutes(app: FastifyInstance) {
     const input = check(newSuggestionSchema, req.body);
     const s = await createSuggestion(input, user);
     const mail = await emailBox(s, 'new', logError);
-    const managers = await listManagers();
+    const managers = await listManagers('suggestion_box');
     // An anonymous suggestion is logged as "System" so the audit log doesn't give the sender away.
     await audit(s.anonymous ? null : req, { action: 'suggestion_box.create', summary: `${s.anonymous ? `Anonymous suggestion ${reference(s.number)} was posted` : `${user.name} posted suggestion ${reference(s.number)}`} in the suggestion box. Manager email: ${mail}` });
     return { ok: true, id: s.id, reference: reference(s.number), email: mail, message: emailNote(mail, managersLabel(managers, 'manager')) };
@@ -232,7 +232,7 @@ export default async function suggestionBoxRoutes(app: FastifyInstance) {
 
   app.post<{ Params: { id: string } }>('/api/admin/suggestion-box/:id/comment', async (req) => {
     const user = requireStaff(req);
-    if (!user.isManager) throw new HttpError(403, 'Only the manager can comment on suggestions');
+    if (!can(user, 'suggestion_box')) throw new HttpError(403, 'Only the manager can comment on suggestions');
     const s = await getSuggestion(req.params.id);
     if (!s) throw new HttpError(404, 'Suggestion not found');
     const input = check(commentSchema, req.body);

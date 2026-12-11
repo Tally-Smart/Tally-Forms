@@ -41,7 +41,6 @@ services:
       ADMIN_NAME: ${ADMIN_NAME:-Administrator}
       DEVELOPER_EMAIL: ${DEVELOPER_EMAIL:-}
       MANAGER_EMAIL: ${MANAGER_EMAIL:-}
-      DEVELOPER_HAS_MANAGER_RIGHTS: ${DEVELOPER_HAS_MANAGER_RIGHTS:-}
       # Add-ons: ADDON_TASKS=off leaves the Tasks add-on out completely (see .env.example).
       ADDON_TASKS: ${ADDON_TASKS:-on}
       SMTP_HOST: ${SMTP_HOST:-}

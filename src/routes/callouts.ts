@@ -1,6 +1,6 @@
 import { COMPANIES, companyOf, formPath, getCompany } from '../companies.js';
 import type { FastifyInstance } from 'fastify';
-import { requireUser } from '../auth.js';
+import { can, requireUser } from '../auth.js';
 import { one, query } from '../db.js';
 import { callout, URGENCIES } from '../forms/callout.js';
 import { displayValue } from '../forms/validate.js';
@@ -132,7 +132,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
       </div>
       ${formTabs(FORMS, callout.slug, formCounts)}
       <p class="hint">Callouts clients log from the public links, one per group company (${COMPANIES.map((g, i) => html`${i ? ', ' : ''}<a href="${formPath(g.id, callout.slug)}" target="_blank" rel="noopener">${g.name}</a>`)}).
-        ${recipients.length ? html`New callouts are emailed to ${recipients.join(', ')}.` : html`<b>No one is notified of new callouts yet:</b> ${user.isManager ? html`add people under <a href="/admin/form-settings">Manager portal › Form settings</a>.` : 'ask the manager to add people under Manager portal › Form settings.'}`}
+        ${recipients.length ? html`New callouts are emailed to ${recipients.join(', ')}.` : html`<b>No one is notified of new callouts yet:</b> ${can(user, 'form_settings') ? html`add people under <a href="/admin/form-settings">Manager portal › Form settings</a>.` : 'ask the manager to add people under Manager portal › Form settings.'}`}
         The client is emailed when the callout is received, scheduled and completed.</p>
       <div class="tabs sub" aria-label="Callout status">${(Object.keys(VIEWS) as View[]).map(
         (v) => html`<a href="${qs({ view: v, page: '1' })}" class="${v === view ? 'on' : ''}">${VIEWS[v].label}<i>${viewCount[v]}</i></a>`,

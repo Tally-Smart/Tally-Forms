@@ -42,8 +42,6 @@ export const config = {
   developerEmail: str('DEVELOPER_EMAIL', 'jandre@tallysolutions.co.za').trim().toLowerCase(),
   /** The one backend user who accepts or denies leave. Used only while nobody is the manager. */
   managerEmail: str('MANAGER_EMAIL', 'jandre@tallysolutions.co.za').trim().toLowerCase(),
-  /** The developer also gets every manager right (Leave, Employees, accept/deny). Temporary; set false to turn off. */
-  developerHasManagerRights: bool('DEVELOPER_HAS_MANAGER_RIGHTS', true),
   logLevel: str('LOG_LEVEL', 'info'),
   /** PDFs and the Excel workbook. A Docker volume in production. */
   dataDir: str('DATA_DIR', root('data/')),

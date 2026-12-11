@@ -87,7 +87,7 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
     "My projects" for technicians), only what they are on, read-only. No emails. Refs PRJ-001 / SJ-001.
   - Upcoming birthdays (Employee portal card): employees and technicians with a birthday in the next 30 days, from the
     date of birth they entered under Personal information. Name and day/month only, never the year or age.
-  - Manager portal (`/admin/manager`, manager only; the developer too while `DEVELOPER_HAS_MANAGER_RIGHTS` is on) – cards
+  - Manager portal (`/admin/manager`, the Manager, Portal Admins (cards ticked under Manager Portal Rights) and the developer, who always has every right) – cards
     for **Employees**, **Subcontractors**, **Leave requests**, **Overtime requests** and **Suggestion box**, with how many are waiting.
   - Subcontractor portal (`/admin/subcontractor`, technicians only, instead of the Employee portal: no leave or overtime) –
     **Personal information** (same card as employees) and **Certification**: upload PDF certificates (10 MB each, up to 50)
