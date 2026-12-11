@@ -74,18 +74,28 @@ export async function setSuperManager(userId: string | null): Promise<void> {
 export const EMAIL_CARDS: readonly CardId[] = ['leave', 'overtime', 'claims', 'suggestion_box'];
 export const sendsEmail = (c: CardId) => EMAIL_CARDS.includes(c);
 
-/** The Super Manager's own choice of addresses per card (cards not listed use the default). */
-export async function customCardEmails(): Promise<Map<CardId, string[]>> {
-  const rows = (await query<{ card: string; emails: string[] }>('SELECT card, emails FROM manager_card_email')).rows;
-  return new Map(rows.filter((r) => isCardId(r.card)).map((r) => [r.card as CardId, r.emails]));
+export type Recipient = { id: string; name: string; email: string };
+
+/** The users each card's emails go to (active users only). A card that isn't listed emails nobody. */
+export async function cardRecipients(): Promise<Map<CardId, Recipient[]>> {
+  const rows = (
+    await query<Recipient & { card: string }>(
+      `SELECT r.card, u.id, u.name, u.email FROM manager_card_recipient r JOIN users u ON u.id = r.user_id WHERE u.active ORDER BY u.name`,
+    )
+  ).rows;
+  const m = new Map<CardId, Recipient[]>();
+  for (const { card, ...r } of rows) if (isCardId(card)) (m.get(card) ?? m.set(card, []).get(card)!).push(r);
+  return m;
 }
 
-/** Set (or with null, go back to the default for) one card's email addresses. */
-export async function setCardEmails(card: CardId, emails: string[] | null): Promise<void> {
-  if (emails === null) await query('DELETE FROM manager_card_email WHERE card = $1', [card]);
-  else
-    await query(
-      `INSERT INTO manager_card_email (card, emails) VALUES ($1, $2) ON CONFLICT (card) DO UPDATE SET emails = EXCLUDED.emails, updated_at = now()`,
-      [card, emails],
-    );
+/** Replace one card's list of email recipients (Tally Employees only). */
+export async function setCardRecipients(card: CardId, userIds: readonly string[]): Promise<void> {
+  await tx(async (c) => {
+    await c.query('DELETE FROM manager_card_recipient WHERE card = $1', [card]);
+    if (userIds.length)
+      await c.query(
+        `INSERT INTO manager_card_recipient (card, user_id) SELECT $1, u.id FROM users u WHERE u.id = ANY($2::uuid[]) AND u.active AND u.role = 'user' ON CONFLICT DO NOTHING`,
+        [card, userIds],
+      );
+  });
 }

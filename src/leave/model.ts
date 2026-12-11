@@ -1,4 +1,4 @@
-import { customCardEmails, type CardId } from '../managers/rights.js';
+import { cardRecipients, type CardId } from '../managers/rights.js';
 import ExcelJS from 'exceljs';
 import { z } from 'zod';
 import { config } from '../config.js';
@@ -439,18 +439,12 @@ export function managersLabel(list: Pick<Manager, 'name'>[], fallback = 'the man
   return `${joinNames(list.map((m) => m.name))} (${list.length === 1 ? 'manager' : 'managers'})`;
 }
 
-/** The addresses a card's emails go to by default: the Super Manager and the managers ticked for it. */
-export async function defaultCardEmails(card: CardId): Promise<string[]> {
-  return [...new Set((await listManagers(card)).map((m) => m.email).filter(Boolean))];
-}
-
 /**
- * Who gets a card's emails (new requests, edits and cancellations): the addresses the Super Manager set for the
- * card under Manager Portal Rights, or else the default above.
+ * Who gets a card's emails (new requests, edits and cancellations): only the users the Manager listed for that card
+ * under Manager Portal Rights. Nobody by default, not even the Manager (Jandre, 11 Dec 2026).
  */
 export async function managerEmails(card: CardId): Promise<string[]> {
-  const custom = (await customCardEmails()).get(card);
-  return custom?.length ? custom : defaultCardEmails(card);
+  return [...new Set(((await cardRecipients()).get(card) ?? []).map((r) => r.email).filter(Boolean))];
 }
 
 // ------------------------------------------------------------------ emails
