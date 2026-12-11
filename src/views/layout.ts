@@ -1,4 +1,4 @@
-import type { SessionUser } from '../auth.js';
+import { VIEW_AS_LABEL, type SessionUser } from '../auth.js';
 import { config } from '../config.js';
 import { html, raw, type Raw } from '../lib/html.js';
 import { addonTabsFor } from '../addons/state.js';
@@ -117,20 +117,39 @@ ${THEME_SCRIPT}
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/admin.css">`;
 
+/** Developer only: the "View as" switch beside their name (Developer, Manager, Tally Employee, Subcontractor). */
+function viewAsSwitch(u: SessionUser): Raw | string {
+  if (!u.realDeveloper) return '';
+  const current = u.viewAs ?? 'developer';
+  return html`<label class="view-as${u.viewAs ? ' on' : ''}" title="See the portal as each role sees it (preview only)"><span>View as</span>
+    <select data-view-as aria-label="View the portal as">${(['developer', 'manager', 'employee', 'subcontractor'] as const).map(
+      (v) => html`<option value="${v}"${v === current ? raw(' selected') : ''}>${VIEW_AS_LABEL[v]}</option>`,
+    )}</select></label>`;
+}
+
+/** Shown under the top bar while the developer previews another role. */
+function viewAsBanner(u: SessionUser): Raw | string {
+  if (!u.viewAs) return '';
+  return html`<div class="view-as-banner" role="status"><span><b>Preview: ${VIEW_AS_LABEL[u.viewAs]} view.</b> You see the portal as a ${VIEW_AS_LABEL[u.viewAs]} would, with your own records. Nothing can be submitted or changed.</span>
+    <button type="button" class="btn btn-quiet sm" data-view-as-back>Back to Developer</button></div>`;
+}
+
 export function adminPage(opts: { title: string; active: string; user: SessionUser; body: Raw; kicker?: string; scripts?: string[] }): string {
   // data-idle-minutes switches on the idle sign-out in admin.js (warning first, then sign out).
-  return html`<!DOCTYPE html><html lang="en"><head>${HEAD(opts.title)}</head><body data-idle-minutes="${config.sessionIdleMinutes}">
+  return html`<!DOCTYPE html><html lang="en"><head>${HEAD(opts.title)}</head><body data-idle-minutes="${config.sessionIdleMinutes}"${opts.user.viewAs ? raw(` data-preview="${opts.user.viewAs}"`) : ''}>
 <header class="bar-top">
   <a class="logo" href="${opts.user.isTechnician ? '/admin/site-reports' : '/admin'}"><img src="/assets/tally-icon.png" alt=""><span><b>Tally</b> Portal</span></a>
   <nav class="nav">${navFor(opts.user).map((n) => n.iconOnly
       ? html`<a href="${n.href}" class="ico-only ${n.id === opts.active ? 'on' : ''}" title="${n.label}" aria-label="${n.label}">${icon(n.id)}</a>`
       : html`<a href="${n.href}" class="${n.id === opts.active ? 'on' : ''}">${n.svg ? addonIcon(n.svg) : icon(n.id)}${n.label}</a>`)}</nav>
   <div class="me">
+    ${viewAsSwitch(opts.user)}
     <a class="who" href="/admin/account" title="Your account"><span class="av">${opts.user.name.trim().charAt(0).toUpperCase()}</span>${opts.user.name}${opts.user.isTechnician ? html` <span class="pill tech">Subcontractor</span>` : ''}</a>
     <button type="button" class="btn btn-quiet sm" data-install hidden title="Install Tally Portal as an app on this computer">Install app</button>
     <button type="button" class="btn btn-quiet sm" data-api="/api/auth/logout" data-done="/admin/login">Sign out</button>
   </div>
 </header>
+${viewAsBanner(opts.user)}
 <main class="main">
   <div class="page-h"><span class="kicker">${opts.kicker ?? 'Tally Portal'}</span><h1>${opts.title}</h1></div>
   ${opts.body}

@@ -651,3 +651,14 @@ label.slip-nocheck,.slip-form label.check,.holders label.check{display:flex;alig
 .shot.kept figcaption::after{content:' · saved';color:var(--ok)}
 .pay-row{display:flex;flex-direction:column;gap:8px;align-items:flex-start;margin-top:12px;padding-top:12px;border-top:1px solid var(--line-2)}
 a.shot{display:block;text-decoration:none;color:inherit}
+
+/* Developer "View as" switch (top bar) and the preview banner under it */
+.view-as{display:inline-flex;align-items:center;gap:6px;color:#B9B9C0;font-size:12px;font-weight:600}
+.view-as select{background:var(--bar-2);color:#fff;border:1px solid #3A3A40;border-radius:8px;padding:5px 8px;font:600 12.5px inherit;font-family:inherit;cursor:pointer}
+.view-as select:hover,.view-as select:focus{border-color:var(--red-bright);outline:none}
+.view-as.on select{border-color:#F5B83D;color:#FFD27A}
+.view-as-banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center;padding:9px 20px;background:#FFF4D6;color:#5C4300;border-bottom:1px solid #F0D58A;font-size:13.5px;text-align:center}
+.view-as-banner .btn{color:#5C4300;border:1px solid #D9B65A;background:transparent}
+:root[data-theme="dark"] .view-as-banner{background:#3A2E10;color:#FFE3A1;border-bottom-color:#5C4A1A}
+:root[data-theme="dark"] .view-as-banner .btn{color:#FFE3A1;border-color:#7A6326}
+@media (max-width:700px){.view-as span{display:none}}
