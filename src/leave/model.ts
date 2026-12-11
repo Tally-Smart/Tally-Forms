@@ -1,3 +1,4 @@
+import { customCardEmails, type CardId } from '../managers/rights.js';
 import ExcelJS from 'exceljs';
 import { z } from 'zod';
 import { config } from '../config.js';
@@ -377,10 +378,17 @@ export async function setManager(userId: string, on: boolean): Promise<void> {
     if (on && !cur.includes(userId) && cur.length >= MAX_MANAGERS) {
       throw new ManagerLimitError(`There are already ${MAX_MANAGERS} managers. Remove one first.`);
     }
-    if (!on && cur.includes(userId) && cur.length <= 1) {
+    // At least one manager, unless there is a Super Manager (who holds every right).
+    const hasSuper = (await c.query('SELECT 1 FROM users WHERE is_super_manager AND active')).rowCount;
+    if (!on && cur.includes(userId) && cur.length <= 1 && !hasSuper) {
       throw new ManagerLimitError('There must always be at least one manager. Add another manager first.');
     }
+    if (on && (await c.query('SELECT 1 FROM users WHERE id = $1 AND is_super_manager', [userId])).rowCount) {
+      throw new ManagerLimitError('This user is the Super Manager, who already has every right.');
+    }
     await c.query('UPDATE users SET is_manager = $2, updated_at = now() WHERE id = $1', [userId, on]);
+    // A new manager starts with every card ticked; one who steps down loses their ticks.
+    await c.query('DELETE FROM manager_card_off WHERE user_id = $1', [userId]);
   });
 }
 
@@ -388,7 +396,7 @@ export class ManagerLimitError extends Error {}
 
 /** If nobody is a manager yet, give the role to MANAGER_EMAIL's account (when it exists). */
 export async function ensureManager(log?: (m: string) => void): Promise<void> {
-  if (await one('SELECT 1 FROM users WHERE is_manager')) return;
+  if (await one('SELECT 1 FROM users WHERE is_manager OR is_super_manager')) return;
   const email = config.managerEmail;
   if (!email) return;
   const u = await one<{ id: string; name: string }>(`SELECT id, name FROM users WHERE email = $1 AND active AND role = 'user'`, [email]);
@@ -401,9 +409,22 @@ export async function ensureManager(log?: (m: string) => void): Promise<void> {
   log?.(`${u.name} (${email}) is a manager.`);
 }
 
-/** All active managers (1 to 3), by name. */
-export async function listManagers(): Promise<Manager[]> {
-  return (await query<Manager>('SELECT id, name, email FROM users WHERE is_manager AND active ORDER BY name')).rows;
+/**
+ * All active managers (up to 3), by name. With a card: the people who hold that card's right, i.e. the Super
+ * Manager first and then the managers ticked for it (Manager Portal Rights). If nobody holds it, every manager
+ * and the Super Manager, so a request is never left without someone to decide it.
+ */
+export async function listManagers(card?: CardId): Promise<Manager[]> {
+  if (!card) return (await query<Manager>('SELECT id, name, email FROM users WHERE is_manager AND active ORDER BY name')).rows;
+  const all = (
+    await query<Manager & { off: boolean }>(
+      `SELECT u.id, u.name, u.email, EXISTS (SELECT 1 FROM manager_card_off o WHERE o.user_id = u.id AND o.card = $1) AND NOT u.is_super_manager AS off
+         FROM users u WHERE (u.is_manager OR u.is_super_manager) AND u.active AND u.role = 'user' ORDER BY u.is_super_manager DESC, u.name`,
+      [card],
+    )
+  ).rows;
+  const holders = all.filter((m) => !m.off);
+  return (holders.length ? holders : all).map(({ id, name, email }) => ({ id, name, email }));
 }
 
 /** "Cobus", "Cobus and Jandre", "Anna, Cobus and Jandre"; the fallback when there are none. */
@@ -418,9 +439,18 @@ export function managersLabel(list: Pick<Manager, 'name'>[], fallback = 'the man
   return `${joinNames(list.map((m) => m.name))} (${list.length === 1 ? 'manager' : 'managers'})`;
 }
 
-/** Email addresses of all active managers (for new requests, edits and cancellations). */
-export async function managerEmails(): Promise<string[]> {
-  return (await listManagers()).map((m) => m.email).filter(Boolean);
+/** The addresses a card's emails go to by default: the Super Manager and the managers ticked for it. */
+export async function defaultCardEmails(card: CardId): Promise<string[]> {
+  return [...new Set((await listManagers(card)).map((m) => m.email).filter(Boolean))];
+}
+
+/**
+ * Who gets a card's emails (new requests, edits and cancellations): the addresses the Super Manager set for the
+ * card under Manager Portal Rights, or else the default above.
+ */
+export async function managerEmails(card: CardId): Promise<string[]> {
+  const custom = (await customCardEmails()).get(card);
+  return custom?.length ? custom : defaultCardEmails(card);
 }
 
 // ------------------------------------------------------------------ emails
@@ -485,7 +515,7 @@ export function leaveMail(l: LeaveRow, kind: LeaveMailKind, link: string, change
 
 /** Send a leave email. Returns sent / failed / not_configured / no_address. Never throws. */
 export async function emailLeave(l: LeaveRow, kind: LeaveMailKind, pdf: { name: string; bytes: Buffer } | null, log: (e: unknown, m: string) => void, changes = ''): Promise<string> {
-  const to = kind === 'decided' || kind === 'manager_edited' ? [l.employee_email].filter(Boolean) : await managerEmails();
+  const to = kind === 'decided' || kind === 'manager_edited' ? [l.employee_email].filter(Boolean) : await managerEmails('leave');
   if (!to.length) return 'no_address';
   if (!mailConfigured()) return 'not_configured';
   try {

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { SESSION_COOKIE, VIEW_AS, VIEW_AS_LABEL, createSession, destroySession, hasManagerRights, idleMinutesText, requireUser } from '../auth.js';
+import { SESSION_COOKIE, VIEW_AS, VIEW_AS_LABEL, createSession, destroySession, CARDS_OFF_SQL, roleFlags, idleMinutesText, requireUser } from '../auth.js';
 import { config } from '../config.js';
 import { one, query } from '../db.js';
 import { audit } from '../lib/audit.js';
@@ -17,7 +17,7 @@ export default async function authRoutes(app: FastifyInstance) {
   app.post('/api/auth/login', async (req, reply) => {
     const body = parse(z.object({ email: z.string().trim().toLowerCase().min(1), password: z.string().min(1) }), req.body);
     if (failures.count(req.ip) >= FAIL_LIMIT) throw new HttpError(429, 'Too many failed sign-in attempts. Wait 15 minutes and try again.');
-    const user = await one('SELECT id, name, password_hash, active, is_developer, is_manager, role FROM users WHERE email = $1', [body.email]);
+    const user = await one(`SELECT u.id, u.name, u.password_hash, u.active, u.is_developer, u.is_manager, u.is_super_manager, u.role, ${CARDS_OFF_SQL} FROM users u WHERE u.email = $1`, [body.email]);
     const ok = await verifyPassword(body.password, user?.password_hash ?? DUMMY_HASH);
     if (!user || !ok || !user.active) {
       failures.hit(req.ip);
@@ -27,7 +27,7 @@ export default async function authRoutes(app: FastifyInstance) {
     failures.reset(req.ip);
     await createSession(req, reply, user.id);
     await query('UPDATE users SET last_login_at = now() WHERE id = $1', [user.id]);
-    req.user = { id: user.id, email: body.email, name: user.name, isDeveloper: user.is_developer, isManager: hasManagerRights(user), isTechnician: user.role === 'technician', viewAs: null, realDeveloper: user.is_developer };
+    req.user = { id: user.id, email: body.email, name: user.name, ...roleFlags(user), viewAs: null, realDeveloper: user.is_developer };
     await audit(req, { action: 'auth.login', summary: `${user.name} signed in` });
     return { ok: true };
   });

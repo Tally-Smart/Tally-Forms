@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { z } from 'zod';
-import { requireManager, requireStaff, type SessionUser } from '../auth.js';
+import { can, requireCard, requireStaff, type SessionUser } from '../auth.js';
 import { query } from '../db.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
@@ -30,7 +30,7 @@ function check<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> {
   return r.data;
 }
 
-const canSee = (user: SessionUser, o: OvertimeRow) => user.isManager || o.user_id === user.id;
+const canSee = (user: SessionUser, o: OvertimeRow) => can(user, 'overtime') || o.user_id === user.id;
 
 const VIEWS = {
   in_review: { label: 'In review', statuses: ['in_review'] as OvertimeStatus[] },
@@ -73,7 +73,7 @@ export default async function overtimeRoutes(app: FastifyInstance) {
   app.get<{ Querystring: { view?: string; q?: string; page?: string } }>('/admin/overtime', async (req, reply) => {
     const user = staffPageUser(req, reply);
     if (!user) return;
-    if (!user.isManager) return reply.redirect('/admin/portal');
+    if (!can(user, 'overtime')) return reply.redirect('/admin/portal');
     const view: View = (req.query.view ?? '') in VIEWS ? (req.query.view as View) : 'in_review';
     const q = (req.query.q ?? '').trim().slice(0, 100);
     const page = Math.max(1, Number.parseInt(req.query.page ?? '1', 10) || 1);
@@ -166,7 +166,7 @@ export default async function overtimeRoutes(app: FastifyInstance) {
     const today = todaySA();
     const y = Number(today.slice(0, 4));
     const holidays = [y - 1, y, y + 1, y + 2].flatMap((yr) => publicHolidays(yr));
-    const managers = await listManagers();
+    const managers = await listManagers('overtime');
     const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/portal">← Employee portal</a></div>
       <form class="ot-form" data-api="/api/admin/overtime" data-custom data-today="${today}" data-max="${MAX_DAYS}" data-back="${BACK_DAYS}" data-ahead="${AHEAD_DAYS}" data-holidays="${JSON.stringify(holidays)}" data-done="/admin/overtime/{id}">
@@ -209,7 +209,7 @@ export default async function overtimeRoutes(app: FastifyInstance) {
   app.get('/admin/overtime/excel', async (req, reply) => {
     const user = staffPageUser(req, reply);
     if (!user) return;
-    if (!user.isManager) return reply.redirect('/admin/portal');
+    if (!can(user, 'overtime')) return reply.redirect('/admin/portal');
     const buf = Buffer.from(await (await overtimeWorkbook()).xlsx.writeBuffer());
     await audit(req, { action: 'overtime.excel', summary: `${user.name} downloaded the overtime Excel report` });
     return reply
@@ -225,7 +225,7 @@ export default async function overtimeRoutes(app: FastifyInstance) {
     if (!user) return;
     const o = await getOvertime(req.params.id);
     if (!o || !canSee(user, o)) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/portal">Employee portal</a></p>');
-    const [days, events, managers] = await Promise.all([overtimeDays(o.id), overtimeEvents(o.id), listManagers()]);
+    const [days, events, managers] = await Promise.all([overtimeDays(o.id), overtimeEvents(o.id), listManagers('overtime')]);
     const mgrNames = joinNames(managers.map((m) => m.name));
     const ref = reference(o.number);
     const mine = o.user_id === user.id;
@@ -233,7 +233,7 @@ export default async function overtimeRoutes(app: FastifyInstance) {
     const firstName = o.employee_name.split(' ')[0];
 
     const decisionCard =
-      user.isManager && o.status !== 'cancelled'
+      can(user, 'overtime') && o.status !== 'cancelled'
         ? html`<form data-api="/api/admin/overtime/${o.id}/decision" data-done="/admin/overtime" class="stack-form decision">
             ${o.status !== 'in_review' ? html`<p class="hint">Already ${STATUSES[o.status].toLowerCase()}. You can change the decision; ${firstName} is emailed again.</p>` : ''}
             <label class="fld"><span>Note to ${firstName} (optional)</span><textarea name="note" rows="4" maxlength="3000" placeholder="e.g. Thanks for the extra hours, or why it can't be approved">${o.manager_note}</textarea></label>
@@ -254,7 +254,7 @@ export default async function overtimeRoutes(app: FastifyInstance) {
 
     const body = html`
       <div class="toolbar">
-        ${user.isManager ? html`<a class="btn btn-ghost" href="/admin/overtime">← Overtime requests</a>` : html`<a class="btn btn-ghost" href="/admin/portal">← Employee portal</a>`}
+        ${can(user, 'overtime') ? html`<a class="btn btn-ghost" href="/admin/overtime">← Overtime requests</a>` : html`<a class="btn btn-ghost" href="/admin/portal">← Employee portal</a>`}
         <span class="grow"></span>
         <a class="btn btn-ghost" href="/admin/overtime/${o.id}/pdf" target="_blank" rel="noopener">${icon('download')}PDF</a>
         ${mine && o.status === 'in_review' ? html`<button class="btn btn-danger" data-api="/api/admin/overtime/${o.id}/cancel" data-confirm="Cancel your overtime request ${ref}? ${managers.length ? mgrNames : 'The manager'} ${managers.length > 1 ? 'are' : 'is'} told by email." data-done="reload" data-ok="Overtime request cancelled">Cancel request</button>` : ''}
@@ -291,7 +291,7 @@ export default async function overtimeRoutes(app: FastifyInstance) {
         </div>
         <aside>
           <section class="card tracker">
-            <div class="card-h"><h2>${user.isManager && o.status !== 'cancelled' ? 'Your decision' : 'Decision'}</h2><span class="right">${leavePill(o.status)}</span></div>
+            <div class="card-h"><h2>${can(user, 'overtime') && o.status !== 'cancelled' ? 'Your decision' : 'Decision'}</h2><span class="right">${leavePill(o.status)}</span></div>
             ${decisionCard}
           </section>
           <section class="card">
@@ -303,7 +303,7 @@ export default async function overtimeRoutes(app: FastifyInstance) {
           </section>
         </aside>
       </div>`;
-    return sendPage(reply, adminPage({ title: `${ref} · ${o.employee_name}`, kicker: user.isManager ? 'Overtime requests' : 'Employee portal', active: user.isManager ? 'manager' : 'portal', user, body }));
+    return sendPage(reply, adminPage({ title: `${ref} · ${o.employee_name}`, kicker: can(user, 'overtime') ? 'Overtime requests' : 'Employee portal', active: can(user, 'overtime') ? 'manager' : 'portal', user, body }));
   });
 
   app.get<{ Params: { id: string } }>('/admin/overtime/:id/pdf', async (req, reply) => {
@@ -325,13 +325,13 @@ export default async function overtimeRoutes(app: FastifyInstance) {
     const body = check(newOvertimeSchema, req.body);
     const o = await createOvertime(body, user);
     const mail = await notify(o, 'new');
-    const managers = await listManagers();
+    const managers = await listManagers('overtime');
     await audit(req, { action: 'overtime.create', summary: `${user.name} asked for overtime ${reference(o.number)}: ${fmtHours(o.minutes)} on ${projectText(o)}, ${datesText(o)}. Manager email: ${mail}` });
     return { ok: true, id: o.id, reference: reference(o.number), email: mail, message: emailNote(mail, managersLabel(managers, 'manager')) };
   });
 
   app.post<{ Params: { id: string }; Querystring: { status?: string } }>('/api/admin/overtime/:id/decision', async (req) => {
-    const user = requireManager(req);
+    const user = requireCard(req, 'overtime');
     const o = await getOvertime(req.params.id);
     if (!o) throw new HttpError(404, 'Overtime request not found');
     if (o.status === 'cancelled') throw new HttpError(400, 'This request was cancelled by the employee');

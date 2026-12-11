@@ -290,7 +290,7 @@ export function overtimeMail(o: OvertimeRow, days: OvertimeDay[], kind: Overtime
 
 /** Send an overtime email. Returns sent / failed / not_configured / no_address. Never throws. */
 export async function emailOvertime(o: OvertimeRow, days: OvertimeDay[], kind: OvertimeMailKind, pdf: { name: string; bytes: Buffer } | null, log: (e: unknown, m: string) => void): Promise<string> {
-  const to = kind === 'decided' ? [o.employee_email].filter(Boolean) : await managerEmails();
+  const to = kind === 'decided' ? [o.employee_email].filter(Boolean) : await managerEmails('overtime');
   if (!to.length) return 'no_address';
   if (!mailConfigured()) return 'not_configured';
   try {

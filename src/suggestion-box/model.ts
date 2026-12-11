@@ -174,7 +174,7 @@ export function boxMail(s: BoxRow, kind: BoxMailKind, link: string, comment?: { 
 
 /** Send a suggestion box email. Returns sent / failed / not_configured / no_address. Never throws. */
 export async function emailBox(s: BoxRow, kind: BoxMailKind, log: (e: unknown, m: string) => void, comment?: { author: string; body: string; status: BoxStatus | null }): Promise<string> {
-  const to = kind === 'comment' ? [s.employee_email].filter(Boolean) : await managerEmails();
+  const to = kind === 'comment' ? [s.employee_email].filter(Boolean) : await managerEmails('suggestion_box');
   if (!to.length) return 'no_address';
   if (!mailConfigured()) return 'not_configured';
   try {

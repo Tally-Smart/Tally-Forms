@@ -4,7 +4,7 @@ import { canManageUsers, technicianMay, type SessionUser } from '../src/auth.js'
 import { cleanFileName, cleanWarning, sniffDoc } from '../src/employees/documents.js';
 import { FIELDS, cleanInfo, since } from '../src/employees/model.js';
 
-const user = (o: Partial<SessionUser>): SessionUser => ({ id: 'x', email: 'a@b.co', name: 'A', isDeveloper: false, isManager: false, isTechnician: false, viewAs: null, realDeveloper: false, ...o });
+const user = (o: Partial<SessionUser>): SessionUser => ({ id: 'x', email: 'a@b.co', name: 'A', isDeveloper: false, isManager: false, isSuperManager: false, cards: [], isTechnician: false, viewAs: null, realDeveloper: false, ...o });
 
 test('ID number and passport number are separate fields, plus the employment start date', () => {
   const names = FIELDS.map((f) => f.name);
@@ -42,11 +42,12 @@ test('a warning needs a kind, a date (not in the future) and what it is for', ()
   assert.ok('error' in cleanWarning({ level: 'final', issued_on: today, title: '' }, today));
 });
 
-test('only the manager and the developer manage users', () => {
-  assert.equal(canManageUsers(user({ isManager: true })), true);
-  assert.equal(canManageUsers(user({ isDeveloper: true })), true);
-  assert.equal(canManageUsers(user({})), false);
-  assert.equal(canManageUsers(user({ isTechnician: true, isManager: true })), false);
+test('only the developer and managers with the Users right manage users', () => {
+  assert.equal(canManageUsers(user({ isManager: true, cards: ['users'] })), true);
+  assert.equal(canManageUsers(user({ isManager: true, cards: ['leave'] })), false); // Users unticked
+  assert.equal(canManageUsers(user({ isDeveloper: true, cards: [] })), true);
+  assert.equal(canManageUsers(user({ cards: [] })), false);
+  assert.equal(canManageUsers(user({ isTechnician: true, isManager: true, cards: ['users'] })), false);
 });
 
 test('technicians cannot reach employee documents, only their own passport copies and medicals', () => {

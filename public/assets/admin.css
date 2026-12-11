@@ -84,8 +84,8 @@ code{background:var(--grey);padding:1px 6px;border-radius:5px;font-size:12.5px}
 /* ---------- Fields ---------- */
 .fld{display:flex;flex-direction:column;gap:5px}
 .fld span{font:700 11px var(--font-head);letter-spacing:.06em;text-transform:uppercase;color:var(--label)}
-.fld input,.fld select,textarea{font:500 14px var(--font-body);color:var(--text);padding:9px 11px;border:1px solid var(--line);background:var(--field);border-radius:var(--radius-sm);min-width:0}
-.fld input:focus,.fld select:focus,textarea:focus{outline:none;border-color:var(--red);box-shadow:0 0 0 3px rgba(214,0,0,.12)}
+.fld input,.fld select,.mr-edit input,.mr-edit select,textarea{font:500 14px var(--font-body);color:var(--text);padding:9px 11px;border:1px solid var(--line);background:var(--field);border-radius:var(--radius-sm);min-width:0}
+.fld input:focus,.fld select:focus,.mr-edit input:focus,.mr-edit select:focus,textarea:focus{outline:none;border-color:var(--red);box-shadow:0 0 0 3px rgba(214,0,0,.12)}
 textarea{width:100%;resize:vertical;line-height:1.5}
 .form-msg{color:var(--bad);font-size:13px;font-weight:600;margin:6px 0}
 .form-msg:empty{display:none}
@@ -763,3 +763,22 @@ a.shot{display:block;text-decoration:none;color:inherit}
 .co-head{display:flex;align-items:center;gap:14px;margin:4px 0 10px;flex-wrap:wrap}
 .co-head img{width:56px;height:56px;border-radius:50%}
 .co-head h1,.co-head h2{margin:0;font:800 22px var(--font-head,"Manrope",Arial,sans-serif)}
+
+/* Manager Portal Rights: cards down the left, Super Manager + 3 manager slots across, then who gets the emails. */
+.mr-table th,.mr-table td{vertical-align:middle}
+.mr-table thead th small{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700}
+.mr-table thead th b{font:800 13px var(--font-head)}
+.mr-col{text-align:center;min-width:120px}
+.mr-card{text-align:left;font-weight:700;white-space:nowrap}
+.mr-super{background:rgba(214,0,0,.05)}
+.mr-lock{color:var(--red);display:inline-flex}
+.mr-empty{color:var(--muted)}
+.mr-tick{width:20px;height:20px;accent-color:var(--red);cursor:pointer}
+.mr-mail{min-width:260px;text-align:left}
+.mr-to{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mr-list{font-size:13px;word-break:break-word}
+.mr-edit{display:flex;flex-direction:column;gap:6px}
+.mr-edit[hidden],.mr-to[hidden]{display:none}
+.mr-card{text-transform:none !important;letter-spacing:0 !important;font-size:13.5px !important;color:var(--text) !important}
+.mr-edit input,.mr-edit select{width:100%;box-sizing:border-box;display:block}
+.mr-save{margin-top:14px;align-items:center}

@@ -1,9 +1,10 @@
 import { COMPANIES, DEFAULT_COMPANY, companyOf, formPath, getCompany } from '../companies.js';
 import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
-import { canManageUsers, idleMinutesText } from '../auth.js';
+import { can, canManageUsers, canSetRights, idleMinutesText } from '../auth.js';
 import { config } from '../config.js';
 import { MAX_MANAGERS, joinNames, listManagers } from '../leave/model.js';
+import { superManager } from '../managers/rights.js';
 import { one, query } from '../db.js';
 import { FORMS, columnLabel, getForm } from '../forms/registry.js';
 import { displayValue } from '../forms/validate.js';
@@ -445,7 +446,7 @@ export default async function adminPages(app: FastifyInstance) {
     const user = pageUser(req, reply);
     if (!user) return;
     const body = html`<p class="hint">Pick the company in the Group of Companies, then the form. The same forms are on the public page (${config.publicUrl}).${
-      user.isManager ? html` Who gets emailed and pre-filled links are under <a href="/admin/form-settings">Manager portal › Form settings</a>.` : ''
+      can(user, 'form_settings') ? html` Who gets emailed and pre-filled links are under <a href="/admin/form-settings">Manager portal › Form settings</a>.` : ''
     }</p><div class="co-cards">${COMPANIES.map((co) => companyCard(co, `/admin/forms/${co.id}`))}</div>`;
     return sendPage(reply, adminPage({ title: 'Forms & Links', active: 'forms', user, body }));
   });
@@ -479,7 +480,7 @@ export default async function adminPages(app: FastifyInstance) {
   app.get('/admin/form-settings', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
-    if (!user.isManager) return reply.redirect('/admin/forms');
+    if (!can(user, 'form_settings')) return reply.redirect('/admin/forms');
     const counts = new Map((await query<{ form_slug: string; n: number }>('SELECT form_slug, count(*)::int AS n FROM submissions GROUP BY form_slug')).rows.map((r) => [r.form_slug, r.n]));
     const cards = await Promise.all(
       FORMS.map(async (def) => {
@@ -537,7 +538,7 @@ export default async function adminPages(app: FastifyInstance) {
     if (!user) return;
     // Users is a Manager portal card: only the manager and the developer open it.
     if (!canManageUsers(user)) return reply.redirect('/admin/portal');
-    const users = (await query(`SELECT id, name, email, job_title, active, is_developer, is_manager, role, last_login_at, created_at FROM users ORDER BY active DESC, (role = 'technician'), name`)).rows;
+    const users = (await query(`SELECT id, name, email, job_title, active, is_developer, is_manager, is_super_manager, role, last_login_at, created_at FROM users ORDER BY active DESC, (role = 'technician'), name`)).rows;
     // Only the manager and the developer add users or change access; everyone else sees the list only.
     const admin = canManageUsers(user);
     // Two boxes: users (with any extra roles, e.g. developer or manager) and technicians.
@@ -547,8 +548,8 @@ export default async function adminPages(app: FastifyInstance) {
     const rolePills = (u: (typeof users)[number]) =>
       u.role === 'technician'
         ? html`<span class="pill tech">Subcontractor</span>`
-        : u.is_developer || u.is_manager
-          ? html`${u.is_manager ? html`<span class="pill mgr">Manager</span>` : ''}${u.is_developer ? html`<span class="pill dev">Developer</span>` : ''}`
+        : u.is_developer || u.is_manager || u.is_super_manager
+          ? html`${u.is_super_manager ? html`<span class="pill mgr">Super Manager</span>` : ''}${u.is_manager ? html`<span class="pill mgr">Manager</span>` : ''}${u.is_developer ? html`<span class="pill dev">Developer</span>` : ''}`
           : html`<span class="pill">Tally Employee</span>`;
     const row = (u: (typeof users)[number]) => html`<tr class="${u.active ? '' : 'dim'}"><td>${admin ? html`<a class="user-link" href="/admin/users/${u.id}/edit"><b>${u.name}</b></a>` : html`<b>${u.name}</b>`}${u.id === user.id ? html` <span class="pill">You</span>` : ''}${u.job_title ? html`<small class="job">${u.job_title}</small>` : ''}<span class="show-sm roles">${rolePills(u)}</span></td><td class="hide-sm">${u.email}</td>
             <td class="roles hide-sm">${rolePills(u)}</td>
@@ -561,7 +562,7 @@ export default async function adminPages(app: FastifyInstance) {
       <section class="card user-box">
         <div class="card-h"><h2>Tally Employees</h2><span class="pill">${staff.length}</span></div>
         <p class="hint">Project managers and office staff. They can do everything in the backend, except that only the <b>developer</b> updates the status of development suggestions,
-          only a <b>manager</b> accepts or denies leave and overtime${config.developerHasManagerRights ? ' (for now the developer can do this too)' : ''}, and only managers and the developer add users or change anyone's access. There is one developer and up to ${MAX_MANAGERS} managers (now ${mgrCount}); they all stay Tally Employees. Add or remove a manager with <b>Edit</b>.</p>
+          the <b>Super Manager</b> has every Manager portal right and chooses which cards each <b>manager</b> gets (Manager portal › Manager Portal Rights)${config.developerHasManagerRights ? ' (for now the developer has every right too)' : ''}, and only the developer, the Super Manager and managers with the Users right add users or change anyone's access. There is one developer, one Super Manager and up to ${MAX_MANAGERS} managers (now ${mgrCount}); they all stay Tally Employees. Add or remove a manager with <b>Edit</b>.</p>
         <div class="table-wrap"><table class="grid">
           <thead><tr><th>Name</th><th class="hide-sm">Email</th><th class="hide-sm">Roles</th><th class="hide-sm">Status</th><th class="hide-sm">Last sign-in</th><th></th></tr></thead>
           <tbody>${staff.length ? staff.map(row) : html`<tr><td colspan="6" class="empty">No Tally Employees yet.</td></tr>`}</tbody></table></div>
@@ -598,21 +599,24 @@ export default async function adminPages(app: FastifyInstance) {
     if (!user) return;
     if (!canManageUsers(user)) return reply.redirect('/admin/users');
     const u = /^[0-9a-f-]{36}$/i.test(req.params.id)
-      ? await one<{ id: string; name: string; email: string; job_title: string; active: boolean; is_developer: boolean; is_manager: boolean; role: string; last_login_at: Date | null; created_at: Date }>(
-          'SELECT id, name, email, job_title, active, is_developer, is_manager, role, last_login_at, created_at FROM users WHERE id = $1',
+      ? await one<{ id: string; name: string; email: string; job_title: string; active: boolean; is_developer: boolean; is_manager: boolean; is_super_manager: boolean; role: string; last_login_at: Date | null; created_at: Date }>(
+          'SELECT id, name, email, job_title, active, is_developer, is_manager, is_super_manager, role, last_login_at, created_at FROM users WHERE id = $1',
           [req.params.id],
         )
       : null;
     if (!u) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/users">Users</a></p>');
     const me = u.id === user.id;
     const first = u.name.split(' ')[0];
-    const special = u.is_developer || u.is_manager;
+    // Only the Super Manager themselves or the developer change the Super Manager's account.
+    if (u.is_super_manager && !me && !user.isSuperManager && !user.isDeveloper) return reply.redirect('/admin/users');
+    const special = u.is_developer || u.is_manager || u.is_super_manager;
     const managers = await listManagers();
     const full = managers.length >= MAX_MANAGERS;
-    const lastOne = u.is_manager && managers.length <= 1;
+    const sup = await superManager();
+    const lastOne = u.is_manager && managers.length <= 1 && !sup;
     const mgrList = joinNames(managers.map((m) => (m.id === user.id ? 'you' : m.name)), 'nobody yet');
     // Add or remove the manager role (anyone with manager rights; also on your own page, to step down).
-    const managerControl = !user.isManager || !u.active || u.role === 'technician'
+    const managerControl = !canManageUsers(user) || !u.active || u.role === 'technician' || u.is_super_manager
       ? ''
       : u.is_manager
         ? html`<div class="mgr-role"><p class="hint">Managers: <b>${managers.length} of ${MAX_MANAGERS}</b> (${mgrList}).</p>${lastOne
@@ -620,7 +624,13 @@ export default async function adminPages(app: FastifyInstance) {
             : html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/manager" data-body='${raw(JSON.stringify({ on: false }))}' data-confirm="Remove ${me ? 'yourself' : u.name.replace(/"/g, '')} as manager? ${me ? 'You' : 'They'} will no longer accept or deny leave and overtime or see the Manager portal${me && user.isDeveloper && config.developerHasManagerRights ? ' (as developer you keep these rights)' : ''}." data-done="${me && !(user.isDeveloper && config.developerHasManagerRights) ? '/admin/portal' : 'reload'}" data-ok="Manager removed">Remove manager role</button>`}</div>`
         : html`<div class="mgr-role"><p class="hint">Managers: <b>${managers.length} of ${MAX_MANAGERS}</b> (${mgrList}).${full ? ` That is the most there can be. Remove one before adding ${first}.` : ''}</p>${full
             ? ''
-            : html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/manager" data-body='${raw(JSON.stringify({ on: true }))}' data-confirm="Make ${u.name.replace(/"/g, '')} a manager too? They will accept or deny leave, overtime and claims, read the suggestion box (and get its emails) and see the Manager portal. The other managers keep their rights." data-done="reload" data-ok="Manager added">Add as manager</button>`}</div>`;
+            : html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/manager" data-body='${raw(JSON.stringify({ on: true }))}' data-confirm="Make ${u.name.replace(/"/g, '')} a manager too? They start with every Manager portal card; the Super Manager can untick cards under Manager Portal Rights. The other managers keep their rights." data-done="reload" data-ok="Manager added">Add as manager</button>`}</div>`;
+    // Super Manager: one person with every right. Handed over (or removed) by the Super Manager or the developer.
+    const superControl = !canSetRights(user) || !u.active || u.role === 'technician'
+      ? ''
+      : u.is_super_manager
+        ? html`<div class="mgr-role"><p class="hint">${me ? 'You are' : `${first} is`} the <b>Super Manager</b>: every Manager portal card, and sets Manager Portal Rights.</p>${user.isDeveloper ? html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/super-manager" data-body='${raw(JSON.stringify({ on: false }))}' data-confirm="Remove ${me ? 'yourself' : u.name.replace(/"/g, '')} as Super Manager? Nobody will be Super Manager until you choose someone." data-done="reload" data-ok="Super Manager removed">Remove Super Manager role</button>` : ''}</div>`
+        : html`<div class="mgr-role"><p class="hint">Super Manager: <b>${sup ? (sup.id === user.id ? 'you' : sup.name) : 'nobody yet'}</b>.</p><button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/super-manager" data-body='${raw(JSON.stringify({ on: true }))}' data-confirm="Make ${u.name.replace(/"/g, '')} the Super Manager? ${sup ? `${sup.id === user.id ? 'You' : sup.name.replace(/"/g, '')} will no longer be Super Manager. ` : ''}${u.is_manager ? `${first} leaves their manager slot. ` : ''}The Super Manager has every right and chooses each manager's cards." data-done="reload" data-ok="Super Manager changed">Make Super Manager</button></div>`;
     const roleText = u.role === 'technician' ? 'Subcontractor: only their own site reports, the Subcontractor portal and their projects.' : 'Tally Employee: everything in the backend, and the Employee portal.';
     const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/users">← Users</a></div>
@@ -652,8 +662,9 @@ export default async function adminPages(app: FastifyInstance) {
 
         <section class="card">
           <h2>${icon('manager')} Access</h2>
-          <p><b>${u.role === 'technician' ? 'Subcontractor' : 'Tally Employee'}</b>${u.is_manager ? html` <span class="pill mgr">Manager</span>` : ''}${u.is_developer ? html` <span class="pill dev">Developer</span>` : ''} ${u.active ? html`<span class="pill ok">Active</span>` : html`<span class="pill">Disabled</span>`}</p>
+          <p><b>${u.role === 'technician' ? 'Subcontractor' : 'Tally Employee'}</b>${u.is_super_manager ? html` <span class="pill mgr">Super Manager</span>` : ''}${u.is_manager ? html` <span class="pill mgr">Manager</span>` : ''}${u.is_developer ? html` <span class="pill dev">Developer</span>` : ''} ${u.active ? html`<span class="pill ok">Active</span>` : html`<span class="pill">Disabled</span>`}</p>
           <p class="hint">${roleText} Last sign-in: ${fmtDateTime(u.last_login_at) || 'never'}. Added ${fmtDateTime(u.created_at)}.</p>
+          ${superControl}
           ${managerControl}
           ${me
             ? html`<p class="hint">You can't change your own access${u.is_manager ? ' (other than stepping down as manager)' : ''}.</p>`
@@ -664,7 +675,7 @@ export default async function adminPages(app: FastifyInstance) {
                 ${user.isDeveloper && u.active && u.role !== 'technician' && !u.is_developer ? html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/developer" data-confirm="Make ${u.name} the developer? You will no longer be able to update the status of development suggestions." data-done="reload" data-ok="Developer changed">Make developer</button>` : ''}
                 ${special && u.active ? '' : html`<button class="btn ${u.active ? 'btn-danger' : 'btn-ghost'}" data-api="/api/admin/users/${u.id}" data-body='${raw(JSON.stringify({ active: !u.active }))}' data-done="reload" data-ok="${u.active ? 'User disabled' : 'User enabled'}" ${u.active ? raw(`data-confirm="Disable ${u.name.replace(/"/g, '')}? They are signed out straight away and can't sign in until you enable them again."`) : ''}>${u.active ? 'Disable' : 'Enable'}</button>`}
               </div>
-              ${special ? html`<p class="hint">${first} is ${u.is_manager ? 'a manager' : 'the developer'}${u.is_manager && u.is_developer ? ' and the developer' : ''}. ${u.is_developer ? 'Hand the developer role to someone else' : 'Remove the manager role'}${u.is_manager && u.is_developer ? ' and remove the manager role' : ''} before you can disable, delete or make them a subcontractor.</p>` : ''}`}
+              ${special ? html`<p class="hint">${first} is ${joinNames([u.is_super_manager ? 'the Super Manager' : '', u.is_manager ? 'a manager' : '', u.is_developer ? 'the developer' : ''].filter(Boolean), '')}. ${joinNames([u.is_super_manager ? 'Hand the Super Manager role to someone else' : '', u.is_developer ? 'hand the developer role to someone else' : '', u.is_manager ? 'remove the manager role' : ''].filter(Boolean), '').replace(/^h/, 'H').replace(/^r/, 'R')} before you can disable, delete or make them a subcontractor.</p>` : ''}`}
         </section>
 
         ${me || special
@@ -740,7 +751,7 @@ export default async function adminPages(app: FastifyInstance) {
   app.get<{ Querystring: { page?: string } }>('/admin/audit', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
-    if (!user.isManager) return reply.redirect('/admin/portal');
+    if (!can(user, 'audit')) return reply.redirect('/admin/portal');
     const page = Math.max(1, Number.parseInt(req.query.page ?? '1', 10) || 1);
     const rows = (await query(`SELECT at, user_name, summary, ip FROM audit_log ORDER BY at DESC LIMIT 101 OFFSET ${(page - 1) * 100}`)).rows;
     const more = rows.length > 100;

@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { requireManager, requireStaff, type SessionUser } from '../auth.js';
+import { can, requireCard, requireStaff, type SessionUser } from '../auth.js';
+import type { CardId } from '../managers/rights.js';
 import { query } from '../db.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
@@ -43,7 +44,9 @@ export const TYPES: Record<RecordType, TypeDef> = {
   },
 };
 
-const canSee = (user: SessionUser, s: SlipRow) => user.isManager || s.user_id === user.id;
+/** Which Manager portal right covers a slip: Credit cards or Personal claims. */
+const slipCard = (t: RecordType): CardId => (t === 'card' ? 'credit_cards' : 'claims');
+const canSee = (user: SessionUser, s: SlipRow) => can(user, slipCard(s.record_type)) || s.user_id === user.id;
 const pathOf = (s: SlipRow) => `${TYPES[s.record_type].manager}/${s.id}`;
 const fileUrl = (f: SlipFile) => `/admin/credit-cards/files/${f.id}`;
 
@@ -285,7 +288,7 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
     app.get<{ Querystring: Record<string, string> }>(T.manager, async (req, reply) => {
       const user = staffPageUser(req, reply);
       if (!user) return;
-      if (!user.isManager) return reply.redirect(T.own);
+      if (!can(user, slipCard(type))) return reply.redirect(T.own);
       const f = readFilter(req.query, defaultSort);
       const page = Math.max(1, Number.parseInt(req.query.page ?? '1', 10) || 1);
       const { rows, total, sum } = await listSlips(f, { type, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
@@ -383,7 +386,7 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
     app.get<{ Querystring: Record<string, string> }>(`${T.manager}/excel`, async (req, reply) => {
       const user = staffPageUser(req, reply);
       if (!user) return;
-      if (!user.isManager) return reply.redirect(T.own);
+      if (!can(user, slipCard(type))) return reply.redirect(T.own);
       const f = readFilter(req.query, defaultSort);
       const { rows } = await listSlips(f, { type });
       const names = new Map((await query<{ id: string; name: string }>('SELECT id, name FROM users')).rows.map((u) => [u.id, u.name]));
@@ -404,7 +407,7 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
   app.get('/admin/credit-cards/holders', async (req, reply) => {
     const user = staffPageUser(req, reply);
     if (!user) return;
-    if (!user.isManager) return reply.redirect('/admin/portal/card-slips');
+    if (!can(user, 'credit_cards')) return reply.redirect('/admin/portal/card-slips');
     const staff = await staffWithCards();
     const shared = cardUsers(staff);
     const others = (card: string, me: string) => (shared.get(card) ?? []).filter((n) => n.id !== me).map((n) => n.name);
@@ -434,7 +437,7 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
   });
 
   app.post('/api/admin/card-holders', async (req) => {
-    const user = requireManager(req);
+    const user = requireCard(req, 'credit_cards');
     const b = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
     const staff = await staffWithCards();
     const changes: string[] = [];
@@ -482,13 +485,13 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
       };
       const actions = html`
         ${mine && open ? html`<a class="btn btn-ghost" href="${T.manager}/${s.id}/edit">${icon('edit')}Edit</a>` : ''}
-        ${!claim && user.isManager
+        ${!claim && can(user, slipCard(s.record_type))
           ? s.checked
             ? html`<button class="btn btn-ghost" data-api="${T.api}/${s.id}/checked" data-body='{"checked":false}' data-done="reload" data-ok="Marked as not checked">Undo checked</button>`
             : html`<button class="btn btn-ok" data-api="${T.api}/${s.id}/checked" data-body='{"checked":true}' data-done="${T.manager}" data-ok="Marked as checked">${icon('check')}Mark as checked</button>`
           : ''}
-        ${!claim && ((mine && open) || user.isManager)
-          ? html`<button class="btn btn-danger" data-api="${T.api}/${s.id}" data-method="DELETE" data-confirm="Delete slip ${ref} (${fmtRand(s.amount_cents)} at ${s.supplier})? Its photos are deleted too." data-done="${user.isManager ? T.manager : '/admin/portal'}" data-ok="Slip deleted">${icon('trash')}Delete</button>`
+        ${!claim && ((mine && open) || can(user, slipCard(s.record_type)))
+          ? html`<button class="btn btn-danger" data-api="${T.api}/${s.id}" data-method="DELETE" data-confirm="Delete slip ${ref} (${fmtRand(s.amount_cents)} at ${s.supplier})? Its photos are deleted too." data-done="${can(user, slipCard(s.record_type)) ? T.manager : '/admin/portal'}" data-ok="Slip deleted">${icon('trash')}Delete</button>`
           : ''}
         ${claim && mine && open
           ? html`<button class="btn btn-danger" data-api="${T.api}/${s.id}/cancel" data-confirm="Cancel your claim ${ref} (${fmtRand(s.amount_cents)})? The manager is told by email." data-done="reload" data-ok="Claim cancelled">Cancel claim</button>`
@@ -499,12 +502,12 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
             <div class="card-h"><h2>Checked</h2><span class="right">${statePill(s)}</span></div>
             ${s.checked
               ? html`<p class="muted">Checked by <b>${s.checked_by_name}</b> on ${fmtDateTime(s.checked_at)}. It is now closed: ${mine ? 'you' : firstName} can no longer change it.</p>`
-              : html`<p class="muted">${user.isManager && !mine ? `Tick it off once it matches the card statement. Until then ${firstName} can edit or delete it.` : 'The manager ticks it off once it matches the card statement. You can edit or delete it until then.'}</p>`}
+              : html`<p class="muted">${can(user, slipCard(s.record_type)) && !mine ? `Tick it off once it matches the card statement. Until then ${firstName} can edit or delete it.` : 'The manager ticks it off once it matches the card statement. You can edit or delete it until then.'}</p>`}
             <p class="muted">${changedText(s)}</p>
           </section>`;
       } else {
         const st = s.status ?? 'in_review';
-        const canDecide = user.isManager && st !== 'cancelled' && st !== 'paid';
+        const canDecide = can(user, slipCard(s.record_type)) && st !== 'cancelled' && st !== 'paid';
         const decide = canDecide
           ? html`<form data-api="${T.api}/${s.id}/decision" data-done="${T.manager}" class="stack-form decision">
               ${st !== 'in_review' ? html`<p class="hint">Already ${CLAIM_STATUSES[st].toLowerCase()}. You can change the decision; ${firstName} is emailed again.</p>` : ''}
@@ -521,7 +524,7 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
               <p class="hint">${st === 'in_review' ? 'Waiting for the manager to approve or decline it. You can edit or cancel it until then.' : st === 'cancelled' ? 'This claim was cancelled.' : st === 'approved' ? 'Approved: waiting to be paid back.' : st === 'paid' ? 'Paid back.' : 'Declined. Only the manager can change this.'}</p>
             </div>`;
         const pay =
-          user.isManager && (st === 'approved' || st === 'paid')
+          can(user, slipCard(s.record_type)) && (st === 'approved' || st === 'paid')
             ? st === 'paid'
               ? html`<p class="muted">Paid by <b>${s.paid_by_name}</b> on ${fmtDateTime(s.paid_at)}.</p><button class="btn btn-ghost" data-api="${T.api}/${s.id}/paid" data-body='{"paid":false}' data-done="reload" data-ok="Marked as not paid">Undo paid</button>`
               : html`<button class="btn btn-ok" data-api="${T.api}/${s.id}/paid" data-body='{"paid":true}' data-confirm="Mark ${ref} (${fmtRand(s.amount_cents)}) as paid back to ${s.employee_name}?" data-done="${T.manager}" data-ok="Marked as paid">${icon('check')}Mark as paid</button>`
@@ -537,7 +540,7 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
       }
       const body = html`
         <div class="toolbar">
-          ${user.isManager ? html`<a class="btn btn-ghost" href="${T.manager}">← ${T.managerTitle}</a>` : html`<a class="btn btn-ghost" href="/admin/portal">← Employee portal</a>`}
+          ${can(user, slipCard(s.record_type)) ? html`<a class="btn btn-ghost" href="${T.manager}">← ${T.managerTitle}</a>` : html`<a class="btn btn-ghost" href="/admin/portal">← Employee portal</a>`}
           <span class="grow"></span>${actions}
         </div>
         <div class="info">
@@ -565,7 +568,7 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
           </div>
           <aside>${side}</aside>
         </div>`;
-      return sendPage(reply, adminPage({ title: `${ref} · ${s.employee_name}`, kicker: user.isManager ? T.managerTitle : 'Employee portal', active: user.isManager ? 'manager' : 'portal', user, body }));
+      return sendPage(reply, adminPage({ title: `${ref} · ${s.employee_name}`, kicker: can(user, slipCard(s.record_type)) ? T.managerTitle : 'Employee portal', active: can(user, slipCard(s.record_type)) ? 'manager' : 'portal', user, body }));
     });
   }
 
@@ -631,7 +634,7 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
 
   // ------------------------------------------------------------------ API: credit card slips
   app.post<{ Params: { id: string } }>('/api/admin/card-slips/:id/checked', async (req) => {
-    const user = requireManager(req);
+    const user = requireCard(req, 'credit_cards');
     const s = await getSlip(req.params.id);
     if (!s || s.record_type !== 'card') throw new HttpError(404, 'Slip not found');
     const checked = (req.body as { checked?: unknown })?.checked === true;
@@ -644,7 +647,7 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
     const user = requireStaff(req);
     const s = await getSlip(req.params.id);
     if (!s || s.record_type !== 'card' || !canSee(user, s)) throw new HttpError(404, 'Slip not found');
-    if (!user.isManager && s.checked) throw new HttpError(400, 'The manager already checked this slip, so it can’t be deleted. Ask the manager.');
+    if (!can(user, 'credit_cards') && s.checked) throw new HttpError(400, 'The manager already checked this slip, so it can’t be deleted. Ask the manager.');
     await deleteSlip(s.id);
     await audit(req, { action: 'card_slips.delete', summary: `${user.name} deleted credit card slip ${refOf(s)} (${s.employee_name}, ${fmtRand(s.amount_cents)} at ${s.supplier} on ${s.tx_date})` });
     return { ok: true };
@@ -652,7 +655,7 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
 
   // ------------------------------------------------------------------ API: personal claims
   app.post<{ Params: { id: string }; Querystring: { status?: string } }>('/api/admin/claims/:id/decision', async (req) => {
-    const user = requireManager(req);
+    const user = requireCard(req, 'claims');
     const s = await getSlip(req.params.id);
     if (!s || s.record_type !== 'claim') throw new HttpError(404, 'Claim not found');
     if (s.status === 'cancelled') throw new HttpError(400, 'This claim was cancelled by the employee');
@@ -669,7 +672,7 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
   });
 
   app.post<{ Params: { id: string } }>('/api/admin/claims/:id/paid', async (req) => {
-    const user = requireManager(req);
+    const user = requireCard(req, 'claims');
     const s = await getSlip(req.params.id);
     if (!s || s.record_type !== 'claim') throw new HttpError(404, 'Claim not found');
     const paid = (req.body as { paid?: unknown })?.paid === true;
