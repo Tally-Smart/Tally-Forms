@@ -116,8 +116,8 @@ Certbot adds the HTTPS part and the redirect, and renews it with the Moxa certif
 - https://forms.tallysmart.co.za – the forms
 - https://forms.tallysmart.co.za/admin – sign in with the `.env.prod` login
 - Submit a test form; check **Submissions**, open the PDF, download **⬇ Excel workbook**
-- **Forms & links** → add the project managers' emails for each form type
-- **Users** → add the team
+- **Manager portal › Form settings** → add the project managers' emails for each form type
+- **Manager portal › Users** → add the team
 
 Nightly backup (14 days kept):
 

@@ -33,14 +33,15 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
 - **Callout** (`/f/callout`, for clients). A client logs a fault or service request: company, contact, site, system,
   urgency (Low / Normal / Urgent, no response time promised), where on site, what's wrong and up to 6 photos (shrunk on the
   phone to 1600 px JPEG, kept in `submission_files`). It gets its reference straight away (`CO-261210-AB12`), the PDF, the
-  Excel row, and is emailed to the people set under Forms & links. The client gets a confirmation email. Their details are
+  Excel row, and is emailed to the people set under Manager portal › Form settings. The client gets a confirmation email. Their details are
   remembered on that device for the next callout. In the backend, **Callouts** (`/admin/callouts`) tracks each one:
   New → Scheduled (date, optional time, technician) → In progress → Completed, or Cancelled, with internal notes and a
   history. The client is emailed when it is scheduled (or rescheduled) and completed, with an optional message.
   Callouts are kept like every other submission, until someone deletes them.
 - **Backend** (`/admin`, sign-in needed, everyone has the same rights):
   - Submissions per form type, with a search box (TALQ number, client, site, technician, sales person…), date filter, PDF and Excel download
-  - Forms & links – public links, pre-filled link builder, email recipients per form type
+  - Forms & links – the same form cards as the public landing page (open or copy a link), for everyone
+  - Manager portal › Form settings (manager only) – public links, pre-filled link builder, email recipients per form type
   - Suggestions (`/admin/suggestions`, backend only, never emailed) – any signed-in user suggests a **new form** or a
     **change to an existing form**, with a title, description, priority and up to 6 screenshots (choose, drag or paste).
     The tracker shows each one's status: New, Under review, Planned, In progress, Implemented or Declined, with a
@@ -108,7 +109,7 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
     of a message ("New task from Chris" / "TK-0012 · Replace NVR") for everyone. Private to-dos and your own actions never notify. Pressing Sign out removes that device; the
     idle sign-out doesn't. The server's push keys are made automatically on first start (settings `addon.tasks.vapid`);
     nothing to set in `.env`. Switching Tasks off stops all sending.
-  - Users, Settings, Audit log. Settings has **Appearance** (Light, Dark or Same as device; remembered per device)
+  - Manager portal › Users and › Audit log (manager/developer only). Settings (gear icon tab) has **Appearance** (Light, Dark or Same as device; remembered per device)
     and **Clear submissions**: pick a From and To date, check how many submissions (per form) that is, then enter
     your password again to delete them with their PDFs and Excel rows. Five wrong passwords sign you out. Each clear
     is written to the audit log with the references deleted.

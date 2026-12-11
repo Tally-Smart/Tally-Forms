@@ -37,9 +37,13 @@ code{background:var(--grey);padding:1px 6px;border-radius:5px;font-size:12.5px}
 .logo span{font:700 15px var(--font-head);white-space:nowrap}
 .logo b{color:var(--red-bright);font-weight:800}
 .nav{display:flex;gap:4px;flex-wrap:wrap}
-.nav a{display:inline-flex;align-items:center;gap:7px;color:var(--bar-text);text-decoration:none;font:700 13px var(--font-head);padding:9px 14px;border-radius:var(--radius-sm);border:1px solid transparent;transition:background .15s,color .15s}
-.nav a:hover{color:#fff;background:var(--bar-2)}
-.nav a.on{background:var(--red);color:#fff;border-color:#FF4040}
+/* Tabs are red-outlined buttons; only the open tab is filled red. */
+.nav a{display:inline-flex;align-items:center;gap:7px;color:var(--bar-text);text-decoration:none;font:700 13px var(--font-head);padding:8px 13px;border-radius:var(--radius-sm);border:1.5px solid var(--red);transition:background .15s,color .15s,border-color .15s}
+.nav a:hover{color:#fff;background:rgba(214,0,0,.18);border-color:var(--red-bright)}
+.nav a.on{background:var(--red);color:#fff;border-color:var(--red-bright)}
+.nav a.ico-only{padding:8px 9px}
+.nav a.ico-only .ico{width:18px;height:18px}
+.nav a:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .me{margin-left:auto;display:flex;gap:12px;align-items:center;font-size:13px}
 .who{display:inline-flex;align-items:center;gap:8px;color:#fff;text-decoration:none;font-weight:600}
 .who .av{width:28px;height:28px;border-radius:50%;background:var(--bar-2);border:1px solid #3A3A40;display:grid;place-items:center;font:800 12px var(--font-head)}
@@ -176,7 +180,8 @@ textarea{width:100%;resize:vertical;line-height:1.5}
 
 @media (max-width:860px){
   .bar-top{gap:8px;padding:10px 12px}
-  .nav a{padding:8px 10px;font-size:12px}
+  .nav a{padding:7px 10px;font-size:12px}
+  .nav a.ico-only{padding:7px 8px}
   .main{padding:18px 12px 50px}
 }
 
@@ -562,3 +567,16 @@ tr.unread td{font-weight:600}
 @media (max-width:900px){.proj-cols{grid-template-columns:1fr}}
 .card > .emp-sec{margin-top:16px}
 .emp-body > .docs{margin:12px 0}
+
+/* Forms & links: the same form cards as the public landing page */
+.choose{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:8px}
+.choice{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px 22px;transition:border-color .15s}
+.choice:hover{border-color:var(--red)}
+.choice .kick{display:inline-block;align-self:flex-start;background:var(--red);color:#fff;font:800 11px var(--font-head);padding:2px 8px;border-radius:6px}
+.choice h2{font:800 19px var(--font-head);margin:10px 0 6px}
+.choice p{margin:0 0 14px;color:var(--muted);font-size:14px}
+.choice ul{margin:0 0 18px;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px}
+.choice li{font-size:12.5px;background:var(--grey);color:var(--grey-text);padding:4px 10px;border-radius:999px}
+.choice-acts{margin-top:auto;display:flex;gap:8px;flex-wrap:wrap}
+/* Manager portal: second row of cards */
+.mgr-sub{font:800 13px var(--font-head);text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:22px 0 10px}

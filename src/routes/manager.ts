@@ -8,10 +8,13 @@ import { subcontractorCounts } from './subcontractors.js';
 import { boxCounts } from '../suggestion-box/model.js';
 import { projectCounts } from '../projects/model.js';
 import { toLogin } from '../lib/pages.js';
+import { FORMS } from '../forms/registry.js';
+import { getRecipients } from '../lib/settings.js';
 
 // Manager portal: the manager's own tab (the developer has it too, for now). Cards open the
 // Employees and Subcontractors pages, the Leave and Overtime requests (accept or deny)
-// and the Suggestion box (only the manager reads it and comments back).
+// and the Suggestion box (only the manager reads it and comments back). The Admin row holds
+// Form settings, Users and the Audit log (moved off the top tabs, Jandre 2026-12-11).
 
 export default async function managerRoutes(app: FastifyInstance) {
   app.get('/admin/manager', async (req, reply) => {
@@ -21,23 +24,27 @@ export default async function managerRoutes(app: FastifyInstance) {
     if (!user.isManager) return reply.redirect('/admin/portal');
 
     const c = (
-      await query<{ employees: number; filled: number; leave_review: number; leave_short: number; ot_review: number; ot_minutes: number }>(
+      await query<{ employees: number; filled: number; leave_review: number; leave_short: number; ot_review: number; ot_minutes: number; staff: number; subs: number; audit_today: number }>(
         `SELECT (SELECT count(*)::int FROM users WHERE active AND role = 'user') AS employees,
                 (SELECT count(*)::int FROM users u JOIN employee_profiles p ON p.user_id = u.id WHERE u.active AND u.role = 'user' AND p.info_updated_at IS NOT NULL) AS filled,
                 (SELECT count(*)::int FROM leave_requests WHERE status = 'in_review') AS leave_review,
                 (SELECT count(*)::int FROM leave_requests WHERE status = 'in_review' AND short_notice) AS leave_short,
                 (SELECT count(*)::int FROM overtime_requests WHERE status = 'in_review') AS ot_review,
-                (SELECT coalesce(sum(minutes), 0)::int FROM overtime_requests WHERE status = 'in_review') AS ot_minutes`,
+                (SELECT coalesce(sum(minutes), 0)::int FROM overtime_requests WHERE status = 'in_review') AS ot_minutes,
+                (SELECT count(*)::int FROM users WHERE active AND role <> 'technician') AS staff,
+                (SELECT count(*)::int FROM users WHERE active AND role = 'technician') AS subs,
+                (SELECT count(*)::int FROM audit_log WHERE at >= date_trunc('day', now() AT TIME ZONE 'Africa/Johannesburg') AT TIME ZONE 'Africa/Johannesburg') AS audit_today`,
       )
     ).rows[0];
     const mgr = await currentManager();
     const sc = await subcontractorCounts();
     const box = await boxCounts();
     const pj = await projectCounts();
+    const noRecipients = (await Promise.all(FORMS.map((f) => getRecipients(f.slug)))).filter((r) => !r.length).length;
     const waiting = (n: number) => (n ? html`<span class="pill wait">${n} waiting for you</span>` : html`<span class="pill ok">Nothing waiting</span>`);
 
     const body = html`
-      <p class="hint">${mgr && mgr.id !== user.id ? html`Only the manager (<b>${mgr.name}</b>) and you (developer, with manager rights) see this.` : 'Only you (the manager) see this.'} Open a card to review requests, read suggestions or see your employees and subcontractors.</p>
+      <p class="hint">${mgr && mgr.id !== user.id ? html`Only the manager (<b>${mgr.name}</b>) and you (developer, with manager rights) see this.` : 'Only you (the manager) see this.'} Open a card to review requests, read suggestions, see your employees and subcontractors, or manage form settings, users and the audit log.</p>
       <div class="portal-forms mgr-cards">
         <a class="pcard" href="/admin/projects">
           <span class="pcard-ico">${icon('projects')}</span>
@@ -74,6 +81,27 @@ export default async function managerRoutes(app: FastifyInstance) {
           <span><b>Suggestion box</b><small>Employees' suggestions. Only you read them; comment back or mark them planned or done.
             ${box.unseen ? html`<span class="pill wait">${box.unseen} new</span>` : html`<span class="pill ok">All read</span>`}${box.open ? html` <span class="pill">${box.open} open</span>` : ''}</small></span>
           <span class="btn ${box.unseen ? 'btn-primary' : 'btn-ghost'}">Open</span>
+        </a>
+      </div>
+      <h2 class="mgr-sub">Admin</h2>
+      <div class="portal-forms mgr-cards">
+        <a class="pcard" href="/admin/form-settings">
+          <span class="pcard-ico">${icon('forms')}</span>
+          <span><b>Form settings</b><small>Who each form is emailed to, pre-filled links for clients and submission counts.
+            ${noRecipients ? html`<span class="pill warn">${noRecipients} form${noRecipients === 1 ? '' : 's'} with nobody to email</span>` : html`<span class="pill ok">All forms have recipients</span>`}</small></span>
+          <span class="btn ${noRecipients ? 'btn-primary' : 'btn-ghost'}">Open</span>
+        </a>
+        <a class="pcard" href="/admin/users">
+          <span class="pcard-ico">${icon('users')}</span>
+          <span><b>Users</b><small>Add users, reset passwords, change access, disable or delete.
+            <span class="pill">${c.staff} Tally Employee${c.staff === 1 ? '' : 's'} · ${c.subs} subcontractor${c.subs === 1 ? '' : 's'}</span></small></span>
+          <span class="btn btn-ghost">Open</span>
+        </a>
+        <a class="pcard" href="/admin/audit">
+          <span class="pcard-ico">${icon('audit')}</span>
+          <span><b>Audit log</b><small>Who did what and when, newest first.
+            <span class="pill">${c.audit_today} today</span></small></span>
+          <span class="btn btn-ghost">Open</span>
         </a>
       </div>`;
     return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(adminPage({ title: 'Manager portal', active: 'manager', user, body }));

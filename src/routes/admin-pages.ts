@@ -420,9 +420,34 @@ export default async function adminPages(app: FastifyInstance) {
   });
 
   // ------------------------------------------------------------------ forms & links
+  // Everyone sees the same form cards as the public landing page. The settings (recipients,
+  // pre-filled links, submission counts) are on Form settings, a Manager portal card.
   app.get('/admin/forms', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
+    const cards = FORMS.map((def) => {
+      const signIn = def.kind === 'site-report';
+      const href = signIn ? '/admin/site-reports/new' : `/f/${def.slug}`;
+      const link = signIn ? `${config.publicUrl}/admin/site-reports` : `${config.publicUrl}/f/${def.slug}`;
+      return html`<div class="choice">
+        <span class="kick">${def.prefix}${signIn ? ' · Sign-in needed' : ''}</span><h2>${def.title}</h2><p>${def.description}</p>
+        <ul>${def.sections.map((sec) => html`<li>${sec.title}</li>`)}</ul>
+        <div class="choice-acts">
+          <a class="btn btn-primary" href="${href}" ${signIn ? '' : raw('target="_blank" rel="noopener"')}>${signIn ? 'New site report →' : 'Open form →'}</a>
+          <button type="button" class="btn btn-ghost" data-copy="${link}">Copy link</button>
+        </div></div>`;
+    });
+    const body = html`<p class="hint">The same forms as on the public page (${config.publicUrl}). Open one or copy its link to send to a client.${
+      user.isManager ? html` Who gets emailed and pre-filled links are under <a href="/admin/form-settings">Manager portal › Form settings</a>.` : ''
+    }</p><div class="choose">${cards}</div>`;
+    return sendPage(reply, adminPage({ title: 'Forms & links', active: 'forms', user, body }));
+  });
+
+  // ------------------------------------------------------------------ form settings (manager only, a Manager portal card)
+  app.get('/admin/form-settings', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    if (!user.isManager) return reply.redirect('/admin/forms');
     const counts = new Map((await query<{ form_slug: string; n: number }>('SELECT form_slug, count(*)::int AS n FROM submissions GROUP BY form_slug')).rows.map((r) => [r.form_slug, r.n]));
     const cards = await Promise.all(
       FORMS.map(async (def) => {
@@ -469,13 +494,15 @@ export default async function adminPages(app: FastifyInstance) {
         </section>`;
       }),
     );
-    return sendPage(reply, adminPage({ title: 'Forms & links', active: 'forms', user, body: html`${cards}<p class="muted">New form types are added by the developer. Each one appears here automatically.</p>` }));
+    return sendPage(reply, adminPage({ title: 'Form settings', kicker: 'Manager portal', active: 'manager', user, body: html`<div class="toolbar"><a class="btn btn-ghost" href="/admin/manager">← Manager portal</a></div>${cards}<p class="muted">New form types are added by the developer. Each one appears here automatically.</p>` }));
   });
 
   // ------------------------------------------------------------------ users
   app.get('/admin/users', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
+    // Users is a Manager portal card: only the manager and the developer open it.
+    if (!canManageUsers(user)) return reply.redirect('/admin/portal');
     const users = (await query(`SELECT id, name, email, job_title, active, is_developer, is_manager, role, last_login_at, created_at FROM users ORDER BY active DESC, (role = 'technician'), name`)).rows;
     // Only the manager and the developer add users or change access; everyone else sees the list only.
     const admin = canManageUsers(user);
@@ -495,7 +522,7 @@ export default async function adminPages(app: FastifyInstance) {
               admin ? html`<a class="btn btn-dark btn-sm" href="/admin/users/${u.id}/edit">${icon('edit')}Edit</a>` : ''
             }</td></tr>`;
     const body = html`
-      ${admin ? '' : html`<p class="hint">Only the manager and the developer can add users or change their access. Ask them if someone needs a login, a new password or different access.</p>`}
+      <div class="toolbar"><a class="btn btn-ghost" href="/admin/manager">← Manager portal</a></div>
       <section class="card user-box">
         <div class="card-h"><h2>Tally Employees</h2><span class="pill">${staff.length}</span></div>
         <p class="hint">Project managers and office staff. They can do everything in the backend, except that only the <b>developer</b> updates the status of development suggestions,
@@ -527,7 +554,7 @@ export default async function adminPages(app: FastifyInstance) {
           <button class="btn btn-primary" type="submit">Add user</button>
         </form>
       </section>` : ''}`;
-    return sendPage(reply, adminPage({ title: 'Users', active: 'users', user, body }));
+    return sendPage(reply, adminPage({ title: 'Users', kicker: 'Manager portal', active: 'manager', user, body }));
   });
 
   // ------------------------------------------------------------------ edit a user (manager and developer only)
@@ -599,7 +626,7 @@ export default async function adminPages(app: FastifyInstance) {
               <button class="btn btn-danger" data-api="/api/admin/users/${u.id}" data-method="DELETE" data-confirm="Delete ${u.name.replace(/"/g, '')} (${u.email}) for good? Their personal information, documents and certificates are deleted too. This cannot be undone." data-done="/admin/users" data-ok="User deleted">Delete ${first}</button>
             </section>`}
       </div>`;
-    return sendPage(reply, adminPage({ title: `Edit ${u.name}`, kicker: 'Users', active: 'users', user, body }));
+    return sendPage(reply, adminPage({ title: `Edit ${u.name}`, kicker: 'Users', active: 'manager', user, body }));
   });
 
   // ------------------------------------------------------------------ settings
@@ -664,14 +691,15 @@ export default async function adminPages(app: FastifyInstance) {
   app.get<{ Querystring: { page?: string } }>('/admin/audit', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
+    if (!user.isManager) return reply.redirect('/admin/portal');
     const page = Math.max(1, Number.parseInt(req.query.page ?? '1', 10) || 1);
     const rows = (await query(`SELECT at, user_name, summary, ip FROM audit_log ORDER BY at DESC LIMIT 101 OFFSET ${(page - 1) * 100}`)).rows;
     const more = rows.length > 100;
-    const body = html`<div class="table-wrap"><table class="grid">
+    const body = html`<div class="toolbar"><a class="btn btn-ghost" href="/admin/manager">← Manager portal</a></div><div class="table-wrap"><table class="grid">
       <thead><tr><th>When</th><th>Who</th><th>What</th><th>IP address</th></tr></thead>
       <tbody>${rows.slice(0, 100).map((r) => html`<tr><td class="nowrap">${fmtDateTime(r.at)}</td><td>${r.user_name}</td><td>${r.summary}</td><td class="muted">${r.ip ?? ''}</td></tr>`)}</tbody></table></div>
       <div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="?page=${page - 1}">← Newer</a>` : ''}${more ? html`<a class="btn btn-ghost" href="?page=${page + 1}">Older →</a>` : ''}</div>`;
-    return sendPage(reply, adminPage({ title: 'Audit log', active: 'audit', user, body }));
+    return sendPage(reply, adminPage({ title: 'Audit log', kicker: 'Manager portal', active: 'manager', user, body }));
   });
 
   // ------------------------------------------------------------------ account
