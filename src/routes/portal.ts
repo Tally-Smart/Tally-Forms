@@ -73,22 +73,22 @@ export default async function portalRoutes(app: FastifyInstance) {
     const body = html`
       <p class="hint">Your own forms. What you submit here is only seen by you${manager ? html` and <b>${manager.name}</b> (manager)` : ' and the manager'}.</p>
       <div class="portal-forms">
-        <a class="pcard" href="/admin/portal/leave/new">
-          <span class="pcard-ico">${icon('leave')}</span>
-          <span><b>Apply for leave</b><small>Sick, vacation, family responsibility, unpaid or other leave. Non-sick leave at least ${NOTICE_DAYS} days ahead.</small></span>
-          <span class="btn btn-primary">${icon('plus')}Apply</span>
-        </a>
-        <a class="pcard" href="/admin/portal/overtime/new">
-          <span class="pcard-ico">${icon('overtime')}</span>
-          <span><b>Request overtime</b><small>Claim overtime you worked, or ask ahead for planned overtime: project or job, dates and hours.</small></span>
-          <span class="btn btn-primary">${icon('plus')}Request</span>
-        </a>
         ${myCards || slips.n ? html`<a class="pcard" href="${myCards ? '/admin/portal/card-slips/new' : '/admin/portal/card-slips'}">
           <span class="pcard-ico">${icon('card')}</span>
           <span><b>Credit card slips</b><small>Log each purchase on your company card${myCards?.length ? ` (${myCards.map(cardText).join(', ')})` : ''} with a photo of the invoice.
             <span class="pill">${slips.n ? `${slips.month_n} this month · ${fmtRand(Number(slips.month_sum))}` : 'None yet'}</span></small></span>
           ${myCards ? html`<span class="btn btn-primary">${icon('plus')}Add slip</span>` : html`<span class="btn btn-ghost">Open</span>`}
         </a>` : ''}
+        <a class="pcard" href="/admin/portal/overtime/new">
+          <span class="pcard-ico">${icon('overtime')}</span>
+          <span><b>Request overtime</b><small>Claim overtime you worked, or ask ahead for planned overtime: project or job, dates and hours.</small></span>
+          <span class="btn btn-primary">${icon('plus')}Request</span>
+        </a>
+        <a class="pcard" href="/admin/portal/leave/new">
+          <span class="pcard-ico">${icon('leave')}</span>
+          <span><b>Apply for leave</b><small>Sick, vacation, family responsibility, unpaid or other leave. Non-sick leave at least ${NOTICE_DAYS} days ahead.</small></span>
+          <span class="btn btn-primary">${icon('plus')}Apply</span>
+        </a>
         <a class="pcard" href="/admin/portal/claims/new">
           <span class="pcard-ico">${icon('wallet')}</span>
           <span><b>Personal claim</b><small>Spent your own money on work (fuel, materials, tolls…)? Claim it back with a photo of the invoice.</small></span>
