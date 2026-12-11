@@ -38,9 +38,9 @@ code{background:var(--grey);padding:1px 6px;border-radius:5px;font-size:12.5px}
 .logo b{color:var(--red-bright);font-weight:800}
 .nav{display:flex;gap:4px;flex-wrap:wrap}
 /* Tabs are red-outlined buttons; only the open tab is filled red. */
-.nav a{display:inline-flex;align-items:center;gap:7px;color:var(--bar-text);text-decoration:none;font:700 13px var(--font-head);padding:8px 13px;border-radius:var(--radius-sm);border:1.5px solid var(--red);transition:background .15s,color .15s,border-color .15s}
-.nav a:hover{color:#fff;background:rgba(214,0,0,.18);border-color:var(--red-bright)}
-.nav a.on{background:var(--red);color:#fff;border-color:var(--red-bright)}
+.nav a{display:inline-flex;align-items:center;gap:7px;color:var(--bar-text);text-decoration:none;font:700 13px var(--font-head);padding:8px 13px;border-radius:var(--radius-sm);border:1px solid rgba(214,0,0,.45);background:linear-gradient(180deg,#232327,#1B1B1F);box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 2px 6px rgba(0,0,0,.45);transition:background .15s,color .15s,border-color .15s,box-shadow .15s}
+.nav a:hover{color:#fff;border-color:rgba(255,43,43,.7);background:linear-gradient(180deg,#2C2C31,#222226);box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 3px 10px rgba(0,0,0,.5)}
+.nav a.on{background:linear-gradient(180deg,#E01010,var(--red));color:#fff;border-color:rgba(255,64,64,.6);box-shadow:0 1px 0 rgba(255,255,255,.18) inset,0 3px 12px rgba(214,0,0,.35)}
 .nav a.ico-only{padding:8px 9px}
 .nav a.ico-only .ico{width:18px;height:18px}
 .nav a:focus-visible{outline:2px solid #fff;outline-offset:2px}
