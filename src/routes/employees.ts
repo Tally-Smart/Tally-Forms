@@ -197,7 +197,7 @@ b.addEventListener('click',function(){var o=b.dataset.open==='1';document.queryS
       if (!Number.isFinite(days) || days < 0 || days > 365) throw new HttpError(400, 'Leave days left must be a number from 0 to 365');
       if (Math.abs(days * 100 - Math.round(days * 100)) > 1e-6) throw new HttpError(400, 'Leave days left can have up to two decimals (e.g. 12, 12.5 or 21.75)');
     }
-    // The date the next monthly top-up is added (Jandre, v0.1.47): required with a balance, tomorrow up to a year ahead.
+    // The date the next monthly top-up is added (Jandre, 11 Dec 2026): required with a balance, tomorrow up to a year ahead.
     const next = r.success ? (r.data.next ?? '').trim() : '';
     if (days !== null) {
       if (!validIsoDate(next)) throw new HttpError(400, `Pick the date the next ${fmtDays(MONTHLY_ACCRUAL)} days will be added`);

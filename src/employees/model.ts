@@ -127,7 +127,7 @@ export async function saveInfo(userId: string, info: Info): Promise<void> {
   );
 }
 
-/** Days added to every employee's Leave days left each month (Jandre, v0.1.47). */
+/** Days added to every employee's Leave days left each month (Jandre, 11 Dec 2026). */
 export const MONTHLY_ACCRUAL = 1.75;
 
 const isoDate = (d: Date | string): string =>
@@ -176,7 +176,7 @@ export interface LeaveBalance {
 }
 
 /**
- * Leave days left, counted automatically: the manager sets a balance and the date of the next top-up (v0.1.47);
+ * Leave days left, counted automatically: the manager sets a balance and the date of the next top-up (11 Dec 2026);
  * MONTHLY_ACCRUAL is added on that day every month, and every request of a counted type (BALANCE_TYPES) accepted
  * after the balance was set is taken off (v0.1.30). Setting the balance again starts afresh.
  */
