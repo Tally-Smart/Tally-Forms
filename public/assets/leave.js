@@ -26,22 +26,18 @@
     }
     return out;
   }
-  // The start date is the last day at work and the end date the day back at work: the days off are in between.
+  // The start date is the first day of leave and the end date the last day of leave: both are counted.
   function update() {
     const type = form.elements.leave_type.value;
-    if (start.value && end.value && end.value <= start.value) end.value = '';
-    end.min = start.value ? addDays(start.value, 1) : '';
-    const from = start.value ? addDays(start.value, 1) : '', to = end.value ? addDays(end.value, -1) : '';
+    if (start.value && end.value && end.value < start.value) end.value = '';
+    end.min = start.value || '';
+    const from = start.value, to = end.value;
     const { n, hols } = working(from, to);
-    daysOut.textContent = !start.value || !end.value ? '—' : n ? `${n} working day${n === 1 ? '' : 's'}` : 'No working days in between (weekend or public holidays only)';
-    // Show the first and last working day off, as the server stores them.
-    const isWork = d => { const w = new Date(d + 'T00:00:00Z').getUTCDay(); return w !== 0 && w !== 6 && !HOL[d]; };
-    let f = from, t = to;
-    if (n) { while (!isWork(f)) f = addDays(f, 1); while (!isWork(t)) t = addDays(t, -1); }
-    offOut.textContent = n ? (f === t ? `off on ${fmt(f)}` : `off ${fmt(f)} to ${fmt(t)}`) : '';
+    daysOut.textContent = !start.value || !end.value ? '—' : n ? `${n} working day${n === 1 ? '' : 's'}` : 'No working days (weekend or public holidays only)';
+    offOut.textContent = n ? (from === to ? `on leave ${fmt(from)}` : `on leave ${fmt(from)} to ${fmt(to)}`) : '';
     holOut.hidden = !hols.length;
     holOut.textContent = hols.length ? `Public holiday${hols.length === 1 ? '' : 's'} not counted: ${hols.join(', ')}` : '';
-    warn.hidden = !(type && type !== 'sick' && start.value && addDays(start.value, 1) < addDays(today, notice));
+    warn.hidden = !(type && type !== 'sick' && start.value && start.value < addDays(today, notice));
     reasonReq.hidden = type !== 'other';
     reason.required = type === 'other';
     reason.placeholder = type === 'other' ? 'Please explain the reason for this absence' : 'Optional, except for Other';
@@ -68,7 +64,7 @@
     try {
       const out = await TF.call(form.dataset.api, 'POST', body);
       delete form.dataset.dirty;
-      TF.toast(`Leave request ${out.reference} submitted. ${out.message || ''}`.trim(), true);
+      TF.toast(`Leave request ${out.reference} ${'edit' in form.dataset ? 'changed and sent for approval again' : 'submitted'}. ${out.message || ''}`.trim(), true);
       setTimeout(() => { location.href = form.dataset.done.replace('{id}', encodeURIComponent(out.id)); }, 900);
     } catch (err) {
       msg.textContent = err.message; msg.scrollIntoView({ behavior: 'smooth', block: 'center' });

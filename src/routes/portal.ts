@@ -147,7 +147,7 @@ export default async function portalRoutes(app: FastifyInstance) {
           ${statCard({ value: c.upcoming, label: 'Coming up', sub: 'accepted, not over yet', part: c.upcoming, whole: Math.max(c.upcoming, 1), tone: 'grey' })}
         </div>
         <div class="table-wrap"><table class="grid leave">
-          <thead><tr><th>Ref</th><th>Type</th><th>Days off</th><th>Days</th><th>Applied</th><th>Status</th><th>Manager note</th></tr></thead>
+          <thead><tr><th>Ref</th><th>Type</th><th>Leave dates</th><th>Days</th><th>Applied</th><th>Status</th><th>Manager note</th></tr></thead>
           <tbody>${
             rows.length
               ? rows.map(
@@ -162,7 +162,7 @@ export default async function portalRoutes(app: FastifyInstance) {
                 )
               : html`<tr><td colspan="7" class="empty">You haven't applied for leave yet. <a href="/admin/portal/leave/new">Apply for leave</a></td></tr>`
           }</tbody></table></div>
-        <p class="muted">Open a request to see the decision, download the PDF, or cancel it while it is still in review.</p>
+        <p class="muted">Open a request to see the decision, download the PDF, or change it. A changed request goes back to In review and needs the manager's approval again. You can cancel a request while it is still in review.</p>
       </section>
 
       <section class="card">
