@@ -7,6 +7,7 @@ export const TASKS_CSS = `
 :root[data-theme="dark"] .pill.tk-fb{background:#E4E4E7;color:#18181B}
 .tk-private-note{display:inline-flex;gap:6px;align-items:center;font-size:12.5px}
 .tk-quick{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;padding:14px 16px}
+.tk-quick[hidden]{display:none}
 /* Quick add stands out (Jandre: it looked almost hidden): red border with a thick left accent, light red tint, red label. */
 .tk-quick{border:2px solid var(--red);border-left-width:6px;background:linear-gradient(var(--red-soft),var(--red-soft)) top/100% 100% no-repeat,var(--card);box-shadow:0 2px 10px rgba(214,0,0,.12)}
 .tk-quick .fld>span{color:var(--red);font-weight:800}
@@ -116,6 +117,25 @@ export const TASKS_CSS = `
 
 export const TASKS_JS = `/* Tasks add-on: count on the Tasks tab, microphone (dictation) in text boxes, file uploads on a task, push notifications. */
 (function () {
+  // Quick add: hidden until the "+ Quick add" button is clicked (Jandre). It stays open after adding one, so
+  // several to-dos can go in one after the other; Cancel or Esc closes it.
+  var qBox = document.getElementById('tk-quick'), qBtn = document.querySelector('[data-quick-toggle]');
+  if (qBox && qBtn) {
+    var qInput = qBox.querySelector('input[name=title]');
+    var setQuick = function (open) {
+      qBox.hidden = !open; qBtn.setAttribute('aria-expanded', String(open));
+      if (open && qInput) qInput.focus();
+      try { if (open) sessionStorage.setItem('tk-quick-open', '1'); else sessionStorage.removeItem('tk-quick-open'); } catch (e) {}
+    };
+    qBtn.addEventListener('click', function () { setQuick(qBox.hidden); });
+    var qClose = qBox.querySelector('[data-quick-close]');
+    if (qClose) qClose.addEventListener('click', function () { setQuick(false); });
+    qBox.addEventListener('keydown', function (e) { if (e.key === 'Escape') setQuick(false); });
+    var reopen = false;
+    try { reopen = sessionStorage.getItem('tk-quick-open') === '1'; } catch (e) {}
+    if (reopen) setQuick(true);
+  }
+
   var link = document.querySelector('.nav a[href="/admin/tasks"]');
   if (link) {
     fetch('/api/admin/tasks/badge', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (out) {
