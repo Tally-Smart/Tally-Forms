@@ -74,11 +74,13 @@ export default async function tasksRoutes(app: FastifyInstance) {
     const link = (v: View) => `/admin/tasks?${new URLSearchParams({ ...(v !== 'open' ? { view: v } : {}), ...(req.query.sort ? { sort } : {}) })}`;
     const body = html`${CSS_LINK}
       <div class="toolbar"><a class="btn btn-primary" href="/admin/tasks/new">+ New task</a>
+        <button type="button" class="btn btn-primary" data-quick-toggle aria-controls="tk-quick" aria-expanded="false">+ Quick add</button>
         <a class="btn btn-ghost tk-bell" href="/admin/tasks/notifications" title="Notifications on your phone or computer">${BELL}<span>Notifications</span></a>
         <span class="right muted tk-private-note">${LOCK} Your to-dos are private until you assign them. Nobody else can see them.</span></div>
-      <form class="card tk-quick" data-api="/api/admin/tasks" data-reset data-done="reload" data-ok="Added to your to-dos">
+      <form class="card tk-quick" id="tk-quick" hidden data-api="/api/admin/tasks" data-reset data-done="reload" data-ok="Added to your to-dos">
         <label class="fld grow"><span>Quick add</span><input name="title" data-dictate required maxlength="200" placeholder="Type a to-do and press Enter…" autocomplete="off"></label>
         <button class="btn btn-primary" type="submit">+ Add</button>
+        <button class="btn btn-ghost" type="button" data-quick-close>Cancel</button>
         <p class="form-msg"></p>
       </form>
       <nav class="tabs" aria-label="Which tasks">${(Object.keys(VIEWS) as View[]).map((v) => html`<a href="${link(v)}" class="${v === view ? 'on' : ''}">${VIEWS[v]} <i>${counts[v]}</i></a>`)}</nav>
