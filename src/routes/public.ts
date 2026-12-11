@@ -9,6 +9,7 @@ import { createSubmission, emailTechnician, processSubmission, technicianEmail }
 import { cleanCallout, createCallout, processCallout } from '../callouts/model.js';
 import { COMPANIES, DEFAULT_COMPANY, formPath, getCompany, type Company } from '../companies.js';
 import { formPage } from '../forms/company-page.js';
+import { companyCard } from '../views/layout.js';
 import type { FormDef } from '../forms/types.js';
 
 
@@ -28,27 +29,35 @@ const HEAD = (title: string) => html`<meta charset="utf-8">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/tally-forms.css">`;
 
-function landingPage(): string {
-  return html`<!DOCTYPE html><html lang="en"><head>${HEAD('Field Forms – Tally Smart Portal')}</head><body>
-<header class="topbar">
+/**
+ * "Choose a form", in two steps: / shows one card per company in the Tally Solutions group (with
+ * its logo); /f/<company> shows that company's form cards. Tally Solutions' form links stay /f/<form>.
+ */
+function landingPage(co: Company | null): string {
+  const top = html`<header class="topbar">
   <a class="brand" href="/"><img class="mark" src="/assets/brand/tally-smart-mark.svg" alt=""><span><b>Tally <em>Smart</em></b> Portal</span></a>
-  <span class="crumb">Field forms</span>
-  <div class="topbar-actions"><button type="button" class="btn btn-ghost bar-btn" data-share="/" data-share-title="Tally Smart Portal – field forms" title="Share the link to this page">Share</button><button type="button" class="btn btn-ghost bar-btn" data-install hidden>Install app</button><a class="btn btn-primary bar-btn" href="/admin">Portal Login</a></div>
-</header>
-<main class="home">
-  <div class="title"><h1>Choose a form</h1></div>
-  <p class="intro">Fill these in on your phone, tablet or computer and get them signed on the spot.</p>
-  ${COMPANIES.map(
-    (co) => html`<section class="company-group"><h2 class="group-h">${co.name}</h2><div class="choose">${FORMS.map((f) => {
-      // Site reports are only in the backend: technicians and project managers sign in first.
-      const signIn = f.kind === 'site-report';
-      const href = signIn ? `/admin/site-reports/new${co.id === DEFAULT_COMPANY ? '' : `?company=${co.id}`}` : formPath(co.id, f.slug);
-      return html`<a class="choice" href="${href}">
+  <span class="crumb">Field forms${co ? ` · ${co.name}` : ''}</span>
+  <div class="topbar-actions"><button type="button" class="btn btn-ghost bar-btn" data-share="${co ? `/f/${co.id}` : '/'}" data-share-title="${co ? `${co.name} – field forms` : 'Tally Smart Portal – field forms'}" title="Share the link to this page">Share</button><button type="button" class="btn btn-ghost bar-btn" data-install hidden>Install app</button><a class="btn btn-primary bar-btn" href="/admin">Portal Login</a></div>
+</header>`;
+  const body = co
+    ? html`<div class="co-head"><a class="btn btn-ghost" href="/">← All companies</a><img src="/${co.badge}" alt=""><h1>${co.name}</h1></div>
+  <p class="intro">Choose a form. Fill it in on your phone, tablet or computer and get it signed on the spot.</p>
+  <div class="choose">${FORMS.map((f) => {
+    // Site reports are only in the backend: technicians and project managers sign in first.
+    const signIn = f.kind === 'site-report';
+    const href = signIn ? `/admin/site-reports/new${co.id === DEFAULT_COMPANY ? '' : `?company=${co.id}`}` : formPath(co.id, f.slug);
+    return html`<a class="choice" href="${href}">
       <span class="kick">${f.prefix}${signIn ? ' · Sign-in needed' : ''}</span><h2>${f.title}</h2><p>${f.description}</p>
       <ul>${f.sections.map((s) => html`<li>${s.title}</li>`)}</ul>
       <span class="btn btn-primary go">${signIn ? 'Sign in to start →' : 'Open form →'}</span></a>`;
-    })}</div></section>`,
-  )}
+  })}</div>`
+    : html`<div class="title"><h1>Choose a form</h1></div>
+  <p class="intro">First pick the company in the Tally Solutions group, then the form.</p>
+  <div class="co-cards">${COMPANIES.map((c) => companyCard(c, `/f/${c.id}`))}</div>`;
+  return html`<!DOCTYPE html><html lang="en"><head>${HEAD(co ? `Field Forms – ${co.name}` : 'Field Forms – Tally Smart Portal')}</head><body>
+${top}
+<main class="home">
+  ${body}
   <footer class="foot"><span>Tally Solutions (Pty) Ltd · Irene, Pretoria</span><span>www.tallysolutions.co.za</span></footer>
 </main></body></html>`.value;
 }
@@ -56,7 +65,7 @@ function landingPage(): string {
 export default async function publicRoutes(app: FastifyInstance) {
   app.get('/api/health', async () => ({ ok: true }));
 
-  app.get('/', async (_req, reply) => reply.type('text/html; charset=utf-8').send(landingPage()));
+  app.get('/', async (_req, reply) => reply.type('text/html; charset=utf-8').send(landingPage(null)));
 
   const sendForm = async (reply: FastifyReply, def: FormDef, company: Company) => {
     const page = await formPage(def, company);
@@ -74,6 +83,9 @@ export default async function publicRoutes(app: FastifyInstance) {
 
   // Tally Solutions' forms keep their old links: /f/<form>.
   app.get<{ Params: { slug: string } }>('/f/:slug', async (req, reply) => {
+    // /f/<company>: that company's form cards (step 2 of "Choose a form").
+    const co = getCompany(req.params.slug);
+    if (co) return reply.type('text/html; charset=utf-8').send(landingPage(co));
     const def = getForm(req.params.slug);
     if (!def) throw new HttpError(404, 'Form not found');
     return sendForm(reply, def, COMPANIES[0]);

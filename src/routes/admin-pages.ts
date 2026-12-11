@@ -1,4 +1,4 @@
-import { COMPANIES, DEFAULT_COMPANY, companyOf, formPath, getCompany, type Company } from '../companies.js';
+import { COMPANIES, DEFAULT_COMPANY, companyOf, formPath, getCompany } from '../companies.js';
 import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import { canManageUsers, idleMinutesText } from '../auth.js';
@@ -14,7 +14,7 @@ import { html, raw } from '../lib/html.js';
 import { getRecipients } from '../lib/settings.js';
 import { addonSettingsCard } from '../addons/registry.js';
 import { dataWithoutSignatureImages, ensurePdf, getSubmission, pdfFileName, refreshExcel, renderDocument, submissionTitle, technicianEmail } from '../lib/submissions.js';
-import { adminPage, badge, fmtDateTime, formTabs, icon, loginPage, statCard, companyPill } from '../views/layout.js';
+import { adminPage, badge, fmtDateTime, formTabs, icon, loginPage, statCard, companyPill, companyCard } from '../views/layout.js';
 import { ownerName } from './site-reports.js';
 import { pageUser, sendPage } from '../lib/pages.js';
 
@@ -439,11 +439,23 @@ export default async function adminPages(app: FastifyInstance) {
   // ------------------------------------------------------------------ forms & links
   // Everyone sees the same form cards as the public landing page. The settings (recipients,
   // pre-filled links, submission counts) are on Form settings, a Manager portal card.
+  // Step 1: one card per company in the Tally Solutions group, with its logo (v0.1.60).
+  // Step 2 (/admin/forms/<company>): that company's 4 form cards.
   app.get('/admin/forms', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
-    // One group per company in the Tally Solutions group, each with its own copy of every form (v0.1.59).
-    const cards = (co: Company) => FORMS.map((def) => {
+    const body = html`<p class="hint">Pick the company in the Tally Solutions group, then the form. The same forms are on the public page (${config.publicUrl}).${
+      user.isManager ? html` Who gets emailed and pre-filled links are under <a href="/admin/form-settings">Manager portal › Form settings</a>.` : ''
+    }</p><div class="co-cards">${COMPANIES.map((co) => companyCard(co, `/admin/forms/${co.id}`))}</div>`;
+    return sendPage(reply, adminPage({ title: 'Forms & Links', active: 'forms', user, body }));
+  });
+
+  app.get<{ Params: { company: string } }>('/admin/forms/:company', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    const co = getCompany(req.params.company);
+    if (!co) return reply.redirect('/admin/forms');
+    const cards = FORMS.map((def) => {
       const signIn = def.kind === 'site-report';
       const startUrl = `/admin/site-reports/new${co.id === DEFAULT_COMPANY ? '' : `?company=${co.id}`}`;
       const href = signIn ? startUrl : formPath(co.id, def.slug);
@@ -456,10 +468,11 @@ export default async function adminPages(app: FastifyInstance) {
           <button type="button" class="btn btn-ghost" data-copy="${link}">Copy link</button>
         </div></div>`;
     });
-    const body = html`<p class="hint">The same forms as on the public page (${config.publicUrl}), one set for each company in the Tally Solutions group. Open one or copy its link to send to a client.${
-      user.isManager ? html` Who gets emailed and pre-filled links are under <a href="/admin/form-settings">Manager portal › Form settings</a>.` : ''
-    }</p>${COMPANIES.map((co) => html`<section class="company-group"><h2 class="group-h">${co.name}</h2><div class="choose">${cards(co)}</div></section>`)}`;
-    return sendPage(reply, adminPage({ title: 'Forms & Links', active: 'forms', user, body }));
+    const body = html`<div class="co-head"><a class="btn btn-ghost" href="/admin/forms">← All companies</a>
+        <img src="/${co.badge}" alt=""><h2>${co.name}</h2></div>
+      <p class="hint">Open a form or copy its link to send to a client.</p>
+      <div class="choose">${cards}</div>`;
+    return sendPage(reply, adminPage({ title: 'Forms & Links', kicker: `Tally Smart Portal · ${co.name}`, active: 'forms', user, body }));
   });
 
   // ------------------------------------------------------------------ form settings (manager only, a Manager portal card)

@@ -1,4 +1,6 @@
 import { test } from 'node:test';
+import fs from 'node:fs';
+import path from 'node:path';
 import assert from 'node:assert/strict';
 import { COMPANIES, companyOf, companyText, formPath, getCompany } from '../src/companies.js';
 import { formPage } from '../src/forms/company-page.js';
@@ -6,8 +8,8 @@ import { FORMS, getForm } from '../src/forms/registry.js';
 import { documentHtml } from '../src/views/document.js';
 import { clientMail } from '../src/callouts/model.js';
 
-test('companies: the three in the Tally Solutions group, Tally Solutions first', () => {
-  assert.deepEqual(COMPANIES.map((c) => c.name), ['Tally Solutions', 'Amabutho', 'TS Networking']);
+test("companies: the three in the Tally Solutions group, in Jandre's order", () => {
+  assert.deepEqual(COMPANIES.map((c) => c.name), ['Tally Solutions', 'TS Networking', 'Amabutho']);
   assert.equal(getCompany('nope'), undefined);
   assert.equal(companyOf(undefined).id, 'tally-solutions'); // old rows
 });
@@ -51,4 +53,9 @@ test('companies: callout client emails are signed by the company', () => {
   assert.ok(m.html.includes('AMABUTHO'));
   const t = clientMail({ reference: 'CO-1', data: { contact_name: 'Sam' } }, 'received', null, '');
   assert.ok(t.text.includes('Kind regards\nTally Solutions'));
+});
+
+test('companies: each has its round logo for the company cards', () => {
+  for (const c of COMPANIES) assert.ok(fs.existsSync(path.join('public', c.badge)), c.badge);
+  for (const c of COMPANIES) assert.ok(!getForm(c.id), `${c.id} must not clash with a form slug (/f/<company> is the company page)`);
 });

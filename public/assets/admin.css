@@ -742,13 +742,21 @@ a.shot{display:block;text-decoration:none;color:inherit}
 .news-pic .news-style-opt>span:last-child{font-weight:600}
 .news-pic>span small{text-transform:none;letter-spacing:normal;font-weight:500}
 
-/* Group company pill (Tally Solutions, Amabutho, TS Networking) and Forms & Links group headings */
+/* Group company pill (Tally Solutions, TS Networking, Amabutho) */
 .pill.co{background:var(--grey);color:var(--grey-text);white-space:nowrap}
 .pill.co-amabutho{background:#E8F0FE;color:#1E3A8A}
 .pill.co-ts-networking{background:#E7F7EF;color:#14532D}
 :root[data-theme="dark"] .pill.co-amabutho{background:#18233D;color:#A5C0FF}
 :root[data-theme="dark"] .pill.co-ts-networking{background:#132A1E;color:#86EFAC}
-.company-group{margin:0 0 26px}
-.company-group + .company-group{padding-top:6px;border-top:1px solid var(--line)}
-.group-h{display:flex;align-items:center;gap:10px;margin:14px 0 12px;font:800 17px var(--font-head)}
-.group-h::before{content:"";width:4px;height:18px;border-radius:2px;background:var(--red)}
+/* Company cards (step 1 of Forms & Links / Choose a form) and the company header on step 2 */
+.co-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;margin-top:10px}
+.co-card{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:26px 22px 24px;background:var(--card,#fff);border:1px solid var(--line,#E2E2E6);border-radius:14px;text-decoration:none;color:inherit;transition:border-color .15s,box-shadow .15s,transform .15s}
+.co-card:hover{border-color:#D60000;box-shadow:0 8px 24px rgba(0,0,0,.08);transform:translateY(-2px)}
+.co-card img{width:132px;height:132px;border-radius:50%;margin-bottom:6px}
+.co-card h2{margin:0;font:800 20px var(--font-head,"Manrope",Arial,sans-serif)}
+.co-card ul{list-style:none;padding:0;margin:6px 0 12px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.co-card li{font-size:12px;padding:3px 10px;border-radius:999px;background:var(--grey,#E4E4E7);color:var(--grey-text,#3F3F46)}
+.co-card .go{margin-top:auto}
+.co-head{display:flex;align-items:center;gap:14px;margin:4px 0 10px;flex-wrap:wrap}
+.co-head img{width:56px;height:56px;border-radius:50%}
+.co-head h1,.co-head h2{margin:0;font:800 22px var(--font-head,"Manrope",Arial,sans-serif)}
