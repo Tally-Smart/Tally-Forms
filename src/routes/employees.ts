@@ -157,7 +157,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
       return html`<details class="card emp" data-name="${e.name.toLowerCase()} ${e.email}">
         <summary class="emp-h">
           <span class="av big">${e.name.trim().charAt(0).toUpperCase()}</span>
-          <span class="emp-who"><b>${e.name}</b>${e.is_super_manager ? html` <span class="pill mgr">Super Manager</span>` : ''}${e.is_manager ? html` <span class="pill mgr">Manager</span>` : ''}${e.is_developer ? html` <span class="pill dev">Developer</span>` : ''}
+          <span class="emp-who"><b>${e.name}</b>${e.is_super_manager ? html` <span class="pill mgr">Manager</span>` : ''}${e.is_manager ? html` <span class="pill mgr">Portal Admin</span>` : ''}${e.is_developer ? html` <span class="pill dev">Developer</span>` : ''}
             <small class="muted">${e.email}${info.cell ? html` · ${info.cell}` : ''}</small></span>
           <span class="emp-days" title="Leave days left"><b class="${b.left !== null && b.left < 0 ? 'neg' : ''}">${b.left === null ? '—' : fmtDays(b.left)}</b><small>days left</small></span>
           ${passports.length ? (passOk ? '' : html`<span class="pill bad" title="Passport copy">Passport expired</span>`) : html`<span class="pill" title="Passport copy">No passport</span>`}

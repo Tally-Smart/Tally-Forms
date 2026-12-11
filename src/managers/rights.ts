@@ -57,7 +57,7 @@ export async function superManager(): Promise<SuperManager | null> {
   return (await query<SuperManager>('SELECT id, name, email FROM users WHERE is_super_manager AND active LIMIT 1')).rows[0] ?? null;
 }
 
-/** Hand the Super Manager role to someone (or take it away with null). A manager who becomes Super Manager leaves their manager slot. */
+/** Hand the Super Manager role to someone (or take it away with null). A manager who becomes Super Manager leaves their Portal Admin slot. */
 export async function setSuperManager(userId: string | null): Promise<void> {
   await tx(async (c) => {
     await c.query('UPDATE users SET is_super_manager = false, updated_at = now() WHERE is_super_manager');

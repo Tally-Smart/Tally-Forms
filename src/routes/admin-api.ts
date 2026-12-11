@@ -23,8 +23,11 @@ const password = z.string().min(PASSWORD_MIN_LENGTH, `must be at least ${PASSWOR
  * right can't reset their password or take their access away.
  */
 async function guardSuperManager(me: SessionUser, id: string): Promise<void> {
-  if (me.isSuperManager || me.isDeveloper) return;
-  if (await one('SELECT 1 FROM users WHERE id = $1 AND is_super_manager', [id])) throw new HttpError(403, 'Only the Super Manager or the developer can change the Super Manager\'s account');
+  if (me.isDeveloper) return;
+  // The developer is above everyone: only the developer changes the developer's account.
+  if (await one('SELECT 1 FROM users WHERE id = $1 AND is_developer', [id])) throw new HttpError(403, 'Only the developer can change the developer\'s account');
+  if (me.isSuperManager) return;
+  if (await one('SELECT 1 FROM users WHERE id = $1 AND is_super_manager', [id])) throw new HttpError(403, 'Only the Manager or the developer can change the Manager\'s account');
 }
 
 export default async function adminApi(app: FastifyInstance) {
@@ -184,24 +187,24 @@ export default async function adminApi(app: FastifyInstance) {
   // Hand the Super Manager role to someone (on), or take it away (off). The Super Manager and the developer only.
   app.post<{ Params: { id: string } }>('/api/admin/users/:id/super-manager', async (req) => {
     const me = requireStaff(req);
-    if (!canSetRights(me)) throw new HttpError(403, 'Only the Super Manager or the developer can change who the Super Manager is');
+    if (!canSetRights(me)) throw new HttpError(403, 'Only the Manager or the developer can change who the Manager is');
     const body = parse(z.object({ on: z.boolean().default(true) }), req.body ?? {});
     const u = await one<{ id: string; name: string; email: string; role: string; is_super_manager: boolean }>('SELECT id, name, email, role, is_super_manager FROM users WHERE id = $1 AND active', [req.params.id]);
     if (!u) throw new HttpError(404, 'User not found or disabled');
-    if (u.role === 'technician') throw new HttpError(400, 'A subcontractor cannot be the Super Manager. Make them a Tally Employee first.');
+    if (u.role === 'technician') throw new HttpError(400, 'A subcontractor cannot be the Manager. Make them a Tally Employee first.');
     if (u.is_super_manager === body.on) return { ok: true };
     if (!body.on && !(await one('SELECT 1 FROM users WHERE is_manager AND active'))) {
-      throw new HttpError(400, 'Add a manager before removing the Super Manager, so someone can still accept leave and overtime.');
+      throw new HttpError(400, 'Add a Portal Admin before removing the Manager, so someone can still accept leave and overtime.');
     }
     await setSuperManager(body.on ? u.id : null);
-    await audit(req, { action: 'user.super_manager', summary: body.on ? `${me.name} made ${u.name} (${u.email}) the Super Manager` : `${me.name} removed ${u.name} (${u.email}) as Super Manager` });
+    await audit(req, { action: 'user.super_manager', summary: body.on ? `${me.name} made ${u.name} (${u.email}) the Manager` : `${me.name} removed ${u.name} (${u.email}) as Manager` });
     return { ok: true };
   });
 
   // The ticks for every manager at once: { rights: { <user id>: [card, ...] } }.
   app.post('/api/admin/manager-rights', async (req) => {
     const me = requireStaff(req);
-    if (!canSetRights(me)) throw new HttpError(403, 'Only the Super Manager sets Manager Portal Rights');
+    if (!canSetRights(me)) throw new HttpError(403, 'Only the Manager (or the developer) sets Manager Portal Rights');
     const body = parse(z.object({ rights: z.record(z.string(), z.array(z.string()).max(CARD_IDS.length)) }), req.body);
     const managers = (await query<{ id: string; name: string }>('SELECT id, name FROM users WHERE is_manager AND active')).rows;
     const changes: string[] = [];
@@ -216,17 +219,17 @@ export default async function adminApi(app: FastifyInstance) {
     return { ok: true };
   });
 
-  // Who a card's emails go to. Empty = back to the default (the Super Manager plus the ticked managers).
+  // Who a card's emails go to. Empty = back to the default (the Super Manager plus the ticked Portal Admins).
   app.post<{ Params: { card: string } }>('/api/admin/manager-rights/emails/:card', async (req) => {
     const me = requireStaff(req);
-    if (!canSetRights(me)) throw new HttpError(403, 'Only the Super Manager sets who card emails go to');
+    if (!canSetRights(me)) throw new HttpError(403, 'Only the Manager (or the developer) sets who card emails go to');
     const card = req.params.card;
     if (!isCardId(card) || !sendsEmail(card)) throw new HttpError(404, 'That card sends no emails');
     const body = parse(z.object({ emails: z.string().max(2000).default('') }), req.body ?? {});
     const { emails, bad } = parseEmailList(body.emails);
     if (bad.length) throw new HttpError(400, `Not a valid email address: ${bad.join(', ')}`);
     await setCardEmails(card, emails.length ? emails : null);
-    await audit(req, { action: 'manager.card_emails', summary: `${me.name} set ${cardLabel(card)} emails to ${emails.length ? emails.join(', ') : 'the default (Super Manager and ticked managers)'}` });
+    await audit(req, { action: 'manager.card_emails', summary: `${me.name} set ${cardLabel(card)} emails to ${emails.length ? emails.join(', ') : 'the default (Manager and ticked Portal Admins)'}` });
     return { ok: true };
   });
 
@@ -238,9 +241,9 @@ export default async function adminApi(app: FastifyInstance) {
     const u = await one<{ name: string; email: string; is_developer: boolean; is_manager: boolean; is_super_manager: boolean; role: string }>('SELECT name, email, is_developer, is_manager, is_super_manager, role FROM users WHERE id = $1', [req.params.id]);
     if (!u) throw new HttpError(404, 'User not found');
     await guardSuperManager(me, req.params.id);
-    if (u.is_super_manager && body.role === 'technician') throw new HttpError(400, 'The Super Manager cannot be a subcontractor. Hand the Super Manager role to someone else first.');
+    if (u.is_super_manager && body.role === 'technician') throw new HttpError(400, 'The Manager cannot be a subcontractor. Hand the Manager role to someone else first.');
     if (u.is_developer && body.role === 'technician') throw new HttpError(400, 'The developer cannot be a technician. Make someone else the developer first.');
-    if (u.is_manager && body.role === 'technician') throw new HttpError(400, 'A manager cannot be a subcontractor. Remove their manager role first.');
+    if (u.is_manager && body.role === 'technician') throw new HttpError(400, 'A Portal Admin cannot be a subcontractor. Remove their Portal Admin role first.');
     if (u.role === body.role) return { ok: true };
     await query('UPDATE users SET role = $2, updated_at = now() WHERE id = $1', [req.params.id, body.role]);
     await query('DELETE FROM sessions WHERE user_id = $1', [req.params.id]);
@@ -257,10 +260,10 @@ export default async function adminApi(app: FastifyInstance) {
     }
     await guardSuperManager(me, req.params.id);
     if (!body.active && (await one('SELECT 1 FROM users WHERE id = $1 AND is_super_manager', [req.params.id]))) {
-      throw new HttpError(400, 'This user is the Super Manager. Hand the role to someone else first.');
+      throw new HttpError(400, 'This user is the Manager. Hand the role to someone else first.');
     }
     if (!body.active && (await one('SELECT 1 FROM users WHERE id = $1 AND is_manager', [req.params.id]))) {
-      throw new HttpError(400, 'This user is a manager. Remove their manager role first.');
+      throw new HttpError(400, 'This user is a Portal Admin. Remove their Portal Admin role first.');
     }
     const u = await one('UPDATE users SET active = $2, updated_at = now() WHERE id = $1 RETURNING name, email', [req.params.id, body.active]);
     if (!u) throw new HttpError(404, 'User not found');
@@ -298,9 +301,9 @@ export default async function adminApi(app: FastifyInstance) {
     if (req.params.id === me.id) throw new HttpError(400, 'You cannot delete your own account');
     const u = await one<{ name: string; email: string; is_developer: boolean; is_manager: boolean; is_super_manager: boolean }>('SELECT name, email, is_developer, is_manager, is_super_manager FROM users WHERE id = $1', [req.params.id]);
     if (!u) throw new HttpError(404, 'User not found');
-    if (u.is_super_manager) throw new HttpError(400, 'This user is the Super Manager. Hand the role to someone else first.');
+    if (u.is_super_manager) throw new HttpError(400, 'This user is the Manager. Hand the role to someone else first.');
     if (u.is_developer) throw new HttpError(400, 'This user is the developer. Make someone else the developer first.');
-    if (u.is_manager) throw new HttpError(400, 'This user is a manager. Remove their manager role first.');
+    if (u.is_manager) throw new HttpError(400, 'This user is a Portal Admin. Remove their Portal Admin role first.');
     await query('DELETE FROM users WHERE id = $1', [req.params.id]);
     await audit(req, { action: 'user.delete', summary: `Deleted user ${u.name} (${u.email})` });
     return { ok: true };

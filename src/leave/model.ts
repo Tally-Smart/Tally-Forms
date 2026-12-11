@@ -376,18 +376,18 @@ export async function setManager(userId: string, on: boolean): Promise<void> {
     await c.query('SELECT pg_advisory_xact_lock(7230311)'); // two people adding a manager at once can't make it 4
     const cur = (await c.query<{ id: string }>('SELECT id FROM users WHERE is_manager AND active')).rows.map((r) => r.id);
     if (on && !cur.includes(userId) && cur.length >= MAX_MANAGERS) {
-      throw new ManagerLimitError(`There are already ${MAX_MANAGERS} managers. Remove one first.`);
+      throw new ManagerLimitError(`There are already ${MAX_MANAGERS} Portal Admins. Remove one first.`);
     }
     // At least one manager, unless there is a Super Manager (who holds every right).
     const hasSuper = (await c.query('SELECT 1 FROM users WHERE is_super_manager AND active')).rowCount;
     if (!on && cur.includes(userId) && cur.length <= 1 && !hasSuper) {
-      throw new ManagerLimitError('There must always be at least one manager. Add another manager first.');
+      throw new ManagerLimitError('There must always be at least one Portal Admin. Add another Portal Admin first.');
     }
     if (on && (await c.query('SELECT 1 FROM users WHERE id = $1 AND is_super_manager', [userId])).rowCount) {
-      throw new ManagerLimitError('This user is the Super Manager, who already has every right.');
+      throw new ManagerLimitError('This user is the Manager, who already has every right.');
     }
     await c.query('UPDATE users SET is_manager = $2, updated_at = now() WHERE id = $1', [userId, on]);
-    // A new manager starts with every card ticked; one who steps down loses their ticks.
+    // A new Portal Admin starts with every card ticked; one who steps down loses their ticks.
     await c.query('DELETE FROM manager_card_off WHERE user_id = $1', [userId]);
   });
 }

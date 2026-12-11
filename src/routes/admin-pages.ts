@@ -549,7 +549,7 @@ export default async function adminPages(app: FastifyInstance) {
       u.role === 'technician'
         ? html`<span class="pill tech">Subcontractor</span>`
         : u.is_developer || u.is_manager || u.is_super_manager
-          ? html`${u.is_super_manager ? html`<span class="pill mgr">Super Manager</span>` : ''}${u.is_manager ? html`<span class="pill mgr">Manager</span>` : ''}${u.is_developer ? html`<span class="pill dev">Developer</span>` : ''}`
+          ? html`${u.is_super_manager ? html`<span class="pill mgr">Manager</span>` : ''}${u.is_manager ? html`<span class="pill mgr">Portal Admin</span>` : ''}${u.is_developer ? html`<span class="pill dev">Developer</span>` : ''}`
           : html`<span class="pill">Tally Employee</span>`;
     const row = (u: (typeof users)[number]) => html`<tr class="${u.active ? '' : 'dim'}"><td>${admin ? html`<a class="user-link" href="/admin/users/${u.id}/edit"><b>${u.name}</b></a>` : html`<b>${u.name}</b>`}${u.id === user.id ? html` <span class="pill">You</span>` : ''}${u.job_title ? html`<small class="job">${u.job_title}</small>` : ''}<span class="show-sm roles">${rolePills(u)}</span></td><td class="hide-sm">${u.email}</td>
             <td class="roles hide-sm">${rolePills(u)}</td>
@@ -562,7 +562,7 @@ export default async function adminPages(app: FastifyInstance) {
       <section class="card user-box">
         <div class="card-h"><h2>Tally Employees</h2><span class="pill">${staff.length}</span></div>
         <p class="hint">Project managers and office staff. They can do everything in the backend, except that only the <b>developer</b> updates the status of development suggestions,
-          the <b>Super Manager</b> has every Manager portal right and chooses which cards each <b>manager</b> gets (Manager portal › Manager Portal Rights)${config.developerHasManagerRights ? ' (for now the developer has every right too)' : ''}, and only the developer, the Super Manager and managers with the Users right add users or change anyone's access. There is one developer, one Super Manager and up to ${MAX_MANAGERS} managers (now ${mgrCount}); they all stay Tally Employees. Add or remove a manager with <b>Edit</b>.</p>
+          the <b>developer</b> always has every right, the <b>Manager</b> has every Manager portal right and chooses which cards each <b>Portal Admin</b> gets (Manager portal › Manager Portal Rights), and only the developer, the Manager and Portal Admins with the Users right add users or change anyone's access. There is one developer, one Manager and up to ${MAX_MANAGERS} Portal Admins (now ${mgrCount}); they all stay Tally Employees. Add or remove a Portal Admin with <b>Edit</b>.</p>
         <div class="table-wrap"><table class="grid">
           <thead><tr><th>Name</th><th class="hide-sm">Email</th><th class="hide-sm">Roles</th><th class="hide-sm">Status</th><th class="hide-sm">Last sign-in</th><th></th></tr></thead>
           <tbody>${staff.length ? staff.map(row) : html`<tr><td colspan="6" class="empty">No Tally Employees yet.</td></tr>`}</tbody></table></div>
@@ -609,6 +609,8 @@ export default async function adminPages(app: FastifyInstance) {
     const first = u.name.split(' ')[0];
     // Only the Super Manager themselves or the developer change the Super Manager's account.
     if (u.is_super_manager && !me && !user.isSuperManager && !user.isDeveloper) return reply.redirect('/admin/users');
+    // The developer is above everyone: nobody else edits the developer's account.
+    if (u.is_developer && !me && !user.isDeveloper) return reply.redirect('/admin/users');
     const special = u.is_developer || u.is_manager || u.is_super_manager;
     const managers = await listManagers();
     const full = managers.length >= MAX_MANAGERS;
@@ -619,18 +621,18 @@ export default async function adminPages(app: FastifyInstance) {
     const managerControl = !canManageUsers(user) || !u.active || u.role === 'technician' || u.is_super_manager
       ? ''
       : u.is_manager
-        ? html`<div class="mgr-role"><p class="hint">Managers: <b>${managers.length} of ${MAX_MANAGERS}</b> (${mgrList}).</p>${lastOne
-            ? html`<p class="hint">${me ? 'You are' : `${first} is`} the only manager. Add another manager before removing this role.</p>`
-            : html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/manager" data-body='${raw(JSON.stringify({ on: false }))}' data-confirm="Remove ${me ? 'yourself' : u.name.replace(/"/g, '')} as manager? ${me ? 'You' : 'They'} will no longer accept or deny leave and overtime or see the Manager portal${me && user.isDeveloper && config.developerHasManagerRights ? ' (as developer you keep these rights)' : ''}." data-done="${me && !(user.isDeveloper && config.developerHasManagerRights) ? '/admin/portal' : 'reload'}" data-ok="Manager removed">Remove manager role</button>`}</div>`
-        : html`<div class="mgr-role"><p class="hint">Managers: <b>${managers.length} of ${MAX_MANAGERS}</b> (${mgrList}).${full ? ` That is the most there can be. Remove one before adding ${first}.` : ''}</p>${full
+        ? html`<div class="mgr-role"><p class="hint">Portal Admins: <b>${managers.length} of ${MAX_MANAGERS}</b> (${mgrList}).</p>${lastOne
+            ? html`<p class="hint">${me ? 'You are' : `${first} is`} the only Portal Admin. Add another Portal Admin before removing this role.</p>`
+            : html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/manager" data-body='${raw(JSON.stringify({ on: false }))}' data-confirm="Remove ${me ? 'yourself' : u.name.replace(/"/g, '')} as Portal Admin? ${me ? 'You' : 'They'} will no longer accept or deny leave and overtime or see the Manager portal${me && user.isDeveloper ? ' (as developer you keep these rights)' : ''}." data-done="${me && !user.isDeveloper ? '/admin/portal' : 'reload'}" data-ok="Portal Admin removed">Remove Portal Admin role</button>`}</div>`
+        : html`<div class="mgr-role"><p class="hint">Portal Admins: <b>${managers.length} of ${MAX_MANAGERS}</b> (${mgrList}).${full ? ` That is the most there can be. Remove one before adding ${first}.` : ''}</p>${full
             ? ''
-            : html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/manager" data-body='${raw(JSON.stringify({ on: true }))}' data-confirm="Make ${u.name.replace(/"/g, '')} a manager too? They start with every Manager portal card; the Super Manager can untick cards under Manager Portal Rights. The other managers keep their rights." data-done="reload" data-ok="Manager added">Add as manager</button>`}</div>`;
+            : html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/manager" data-body='${raw(JSON.stringify({ on: true }))}' data-confirm="Make ${u.name.replace(/"/g, '')} a Portal Admin too? They start with every Manager portal card; the Manager can untick cards under Manager Portal Rights. The other Portal Admins keep their rights." data-done="reload" data-ok="Portal Admin added">Add as Portal Admin</button>`}</div>`;
     // Super Manager: one person with every right. Handed over (or removed) by the Super Manager or the developer.
     const superControl = !canSetRights(user) || !u.active || u.role === 'technician'
       ? ''
       : u.is_super_manager
-        ? html`<div class="mgr-role"><p class="hint">${me ? 'You are' : `${first} is`} the <b>Super Manager</b>: every Manager portal card, and sets Manager Portal Rights.</p>${user.isDeveloper ? html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/super-manager" data-body='${raw(JSON.stringify({ on: false }))}' data-confirm="Remove ${me ? 'yourself' : u.name.replace(/"/g, '')} as Super Manager? Nobody will be Super Manager until you choose someone." data-done="reload" data-ok="Super Manager removed">Remove Super Manager role</button>` : ''}</div>`
-        : html`<div class="mgr-role"><p class="hint">Super Manager: <b>${sup ? (sup.id === user.id ? 'you' : sup.name) : 'nobody yet'}</b>.</p><button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/super-manager" data-body='${raw(JSON.stringify({ on: true }))}' data-confirm="Make ${u.name.replace(/"/g, '')} the Super Manager? ${sup ? `${sup.id === user.id ? 'You' : sup.name.replace(/"/g, '')} will no longer be Super Manager. ` : ''}${u.is_manager ? `${first} leaves their manager slot. ` : ''}The Super Manager has every right and chooses each manager's cards." data-done="reload" data-ok="Super Manager changed">Make Super Manager</button></div>`;
+        ? html`<div class="mgr-role"><p class="hint">${me ? 'You are' : `${first} is`} the <b>Manager</b>: every Manager portal card, and sets Manager Portal Rights.</p>${user.isDeveloper ? html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/super-manager" data-body='${raw(JSON.stringify({ on: false }))}' data-confirm="Remove ${me ? 'yourself' : u.name.replace(/"/g, '')} as Manager? Nobody will be Manager until you choose someone." data-done="reload" data-ok="Manager removed">Remove Manager role</button>` : ''}</div>`
+        : html`<div class="mgr-role"><p class="hint">Manager: <b>${sup ? (sup.id === user.id ? 'you' : sup.name) : 'nobody yet'}</b>.</p><button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/super-manager" data-body='${raw(JSON.stringify({ on: true }))}' data-confirm="Make ${u.name.replace(/"/g, '')} the Manager? ${sup ? `${sup.id === user.id ? 'You' : sup.name.replace(/"/g, '')} will no longer be Manager. ` : ''}${u.is_manager ? `${first} leaves their Portal Admin slot. ` : ''}The Manager has every right and chooses each Portal Admin's cards." data-done="reload" data-ok="Manager changed">Make Manager</button></div>`;
     const roleText = u.role === 'technician' ? 'Subcontractor: only their own site reports, the Subcontractor portal and their projects.' : 'Tally Employee: everything in the backend, and the Employee portal.';
     const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/users">← Users</a></div>
@@ -662,12 +664,12 @@ export default async function adminPages(app: FastifyInstance) {
 
         <section class="card">
           <h2>${icon('manager')} Access</h2>
-          <p><b>${u.role === 'technician' ? 'Subcontractor' : 'Tally Employee'}</b>${u.is_super_manager ? html` <span class="pill mgr">Super Manager</span>` : ''}${u.is_manager ? html` <span class="pill mgr">Manager</span>` : ''}${u.is_developer ? html` <span class="pill dev">Developer</span>` : ''} ${u.active ? html`<span class="pill ok">Active</span>` : html`<span class="pill">Disabled</span>`}</p>
+          <p><b>${u.role === 'technician' ? 'Subcontractor' : 'Tally Employee'}</b>${u.is_super_manager ? html` <span class="pill mgr">Manager</span>` : ''}${u.is_manager ? html` <span class="pill mgr">Portal Admin</span>` : ''}${u.is_developer ? html` <span class="pill dev">Developer</span>` : ''} ${u.active ? html`<span class="pill ok">Active</span>` : html`<span class="pill">Disabled</span>`}</p>
           <p class="hint">${roleText} Last sign-in: ${fmtDateTime(u.last_login_at) || 'never'}. Added ${fmtDateTime(u.created_at)}.</p>
           ${superControl}
           ${managerControl}
           ${me
-            ? html`<p class="hint">You can't change your own access${u.is_manager ? ' (other than stepping down as manager)' : ''}.</p>`
+            ? html`<p class="hint">You can't change your own access${u.is_manager ? ' (other than stepping down as Portal Admin)' : ''}.</p>`
             : html`<div class="btn-row">
                 ${special ? '' : u.role === 'technician'
                   ? html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/role" data-body='${raw(JSON.stringify({ role: 'user' }))}' data-confirm="Make ${u.name} a Tally Employee? They will see everything in the backend." data-done="reload" data-ok="Access changed">Make Tally Employee</button>`
@@ -675,7 +677,7 @@ export default async function adminPages(app: FastifyInstance) {
                 ${user.isDeveloper && u.active && u.role !== 'technician' && !u.is_developer ? html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/developer" data-confirm="Make ${u.name} the developer? You will no longer be able to update the status of development suggestions." data-done="reload" data-ok="Developer changed">Make developer</button>` : ''}
                 ${special && u.active ? '' : html`<button class="btn ${u.active ? 'btn-danger' : 'btn-ghost'}" data-api="/api/admin/users/${u.id}" data-body='${raw(JSON.stringify({ active: !u.active }))}' data-done="reload" data-ok="${u.active ? 'User disabled' : 'User enabled'}" ${u.active ? raw(`data-confirm="Disable ${u.name.replace(/"/g, '')}? They are signed out straight away and can't sign in until you enable them again."`) : ''}>${u.active ? 'Disable' : 'Enable'}</button>`}
               </div>
-              ${special ? html`<p class="hint">${first} is ${joinNames([u.is_super_manager ? 'the Super Manager' : '', u.is_manager ? 'a manager' : '', u.is_developer ? 'the developer' : ''].filter(Boolean), '')}. ${joinNames([u.is_super_manager ? 'Hand the Super Manager role to someone else' : '', u.is_developer ? 'hand the developer role to someone else' : '', u.is_manager ? 'remove the manager role' : ''].filter(Boolean), '').replace(/^h/, 'H').replace(/^r/, 'R')} before you can disable, delete or make them a subcontractor.</p>` : ''}`}
+              ${special ? html`<p class="hint">${first} is ${joinNames([u.is_super_manager ? 'the Manager' : '', u.is_manager ? 'a Portal Admin' : '', u.is_developer ? 'the developer' : ''].filter(Boolean), '')}. ${joinNames([u.is_super_manager ? 'Hand the Manager role to someone else' : '', u.is_developer ? 'hand the developer role to someone else' : '', u.is_manager ? 'remove the Portal Admin role' : ''].filter(Boolean), '').replace(/^h/, 'H').replace(/^r/, 'R')} before you can disable, delete or make them a subcontractor.</p>` : ''}`}
         </section>
 
         ${me || special

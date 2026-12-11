@@ -50,7 +50,7 @@ export type RoleRow = { is_developer: boolean; is_manager: boolean; is_super_man
 /** The role flags of a signed-in user, from their users row (plus the cards switched off for them). */
 export function roleFlags(row: RoleRow): Pick<SessionUser, 'isDeveloper' | 'isManager' | 'isSuperManager' | 'cards' | 'isTechnician'> {
   const tech = row.role === 'technician';
-  const all = !tech && (row.is_super_manager || (config.developerHasManagerRights && row.is_developer));
+  const all = !tech && (row.is_super_manager || row.is_developer);
   const cards: readonly CardId[] = tech ? [] : all ? CARD_IDS : row.is_manager ? cardsFrom(row.cards_off) : [];
   return { isDeveloper: row.is_developer, isManager: !tech && (all || row.is_manager), isSuperManager: !tech && row.is_super_manager, cards, isTechnician: tech };
 }
@@ -234,12 +234,12 @@ export const can = (u: Pick<SessionUser, 'cards' | 'isTechnician'> | null | unde
 /** For API routes: refuse anyone without the card's right. */
 export function requireCard(req: FastifyRequest, card: CardId): SessionUser {
   const u = requireStaff(req);
-  if (!can(u, card)) throw new HttpError(403, `You don't have the ${cardLabel(card)} right. The Super Manager sets this under Manager portal › Manager Portal Rights.`);
+  if (!can(u, card)) throw new HttpError(403, `You don't have the ${cardLabel(card)} right. The Manager sets this under Manager portal › Manager Portal Rights.`);
   return u;
 }
 
 /** Sets Manager Portal Rights: the Super Manager, and the developer while they have manager rights. */
-export const canSetRights = (u: SessionUser) => !u.isTechnician && (u.isSuperManager || (u.isDeveloper && config.developerHasManagerRights));
+export const canSetRights = (u: SessionUser) => !u.isTechnician && (u.isSuperManager || u.isDeveloper);
 
 /**
  * Adding users and changing their access (roles, passwords, disabling): the developer, the Super Manager and
@@ -261,9 +261,9 @@ export function requireManager(req: FastifyRequest): SessionUser {
 }
 
 /**
- * The manager has manager rights. For now the developer has them too, so the developer can see and do
- * everything. Switch this off with DEVELOPER_HAS_MANAGER_RIGHTS=false in .env (no code change needed).
+ * Portal Admins, the Manager and the developer reach the Manager portal. The developer always has every right
+ * (Jandre, 11 Dec 2026: "the Developer always has super super rights above all").
  */
 export function hasManagerRights(u: { is_manager: boolean; is_developer: boolean; is_super_manager?: boolean }): boolean {
-  return u.is_manager || !!u.is_super_manager || (config.developerHasManagerRights && u.is_developer);
+  return u.is_manager || !!u.is_super_manager || u.is_developer;
 }
