@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { can, canSetRights, destroySession, requireDeveloper, requireStaff, requireUser, requireUserAdmin, type SessionUser } from '../auth.js';
-import { CARD_IDS, isCardId, setCardEmails, setManagerCards, setSuperManager, cardLabel, sendsEmail } from '../managers/rights.js';
+import { CARD_IDS, EMAIL_CARDS, cardRecipients, isCardId, setCardRecipients, setManagerCards, setSuperManager, cardLabel, sendsEmail } from '../managers/rights.js';
 import { ensureDeveloper, setDeveloper } from '../suggestions/model.js';
 import { ManagerLimitError, ensureManager, setManager } from '../leave/model.js';
 import { one, query } from '../db.js';
@@ -201,11 +201,19 @@ export default async function adminApi(app: FastifyInstance) {
     return { ok: true };
   });
 
-  // The ticks for every manager at once: { rights: { <user id>: [card, ...] } }.
+  // Save the whole Manager Portal Rights table at once:
+  // { rights: { <Portal Admin id>: [card, ...] }, recipients: { <card>: [<user id>, ...] } }.
   app.post('/api/admin/manager-rights', async (req) => {
     const me = requireStaff(req);
     if (!canSetRights(me)) throw new HttpError(403, 'Only the Manager (or the developer) sets Manager Portal Rights');
-    const body = parse(z.object({ rights: z.record(z.string(), z.array(z.string()).max(CARD_IDS.length)) }), req.body);
+    const uuid = z.string().regex(/^[0-9a-f-]{36}$/i);
+    const body = parse(
+      z.object({
+        rights: z.record(z.string(), z.array(z.string()).max(CARD_IDS.length)).default({}),
+        recipients: z.record(z.string(), z.array(uuid).max(100)).default({}),
+      }),
+      req.body,
+    );
     const managers = (await query<{ id: string; name: string }>('SELECT id, name FROM users WHERE is_manager AND active')).rows;
     const changes: string[] = [];
     for (const m of managers) {
@@ -215,21 +223,17 @@ export default async function adminApi(app: FastifyInstance) {
       await setManagerCards(m.id, cards);
       changes.push(`${m.name}: ${cards.length === CARD_IDS.length ? 'every card' : cards.length ? cards.map(cardLabel).join(', ') : 'no cards'}`);
     }
+    const before = await cardRecipients();
+    for (const [card, ids] of Object.entries(body.recipients)) {
+      if (!isCardId(card) || !sendsEmail(card)) continue;
+      await setCardRecipients(card, [...new Set(ids)]);
+    }
+    const after = await cardRecipients();
+    for (const card of EMAIL_CARDS) {
+      const a = (before.get(card) ?? []).map((r) => r.email).join(', '), b = (after.get(card) ?? []).map((r) => r.email).join(', ');
+      if (a !== b) changes.push(`${cardLabel(card)} emails: ${b || 'nobody'}`);
+    }
     await audit(req, { action: 'manager.rights', summary: `${me.name} set Manager Portal Rights. ${changes.join('; ')}` });
-    return { ok: true };
-  });
-
-  // Who a card's emails go to. Empty = back to the default (the Super Manager plus the ticked Portal Admins).
-  app.post<{ Params: { card: string } }>('/api/admin/manager-rights/emails/:card', async (req) => {
-    const me = requireStaff(req);
-    if (!canSetRights(me)) throw new HttpError(403, 'Only the Manager (or the developer) sets who card emails go to');
-    const card = req.params.card;
-    if (!isCardId(card) || !sendsEmail(card)) throw new HttpError(404, 'That card sends no emails');
-    const body = parse(z.object({ emails: z.string().max(2000).default('') }), req.body ?? {});
-    const { emails, bad } = parseEmailList(body.emails);
-    if (bad.length) throw new HttpError(400, `Not a valid email address: ${bad.join(', ')}`);
-    await setCardEmails(card, emails.length ? emails : null);
-    await audit(req, { action: 'manager.card_emails', summary: `${me.name} set ${cardLabel(card)} emails to ${emails.length ? emails.join(', ') : 'the default (Manager and ticked Portal Admins)'}` });
     return { ok: true };
   });
 
