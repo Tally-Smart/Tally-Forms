@@ -78,7 +78,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
         <span class="right muted tk-private-note">${LOCK} Your to-dos are private until you assign them. Nobody else can see them.</span></div>
       <form class="card tk-quick" data-api="/api/admin/tasks" data-reset data-done="reload" data-ok="Added to your to-dos">
         <label class="fld grow"><span>Quick add</span><input name="title" data-dictate required maxlength="200" placeholder="Type a to-do and press Enter…" autocomplete="off"></label>
-        <button class="btn btn-dark" type="submit">Add</button>
+        <button class="btn btn-primary" type="submit">+ Add</button>
         <p class="form-msg"></p>
       </form>
       <nav class="tabs" aria-label="Which tasks">${(Object.keys(VIEWS) as View[]).map((v) => html`<a href="${link(v)}" class="${v === view ? 'on' : ''}">${VIEWS[v]} <i>${counts[v]}</i></a>`)}</nav>
