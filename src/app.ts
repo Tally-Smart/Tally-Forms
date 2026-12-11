@@ -22,6 +22,7 @@ import portalRoutes from './routes/portal.js';
 import employeeRoutes from './routes/employees.js';
 import suggestionBoxRoutes from './routes/suggestion-box.js';
 import projectRoutes from './routes/projects.js';
+import cardSlipRoutes from './routes/card-slips.js';
 import addonRoutes from './addons/registry.js';
 
 export async function buildApp(): Promise<FastifyInstance> {
@@ -76,6 +77,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(employeeRoutes);
   await app.register(suggestionBoxRoutes);
   await app.register(projectRoutes);
+  await app.register(cardSlipRoutes);
   // Add-ons (e.g. Tasks): each can be switched off by the developer or left out with ADDON_<ID>=off.
   await app.register(addonRoutes);
 

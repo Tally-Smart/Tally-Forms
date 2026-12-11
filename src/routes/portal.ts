@@ -10,6 +10,7 @@ import { BIRTHDAY_DAYS, dayMonth, upcomingBirthdays, weekday, whenText } from '.
 import { LIST_SELECT, datesText as otDates, daysCountText, fmtHours, projectText, reference as otRef, type OvertimeRow } from '../overtime/model.js';
 import { OPEN_STATUSES } from '../suggestions/model.js';
 import { toLogin } from '../lib/pages.js';
+import { cardText, cardsOf, fmtRand } from '../card-slips/model.js';
 
 // Employee portal: each signed-in employee's own forms (leave, overtime, suggestion box, personal information).
 // Everything here is the signed-in person's own: nobody else's requests are listed. The one shared card is
@@ -60,6 +61,12 @@ export default async function portalRoutes(app: FastifyInstance) {
       `SELECT count(*) FILTER (WHERE status = ANY($1::text[]))::int AS open,
               count(*) FILTER (WHERE status = ANY($1::text[]) AND submitted_by = $2)::int AS mine FROM suggestions`, [OPEN_STATUSES, user.id])).rows[0];
 
+    const myCards = await cardsOf(user.id);
+    const slips = (await query<{ n: number; month_n: number; month_sum: string }>(
+      `SELECT count(*)::int AS n, count(*) FILTER (WHERE to_char(tx_date, 'YYYY-MM') = $2)::int AS month_n,
+              coalesce(sum(amount_cents) FILTER (WHERE to_char(tx_date, 'YYYY-MM') = $2), 0)::bigint AS month_sum
+         FROM card_slips WHERE user_id = $1`, [user.id, todaySA().slice(0, 7)])).rows[0];
+
     const body = html`
       <p class="hint">Your own forms. What you submit here is only seen by you${manager ? html` and <b>${manager.name}</b> (manager)` : ' and the manager'}.</p>
       <div class="portal-forms">
@@ -73,6 +80,12 @@ export default async function portalRoutes(app: FastifyInstance) {
           <span><b>Request overtime</b><small>Claim overtime you worked, or ask ahead for planned overtime: project or job, dates and hours.</small></span>
           <span class="btn btn-primary">${icon('plus')}Request</span>
         </a>
+        ${myCards || slips.n ? html`<a class="pcard" href="/admin/portal/card-slips">
+          <span class="pcard-ico">${icon('card')}</span>
+          <span><b>Credit card slips</b><small>Log each purchase on your company card${myCards?.length ? ` (${myCards.map(cardText).join(', ')})` : ''} with photos of the invoice and card slip.
+            <span class="pill">${slips.n ? `${slips.month_n} this month · ${fmtRand(Number(slips.month_sum))}` : 'None yet'}</span></small></span>
+          <span class="btn ${myCards ? 'btn-primary' : 'btn-ghost'}">Open</span>
+        </a>` : ''}
         <a class="pcard" href="/admin/portal/suggestion-box">
           <span class="pcard-ico">${icon('box')}</span>
           <span><b>Suggestion box</b><small>An idea or a concern? Only ${manager?.name ?? 'the manager'} reads it, and you can send it anonymously.
