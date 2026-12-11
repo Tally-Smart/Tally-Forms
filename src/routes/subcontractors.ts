@@ -149,7 +149,7 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
     const user = requireTech(req);
     const r = cleanInfo(req.body);
     if ('error' in r) throw new HttpError(400, r.error);
-    await saveInfo(user.id, r.info);
+    await saveInfo(user.id, r.info, user);
     // The values themselves are personal: the audit log only records that they changed.
     await audit(req, { action: 'profile.update', summary: `${user.name} updated their personal information` });
     return { ok: true };

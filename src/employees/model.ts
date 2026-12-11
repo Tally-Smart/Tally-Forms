@@ -109,6 +109,9 @@ export interface Profile {
   user_id: string;
   info: Info;
   info_updated_at: Date | null;
+  /** Who saved the personal information last: null or the employee's own id = the employee themself; else the manager. */
+  info_updated_by: string | null;
+  info_updated_by_name: string;
   leave_days_left: string | null; // numeric comes back as text
   leave_days_updated_at: Date | null;
   leave_days_updated_by: string;
@@ -119,12 +122,23 @@ export async function getProfile(userId: string): Promise<Profile | null> {
   return one<Profile>('SELECT * FROM employee_profiles WHERE user_id = $1', [userId]);
 }
 
-export async function saveInfo(userId: string, info: Info): Promise<void> {
+/**
+ * Save someone's personal information. `by` is who pressed Save: the person themself, or (since v0.1.56) the
+ * manager filling it in for them. Whoever saves last wins, so the employee can always correct what the manager typed.
+ */
+export async function saveInfo(userId: string, info: Info, by: { id: string; name: string }): Promise<void> {
   await query(
-    `INSERT INTO employee_profiles (user_id, info, info_updated_at) VALUES ($1, $2, now())
-     ON CONFLICT (user_id) DO UPDATE SET info = EXCLUDED.info, info_updated_at = now()`,
-    [userId, JSON.stringify(info)],
+    `INSERT INTO employee_profiles (user_id, info, info_updated_at, info_updated_by, info_updated_by_name) VALUES ($1, $2, now(), $3, $4)
+     ON CONFLICT (user_id) DO UPDATE SET info = EXCLUDED.info, info_updated_at = now(),
+       info_updated_by = EXCLUDED.info_updated_by, info_updated_by_name = EXCLUDED.info_updated_by_name`,
+    [userId, JSON.stringify(info), by.id, by.name],
   );
+}
+
+/** "Jandre" when the person saved it themself (or before we kept who), otherwise the manager's name. */
+export function savedBy(p: { user_id?: string; info_updated_by: string | null; info_updated_by_name: string | null }, ownName: string): { name: string; self: boolean } {
+  const self = p.info_updated_by ? p.info_updated_by === p.user_id : !p.info_updated_by_name;
+  return { name: self ? ownName : p.info_updated_by_name!, self };
 }
 
 /** Days added to every employee's Leave days left each month (Jandre, 11 Dec 2026). */

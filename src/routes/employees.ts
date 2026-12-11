@@ -5,9 +5,9 @@ import { query } from '../db.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
 import { html, raw, type Raw } from '../lib/html.js';
-import { NO_BALANCE, SECTIONS, age, since, cleanInfo, completeness, fmtDays, getProfile, leaveBalances, MONTHLY_ACCRUAL, saveInfo, setLeaveDays, type Info, type InfoField } from '../employees/model.js';
+import { NO_BALANCE, SECTIONS, age, since, cleanInfo, completeness, fmtDays, getProfile, leaveBalances, MONTHLY_ACCRUAL, saveInfo, savedBy, setLeaveDays, type Info, type InfoField } from '../employees/model.js';
 import { BALANCE_TYPES, TYPES, addDays, fmtDay, todaySA, validIsoDate } from '../leave/model.js';
-import { adminPage, fmtDateTime } from '../views/layout.js';
+import { adminPage, fmtDateTime, icon } from '../views/layout.js';
 import { OWN_KINDS, docExpiryState, listDocs, passportState } from '../employees/documents.js';
 import { docsBlock, ownSection, ownUploadForm } from './employee-docs.js';
 import { sendPage, staffPageUser } from '../lib/pages.js';
@@ -32,29 +32,47 @@ function shown(f: InfoField, v: string) {
   return html`<span class="pre">${v}</span>`;
 }
 
-/** The personal information form, for the Employee portal (users) and the Subcontractor portal (technicians). */
-export async function profilePage(user: SessionUser, where: { portal: string; href: string; api: string; active: string; medicals?: boolean }): Promise<string> {
-  const p = await getProfile(user.id);
-  const docs = where.medicals ? ((await listDocs([user.id])).get(user.id) ?? []) : [];
+/**
+ * The personal information form: for the Employee portal (users), the Subcontractor portal (technicians), and, since
+ * v0.1.56, for the manager filling it in for an employee (`target` = that employee; `user` = the manager).
+ */
+export async function profilePage(
+  user: SessionUser,
+  where: { portal: string; href: string; api: string; active: string; medicals?: boolean; target?: { id: string; name: string } },
+): Promise<string> {
+  const person = where.target ?? { id: user.id, name: user.name };
+  const forOther = person.id !== user.id;
+  const first = person.name.split(' ')[0];
+  const p = await getProfile(person.id);
+  const docs = where.medicals && !forOther ? ((await listDocs([user.id])).get(user.id) ?? []) : [];
   const medicals = docs.filter((d) => d.kind === 'medical').length;
   const info: Info = p?.info ?? {};
+  const by = p?.info_updated_at ? savedBy(p, person.name) : null;
+  const last = p?.info_updated_at && by
+    ? html`Last saved by <b>${forOther ? (by.self ? first : by.name === user.name ? 'you' : by.name) : by.self ? 'you' : html`${by.name} (manager)`}</b> on ${fmtDateTime(p.info_updated_at)}.`
+    : '';
+  const hint = forOther
+    ? html`You are filling in <b>${person.name}</b>'s personal information for them. ${first} sees what you save in their Employee portal and can change it at any time;
+        whoever saves last wins. ${p?.info_updated_at ? last : html`${first} hasn't filled anything in yet.`}`
+    : html`Only you and the manager can see this. Keep it up to date so we can reach you, and your family, when it matters.
+        The manager may fill in details for you; you can always change them here.
+        The one exception: the day and month of your birthday (not the year) shows to colleagues under Upcoming birthdays in the Employee portal.
+        ${last}`;
   const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="${where.href}">← ${where.portal}</a></div>
-      <form class="profile-form" data-api="${where.api}" data-ok="Personal information saved" data-done="${where.href}">
-        <p class="hint">Only you and the manager can see this. Keep it up to date so we can reach you, and your family, when it matters.
-          The one exception: the day and month of your birthday (not the year) shows to colleagues under Upcoming birthdays in the Employee portal.
-          ${p?.info_updated_at ? html`Last saved ${fmtDateTime(p.info_updated_at)}.` : ''}</p>
+      <form class="profile-form" data-api="${where.api}" data-ok="${forOther ? `Personal information saved for ${person.name}` : 'Personal information saved'}" data-done="${where.href}">
+        <p class="hint">${hint}</p>
         ${SECTIONS.map(
           (s) => html`<section class="card">
             <h2>${s.title}</h2>
-            ${s.hint ? html`<p class="hint">${s.hint}</p>` : ''}
+            ${s.hint ? html`<p class="hint">${forOther ? s.hint.replace(/\byou are\b/g, 'they are').replace(/\byou\b/g, 'they') : s.hint}</p>` : ''}
             <div class="pgrid">${s.fields.map((f) => html`<label class="fld ${f.span ? 'span' : ''}"><span>${f.label}</span>${input(f, info[f.name] ?? '')}</label>`)}</div>
           </section>`,
         )}
         <p class="form-msg"></p>
-        <div class="review-actions"><a class="btn btn-ghost" href="${where.href}">Cancel</a><button class="btn btn-primary" type="submit">Save personal information</button></div>
+        <div class="review-actions"><a class="btn btn-ghost" href="${where.href}">Cancel</a><button class="btn btn-primary" type="submit">${forOther ? `Save for ${first}` : 'Save personal information'}</button></div>
       </form>
-      ${where.medicals
+      ${where.medicals && !forOther
         ? html`<section class="card" id="medicals">
             <div class="card-h"><h2>Medicals</h2><span class="right muted">${medicals} of ${OWN_KINDS.medical.max}</span></div>
             ${ownUploadForm('medical', medicals)}
@@ -62,7 +80,10 @@ export async function profilePage(user: SessionUser, where: { portal: string; hr
             ${ownSection('medical', user.id, user.name.split(' ')[0], docs, { manage: false, own: true, where: '' })}
           </section>`
         : ''}`;
-  return adminPage({ title: 'Personal information', kicker: where.portal, active: where.active, user, body, scripts: where.medicals ? ['/assets/employee-docs.js'] : undefined });
+  return adminPage({
+    title: forOther ? `Personal information · ${person.name}` : 'Personal information',
+    kicker: where.portal, active: where.active, user, body, scripts: where.medicals && !forOther ? ['/assets/employee-docs.js'] : undefined,
+  });
 }
 
 /** A person's details, laid out in boxes: used on the Employees and Subcontractors pages. */
@@ -88,7 +109,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
     const user = requireStaff(req);
     const r = cleanInfo(req.body);
     if ('error' in r) throw new HttpError(400, r.error);
-    await saveInfo(user.id, r.info);
+    await saveInfo(user.id, r.info, user);
     // The values themselves are personal: the audit log only records that they changed.
     await audit(req, { action: 'profile.update', summary: `${user.name} updated their personal information` });
     return { ok: true };
@@ -103,11 +124,11 @@ export default async function employeeRoutes(app: FastifyInstance) {
     const rows = (
       await query<{
         id: string; name: string; email: string; is_manager: boolean; is_developer: boolean;
-        info: Info | null; info_updated_at: Date | null; leave_days_left: string | null; leave_days_updated_at: Date | null; leave_days_updated_by: string | null;
+        info: Info | null; info_updated_at: Date | null; info_updated_by: string | null; info_updated_by_name: string | null; leave_days_left: string | null; leave_days_updated_at: Date | null; leave_days_updated_by: string | null;
         taken: number; review: number;
       }>(
         `SELECT u.id, u.name, u.email, u.is_manager, u.is_developer,
-                p.info, p.info_updated_at, p.leave_days_left, p.leave_days_updated_at, p.leave_days_updated_by,
+                p.info, p.info_updated_at, p.info_updated_by, p.info_updated_by_name, p.leave_days_left, p.leave_days_updated_at, p.leave_days_updated_by,
                 coalesce((SELECT sum(days) FROM leave_requests l WHERE l.user_id = u.id AND l.status = 'accepted' AND extract(year FROM l.off_start) = $1), 0)::int AS taken,
                 coalesce((SELECT sum(days) FROM leave_requests l WHERE l.user_id = u.id AND l.status = 'in_review'), 0)::int AS review
            FROM users u LEFT JOIN employee_profiles p ON p.user_id = u.id
@@ -158,10 +179,12 @@ export default async function employeeRoutes(app: FastifyInstance) {
                 : html`<small class="muted">Not set yet</small>`}
             </div>
           </form>
+          <div class="emp-info-h"><h3>Personal information</h3>
+            <a class="btn btn-ghost" href="/admin/employees/${e.id}/profile">${icon('edit')}${e.info_updated_at ? 'Edit' : 'Fill in'}</a></div>
           ${e.info_updated_at
             ? html`${infoSections(info)}
-              <p class="muted emp-upd">Updated by ${e.name.split(' ')[0]} on ${fmtDateTime(e.info_updated_at)}</p>`
-            : html`<p class="muted">${e.name.split(' ')[0]} hasn't filled in their personal information yet. They do this under Employee portal &gt; Personal information.</p>`}
+              <p class="muted emp-upd">Last saved by ${savedBy({ user_id: e.id, info_updated_by: e.info_updated_by, info_updated_by_name: e.info_updated_by_name }, e.name.split(' ')[0]).self ? e.name.split(' ')[0] : html`${e.info_updated_by_name} (manager)`} on ${fmtDateTime(e.info_updated_at)}</p>`
+            : html`<p class="muted">${e.name.split(' ')[0]} hasn't filled in their personal information yet. They can do it under Employee portal &gt; Personal information, or you can fill it in for them with <b>Fill in</b>.</p>`}
           ${docsBlock(e.id, e.name.split(' ')[0], myDocs, true)}
         </div>
       </details>`;
@@ -170,7 +193,7 @@ export default async function employeeRoutes(app: FastifyInstance) {
     const filled = rows.filter((r) => r.info_updated_at).length;
     const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/manager">← Manager portal</a></div>
-      <p class="hint">Every Tally Employee login (subcontractors are under <a href="/admin/subcontractors">Subcontractors</a>). Each person fills in their own personal information in the Employee portal; only you (the manager) see it here.
+      <p class="hint">Every Tally Employee login (subcontractors are under <a href="/admin/subcontractors">Subcontractors</a>). Each person fills in their own personal information in the Employee portal; only you (the manager) see it here. You can also fill it in or correct it for them (Edit); they can still change it afterwards, and whoever saves last wins.
         Click an employee to see their details. Set each employee's <b>Leave days left</b> once, with the date the next ${fmtDays(MONTHLY_ACCRUAL)} days is added: from then on ${fmtDays(MONTHLY_ACCRUAL)} days is added on that day every month, accepted ${counted} leave is taken off, and they see it in their portal. Saving a new number and date starts the count again from there.</p>
       <div class="filters emp-tools">
         <label class="fld grow"><span>Find an employee</span><input type="search" class="emp-find" placeholder="Name or email"></label>
@@ -182,6 +205,32 @@ export default async function employeeRoutes(app: FastifyInstance) {
 i.addEventListener('input',function(){var q=i.value.trim().toLowerCase();document.querySelectorAll('.emp').forEach(function(c){c.hidden=q&&c.dataset.name.indexOf(q)<0})});
 b.addEventListener('click',function(){var o=b.dataset.open==='1';document.querySelectorAll('.emp').forEach(function(c){c.open=o});b.dataset.open=o?'0':'1';b.textContent=o?'Close all':'Open all'})})()`)}</script>`;
     return sendPage(reply, adminPage({ title: 'Employees', kicker: 'Manager portal', active: 'manager', user, body, scripts: ['/assets/employee-docs.js'] }));
+  });
+
+  // ------------------------------------------------------------------ the manager fills in an employee's details
+  const employeeOf = async (id: string) =>
+    /^[0-9a-f-]{36}$/i.test(id) ? (await query<{ id: string; name: string }>(`SELECT id, name FROM users WHERE id = $1 AND role = 'user'`, [id])).rows[0] ?? null : null;
+
+  app.get<{ Params: { id: string } }>('/admin/employees/:id/profile', async (req, reply) => {
+    const user = staffPageUser(req, reply);
+    if (!user) return;
+    if (!user.isManager) return reply.redirect('/admin/portal');
+    const e = await employeeOf(req.params.id);
+    if (!e) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Employee not found</h1><p><a href="/admin/employees">Employees</a></p>');
+    return sendPage(reply, await profilePage(user, { portal: 'Employees', href: '/admin/employees', api: `/api/admin/employees/${e.id}/profile`, active: 'manager', target: e }));
+  });
+
+  app.post<{ Params: { id: string } }>('/api/admin/employees/:id/profile', async (req) => {
+    const me = requireStaff(req);
+    if (!me.isManager) throw new HttpError(403, 'Only the manager can change another employee\'s personal information');
+    const e = await employeeOf(req.params.id);
+    if (!e) throw new HttpError(404, 'Employee not found');
+    const r = cleanInfo(req.body);
+    if ('error' in r) throw new HttpError(400, r.error);
+    await saveInfo(e.id, r.info, me);
+    // As for the employee's own saves, only the fact is logged, not the personal values.
+    await audit(req, { action: 'employee.profile_update', summary: e.id === me.id ? `${me.name} updated their personal information` : `${me.name} updated the personal information of ${e.name}` });
+    return { ok: true };
   });
 
   app.post<{ Params: { id: string } }>('/api/admin/employees/:id/leave-days', async (req) => {

@@ -3,7 +3,7 @@ import { query } from '../db.js';
 import { html } from '../lib/html.js';
 import { BALANCE_TYPES, NOTICE_DAYS, TYPES, currentManager, datesText, fmtDay, todaySA, reference, type LeaveRow } from '../leave/model.js';
 import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
-import { MONTHLY_ACCRUAL, NO_BALANCE, completeness, fmtDays, getProfile, leaveBalances } from '../employees/model.js';
+import { MONTHLY_ACCRUAL, NO_BALANCE, completeness, fmtDays, getProfile, leaveBalances, savedBy } from '../employees/model.js';
 import { leavePill, shortFlag } from './leave.js';
 import { listDocs } from '../employees/documents.js';
 import { BIRTHDAY_DAYS, dayMonth, upcomingBirthdays, weekday, whenText } from '../employees/birthdays.js';
@@ -115,7 +115,7 @@ export default async function portalRoutes(app: FastifyInstance) {
         <a class="pcard" href="/admin/portal/profile">
           <span class="pcard-ico">${icon('profile')}</span>
           <span><b>Personal information</b><small>Contact details, date of birth, medical aid, next of kin and your medicals.
-            ${done ? html`<span class="pill ${done.filled === done.total ? 'ok' : 'warn'}">${done.filled === done.total ? 'Complete' : `${done.filled} of ${done.total} filled in`}</span>` : html`<span class="pill bad">Not filled in yet</span>`}</small></span>
+            ${done ? html`<span class="pill ${done.filled === done.total ? 'ok' : 'warn'}">${done.filled === done.total ? 'Complete' : `${done.filled} of ${done.total} filled in`}</span>` : html`<span class="pill bad">Not filled in yet</span>`}${profile && done && !savedBy(profile, user.name).self ? html` <span class="pill">Last saved by ${savedBy(profile, user.name).name}</span>` : ''}</small></span>
           <span class="btn btn-ghost">${done ? 'Update' : 'Fill in'}</span>
         </a>
       </div>
