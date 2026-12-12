@@ -50,10 +50,10 @@ export function overtimeDocumentHtml(o: OvertimeRow, days: OvertimeDay[]): strin
         ${c('Employee name', val(o.employee_name), true)}
         ${c('Project or job', val(o.project))}
         ${c('TALQ / job number', val(o.job_ref))}
-        ${c('Work done', val(o.work_done, true), true)}
+        ${c('Work to be done', val(o.work_done, true), true)}
       </div>
     </section>
-    <section class="sec"><h2 class="sec-h"><span class="badge">02</span>Hours worked</h2>
+    <section class="sec"><h2 class="sec-h"><span class="badge">02</span>Overtime hours</h2>
       <table class="tbl">
         <tr><th>#</th><th>Date</th><th>Start</th><th>End</th><th class="num">Break</th><th class="num">Hours</th><th>Rate</th></tr>
         ${days.map(
