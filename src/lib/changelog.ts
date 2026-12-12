@@ -81,7 +81,8 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.70': 'Amabutho and TS Networking forms in their own logo',
   'v0.1.71': 'Passwords expire every 30 days',
   'v0.1.72': 'Clear submissions removed',
-  'v0.1.73': 'Audit log says what changed in each new version',
+  'v0.1.73': 'Overtime is requested ahead of time only',
+  'v0.1.74': 'Audit log says what changed in each new version',
 };
 
 /** The changelog line for one release, or '' when none was written. */
