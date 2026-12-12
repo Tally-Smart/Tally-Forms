@@ -67,16 +67,49 @@
       const box = $('.form-errors', f); box.hidden = true;
       const btn = $('button', f); btn.disabled = true;
       try {
-        await api('POST', '/api/auth/login', { email: f.email.value.trim(), password: f.password.value });
-        authBox.remove(); authBox = null; needAuth = false; lastPing = Date.now();
-        toast('Signed in again');
-        if (S.id) { dirty = true; save(); pumpUploads(); } else showState();
+        const out = await api('POST', '/api/auth/login', { email: f.email.value.trim(), password: f.password.value });
+        // Password due (every 30 days): choose a new one right here, so nothing on screen is lost.
+        if (out.mustChangePassword) return newPassword(f.password.value);
+        carryOn('Signed in again');
       } catch (err) {
         box.textContent = err.offline ? 'No connection to the server. Try again when you have signal.' : err.message; box.hidden = false;
       } finally { btn.disabled = false; }
     });
     document.body.append(authBox);
     setTimeout(() => (f.email.value ? f.password : f.email).focus(), 50);
+  }
+
+  function carryOn(msg) {
+    if (authBox) authBox.remove();
+    authBox = null; needAuth = false; lastPing = Date.now();
+    toast(msg);
+    if (S.id) { dirty = true; save(); pumpUploads(); } else showState();
+  }
+
+  /** Signed in again but the password is due: new password + confirm in the same box, then carry on saving. */
+  function newPassword(current) {
+    authBox.innerHTML = '<form class="auth-box" novalidate><h2>Choose a new password</h2>' +
+      '<p>Your password is due for a change (every 30 days). Choose a new one to carry on. Your report is safe and is saved as soon as you are done.</p>' +
+      '<label class="field"><span>New password</span><input class="input" name="next" type="password" autocomplete="new-password" minlength="10" required></label>' +
+      '<label class="field"><span>Confirm new password</span><input class="input" name="confirm" type="password" autocomplete="new-password" required></label>' +
+      '<p class="muted small">At least 10 characters, different from your current password.</p>' +
+      '<div class="form-errors" hidden></div><button type="submit" class="btn btn-primary">Change password and carry on</button></form>';
+    const f = $('form', authBox);
+    f.addEventListener('submit', async e => {
+      e.preventDefault();
+      const box = $('.form-errors', f); box.hidden = true;
+      const fail = m => { box.textContent = m; box.hidden = false; };
+      if (f.next.value.length < 10) return fail('The new password must be at least 10 characters.');
+      if (f.next.value !== f.confirm.value) return fail('The two passwords do not match. Type them again.');
+      const btn = $('button', f); btn.disabled = true;
+      try {
+        const out = await api('POST', '/api/auth/password', { current, next: f.next.value });
+        carryOn('Password changed. ' + (out.message || ''));
+      } catch (err) {
+        fail(err.offline ? 'No connection to the server. Try again when you have signal.' : err.message);
+      } finally { btn.disabled = false; }
+    });
+    setTimeout(() => f.next.focus(), 50);
   }
 
   // While someone is using the page, tell the server now and then, so they stay signed in.

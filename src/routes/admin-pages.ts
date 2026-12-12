@@ -16,9 +16,10 @@ import { html, raw } from '../lib/html.js';
 import { getRecipients } from '../lib/settings.js';
 import { addonSettingsCard } from '../addons/registry.js';
 import { dataWithoutSignatureImages, ensurePdf, getSubmission, pdfFileName, refreshExcel, renderDocument, submissionTitle, technicianEmail } from '../lib/submissions.js';
-import { adminPage, badge, fmtDateTime, formTabs, icon, loginPage, statCard, companyPill, companyCard } from '../views/layout.js';
+import { adminPage, badge, changePasswordPage, fmtDateTime, formTabs, icon, loginPage, statCard, companyPill, companyCard } from '../views/layout.js';
 import { ownerName } from './site-reports.js';
 import { pageUser, sendPage } from '../lib/pages.js';
+import { CHANGE_PASSWORD_PAGE, longDate, maxAgeText, nextChangeDue } from '../lib/password-age.js';
 
 const PAGE_SIZE = 50;
 
@@ -765,18 +766,41 @@ export default async function adminPages(app: FastifyInstance) {
     return sendPage(reply, adminPage({ title: 'Audit log', kicker: 'Manager portal', active: 'manager', user, body }));
   });
 
+  // ------------------------------------------------------------------ password due (every 30 days)
+  app.get<{ Querystring: { next?: string; done?: string } }>(CHANGE_PASSWORD_PAGE, async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    const next = safeNext(req.query.next).startsWith(CHANGE_PASSWORD_PAGE) ? '/admin/portal' : safeNext(req.query.next);
+    const row = await one<{ password_changed_at: Date | null }>('SELECT password_changed_at FROM users WHERE id = $1', [user.id]);
+    const changedAt = row?.password_changed_at ?? null;
+    if (!user.mustChangePassword) {
+      // Nothing due: straight on, unless they have just changed it (then say when the next change is due).
+      if (!req.query.done || !changedAt) return reply.redirect(next);
+      const due = nextChangeDue(changedAt);
+      return sendPage(reply, changePasswordPage({ name: user.name, email: user.email, next, days: maxAgeText(), due: due ? longDate(due) : '', done: '1', firstTime: false }));
+    }
+    return sendPage(reply, changePasswordPage({ name: user.name, email: user.email, next, days: maxAgeText(), firstTime: !changedAt }));
+  });
+
   // ------------------------------------------------------------------ account
   app.get('/admin/account', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
+    const pw = await one<{ password_changed_at: Date | null }>('SELECT password_changed_at FROM users WHERE id = $1', [user.id]);
+    const changedAt = pw?.password_changed_at ?? null;
+    const due = changedAt ? nextChangeDue(changedAt) : null;
+    const ageNote = config.passwordMaxAgeDays > 0
+      ? html`<p class="hint">${changedAt ? html`Password last changed on <b>${longDate(changedAt)}</b>. ` : ''}${due ? html`You will be asked to change it again on <b>${longDate(due)}</b> (every ${maxAgeText()}).` : html`You will be asked to change it at your next sign-in, then every ${maxAgeText()}.`}</p>`
+      : '';
     const body = html`<section class="card narrow">
       <p><b>${user.name}</b><br><span class="muted">${user.email}</span></p>
       <h2>Change your password</h2>
-      <form data-api="/api/auth/password" data-ok="Password changed" data-reset class="stack-form">
+      ${ageNote}
+      <form data-api="/api/auth/password" data-ok="Password changed" data-done="reload" data-reset class="stack-form">
         <label class="fld"><span>Current password</span><input name="current" type="password" required autocomplete="current-password"></label>
         <label class="fld"><span>New password</span><input name="next" type="password" required minlength="10" autocomplete="new-password"></label>
         <label class="fld"><span>Confirm new password</span><input type="password" data-match="next" required autocomplete="new-password"></label>
-        <p class="hint">At least 10 characters. Type the new password twice to make sure it is right. Your other devices are signed out.</p>
+        <p class="hint">At least 10 characters, different from your current password. Type the new password twice to make sure it is right. Your other devices are signed out.</p>
         <p class="form-msg"></p>
         <button class="btn btn-primary" type="submit">Change password</button>
       </form></section>`;

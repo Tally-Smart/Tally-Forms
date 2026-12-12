@@ -23,6 +23,11 @@
       location.href = '/admin/login?' + (idle ? 'idle=1&' : '') + 'next=' + encodeURIComponent(location.pathname + location.search);
       throw new Error('Please sign in');
     }
+    if (res.status === 403 && out.details && out.details.includes('password')) {
+      // Password due (asked at sign-in every 30 days): choose a new one first, then come back here.
+      location.href = '/admin/change-password?next=' + encodeURIComponent(location.pathname + location.search);
+      throw new Error(out.error);
+    }
     if (!res.ok) throw new Error((out.error || 'Something went wrong') + (out.details && out.details.length ? ': ' + out.details.join('; ') : ''));
     return out;
   }

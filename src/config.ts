@@ -33,6 +33,8 @@ export const config = {
   sessionTtlHours: int('SESSION_TTL_HOURS', 168),
   /** Backend users are signed out after this many minutes without activity. 0 turns it off. */
   sessionIdleMinutes: Math.max(0, int('SESSION_IDLE_MINUTES', 5)),
+  /** Everyone must choose a new password at sign-in once theirs is this many days old (and at the first sign-in after it is turned on). 0 turns it off. */
+  passwordMaxAgeDays: Math.max(0, int('PASSWORD_MAX_AGE_DAYS', 30)),
   initialAdmin: {
     email: process.env.ADMIN_EMAIL?.trim().toLowerCase() || '',
     password: process.env.ADMIN_PASSWORD || '',
