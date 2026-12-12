@@ -234,6 +234,12 @@ textarea{width:100%;resize:vertical;line-height:1.5}
 .idle-box h2{margin:0 0 8px;font:800 19px var(--font-head)}
 .idle-box p{margin:0 0 16px;color:var(--muted)}
 .idle-box .idle-left{color:var(--red);font-variant-numeric:tabular-nums}
+.login-hint{color:#A1A1AA;font-size:12.5px;margin:0}
+.login-form .form-msg{color:#FCA5A5;margin:0}
+.login-done{background:rgba(34,197,94,.12);color:#BBF7D0;border-left:3px solid #22C55E;padding:12px 14px;border-radius:var(--radius-sm);margin:0;line-height:1.55}
+.login-done b{color:#fff}
+.login-form .login-out{color:#A1A1AA;background:none;border:0}
+.login-form .login-out:hover{color:#fff}
 .login-notice{background:var(--warn-bg);color:var(--warn);font-weight:600;font-size:13px;padding:9px 12px;border-radius:var(--radius-sm);margin:0 0 6px}
 
 /* ---------- Suggestions ---------- */
