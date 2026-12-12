@@ -318,7 +318,8 @@ export default async function adminApi(app: FastifyInstance) {
     if (req.params.id === me.id) throw new HttpError(400, 'Change your own password under your name (you need your current password)');
     await guardSuperManager(me, req.params.id);
     const body = parse(z.object({ password }), req.body);
-    const u = await one('UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1 RETURNING name', [req.params.id, await hashPassword(body.password)]);
+    // password_changed_at = NULL: they choose their own password at their next sign-in.
+    const u = await one('UPDATE users SET password_hash = $2, password_changed_at = NULL, updated_at = now() WHERE id = $1 RETURNING name', [req.params.id, await hashPassword(body.password)]);
     if (!u) throw new HttpError(404, 'User not found');
     await query('DELETE FROM sessions WHERE user_id = $1', [req.params.id]);
     await audit(req, { action: 'user.password_reset', summary: `Reset the password of ${u.name}` });

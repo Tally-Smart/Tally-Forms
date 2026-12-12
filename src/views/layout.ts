@@ -186,6 +186,41 @@ export function loginPage(next: string, notice = ''): string {
 </body></html>`.value;
 }
 
+/**
+ * The page a user whose password is due must use before anything else (same look as the sign-in page, no tabs).
+ * With done set, it shows that the password was changed and when the next change is due.
+ */
+export function changePasswordPage(o: { name: string; email: string; next: string; days: string; due?: string; done?: string; firstTime: boolean }): string {
+  const head = html`<div class="login-head">
+    <img class="login-mark" src="/assets/brand/tally-smart-mark.svg" alt="">
+    <div class="wordmark"><b>Tally <em>Smart</em></b><small>count on experience</small></div>
+    <hr class="login-rule">
+    <h1>${o.done ? 'Password changed' : 'Choose a new password'}</h1><span>${o.name} · ${o.email}</span>
+  </div>`;
+  const body = o.done
+    ? html`<div class="login-form">
+        <p class="login-done" role="status"><b>Your password has been changed.</b> ${o.due ? html`For security, you will be required to change it again in ${o.days}, on <b>${o.due}</b>, when you sign in.` : ''}</p>
+        <a class="btn btn-primary" href="${o.next}">Continue</a>
+      </div>`
+    : html`<form class="login-form" data-api="/api/auth/password" data-done="/admin/change-password?done=1&amp;next=${encodeURIComponent(o.next)}">
+        <p class="login-notice" role="status">${o.firstTime
+          ? `For security, everyone must now choose a new password. After this you will be asked to change it every ${o.days}.`
+          : `Your password is more than ${o.days} old. For security, choose a new one to carry on. You will be asked again in ${o.days}.`}</p>
+        <label class="fld"><span>Current password</span><input name="current" type="password" required autocomplete="current-password"></label>
+        <label class="fld"><span>New password</span><input name="next" type="password" required minlength="10" autocomplete="new-password"></label>
+        <label class="fld"><span>Confirm new password</span><input type="password" data-match="next" required autocomplete="new-password"></label>
+        <p class="login-hint">At least 10 characters, and different from your current password. Your other devices are signed out.</p>
+        <p class="form-msg"></p>
+        <button class="btn btn-primary" type="submit">Change password</button>
+        <button class="btn btn-quiet login-out" type="button" data-api="/api/auth/logout" data-done="/admin/login">Sign out instead</button>
+      </form>`;
+  return html`<!DOCTYPE html><html lang="en"><head>${HEAD(o.done ? 'Password changed' : 'Choose a new password')}</head><body class="login-body">
+<div class="login">${head}${body}</div>
+<div class="toast" id="toast"></div>
+<script src="/assets/admin.js"></script>
+</body></html>`.value;
+}
+
 export function badge(status: string): Raw {
   const map: Record<string, [string, string]> = {
     sent: ['ok', 'Emailed'],
