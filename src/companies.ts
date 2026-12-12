@@ -50,10 +50,11 @@ const TSN_THEME: CompanyTheme = {
   head: '#0B0B0C', accent: '#E10600', accentDark: '#B30500', accentSoft: '#FDEBEA', kicker: '#FF2A1F',
   bar: 'linear-gradient(#FF0000 0 66%,#6D6E71 66%)', watermark: 'rgba(225,6,0,.07)',
 };
-/** Amabutho logo: green, red, yellow and blue strokes on black, grey name, red "IT GROUP". */
+/** Amabutho logo: green, red, yellow and blue strokes on black, grey name, red "IT GROUP".
+ *  Red accents like the rest of the group (Jandre, 2026-12-12); the logo's colours only in the stripe. */
 const AMABUTHO_THEME: CompanyTheme = {
-  head: '#0B0B0C', accent: '#1D3BDB', accentDark: '#142BA8', accentSoft: '#E9EDFC', kicker: '#FF2A2A',
-  bar: 'linear-gradient(90deg,#34C734 0 25%,#FF1A1A 25% 50%,#FFE000 50% 75%,#1D3BDB 75%)', watermark: 'rgba(29,59,219,.07)',
+  head: '#0B0B0C', accent: '#D60000', accentDark: '#B80000', accentSoft: '#FDECEC', kicker: '#FF2A2A',
+  bar: 'linear-gradient(90deg,#34C734 0 25%,#FF1A1A 25% 50%,#FFE000 50% 75%,#1D3BDB 75%)', watermark: 'rgba(214,0,0,.07)',
 };
 
 export const DEFAULT_COMPANY = 'tally-solutions';

@@ -64,7 +64,8 @@ test("companies: each company's own logo and colours on PDFs, form pages and cli
   const def = getForm('signoff-handover')!;
   for (const c of COMPANIES) assert.ok(fs.existsSync(path.join('public', c.logo)), c.logo);
   const ama = documentHtml(def, { reference: 'SO-1', created_at: new Date(), data: {}, company: 'amabutho' } as never);
-  assert.ok(ama.includes('--accent:#1D3BDB'), 'Amabutho blue on the PDF');
+  assert.ok(ama.includes('--accent:#D60000'), 'Amabutho keeps the red theme (Jandre)');
+  assert.ok(ama.includes('#34C734'), 'Amabutho logo colours in the stripe');
   const tally = documentHtml(def, { reference: 'SO-1', created_at: new Date(), data: {} } as never);
   assert.ok(tally.includes('--accent:#D60000'), 'Tally Solutions keeps its red');
   const page = await formPage(def, getCompany('ts-networking')!);
@@ -73,5 +74,5 @@ test("companies: each company's own logo and colours on PDFs, form pages and cli
   assert.ok(!page.includes('<b>Tally</b> Forms'));
   assert.ok((await formPage(def, COMPANIES[0])).includes('<b>Tally</b> Forms'), 'Tally Solutions page unchanged');
   const m = clientMail({ reference: 'CO-1', data: { contact_name: 'Sam' }, company: 'amabutho' }, 'received', null, '');
-  assert.ok(m.html.includes('#1D3BDB'));
+  assert.ok(m.html.includes('#0B0B0C'));
 });
