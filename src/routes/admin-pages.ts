@@ -701,7 +701,6 @@ export default async function adminPages(app: FastifyInstance) {
       `SELECT to_char(min(created_at) AT TIME ZONE 'Africa/Johannesburg', 'YYYY-MM-DD') AS first,
               to_char(max(created_at) AT TIME ZONE 'Africa/Johannesburg', 'YYYY-MM-DD') AS last, count(*)::int AS n FROM submissions`,
     ))!;
-    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Johannesburg' });
     const niceDay = (d: string | null) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '');
     const body = html`
       <section class="card narrow">
@@ -715,39 +714,12 @@ export default async function adminPages(app: FastifyInstance) {
       </section>
       <section class="card narrow">
         <h2>Submissions are kept</h2>
-        <p class="hint">Submissions, their PDFs and their Excel rows are kept until someone deletes them. Nothing is deleted automatically.</p>
+        <p class="hint">Submissions, their PDFs and their Excel rows are kept. Nothing is deleted automatically and there is no bulk clear.</p>
         <p>${span.n
           ? html`<b>${span.n}</b> submission${span.n === 1 ? '' : 's'} saved, from <b>${niceDay(span.first)}</b> to <b>${niceDay(span.last)}</b>.`
           : html`No submissions saved yet.`}</p>
       </section>
-      ${addonSettingsCard(user)}
-      <section class="card narrow danger-zone">
-        <h2>Clear submissions</h2>
-        <p class="hint">Permanently delete every submission made between two dates (both days included), with its PDF and Excel row.
-          Suggestions, tasks, users and the audit log are not touched. You need to enter your password again before anything is deleted.</p>
-        <form id="clear-form" data-custom class="stack-form wide" autocomplete="off">
-          <div class="inline-form">
-            <label class="fld"><span>From</span><input name="from" type="date" required max="${today}" value="${span.first ?? today}"></label>
-            <label class="fld"><span>To</span><input name="to" type="date" required max="${today}" value="${span.last ?? today}"></label>
-            <button class="btn btn-ghost" type="submit">Check what will be deleted</button>
-          </div>
-          <p class="form-msg"></p>
-        </form>
-        <div id="clear-confirm" class="confirm-box" hidden>
-          <p class="confirm-what"></p>
-          <ul class="confirm-list"></ul>
-          <form id="clear-auth" data-custom class="stack-form" autocomplete="off">
-            <p class="confirm-sign"><b>Sign in again to confirm.</b> This cannot be undone.</p>
-            <label class="fld"><span>Email</span><input type="email" value="${user.email}" readonly tabindex="-1"></label>
-            <label class="fld"><span>Password</span><input name="password" type="password" required autocomplete="current-password"></label>
-            <p class="form-msg"></p>
-            <div class="inline-form">
-              <button class="btn btn-primary" type="submit" data-go>Delete</button>
-              <button class="btn btn-ghost" type="button" data-cancel>Cancel</button>
-            </div>
-          </form>
-        </div>
-      </section>`;
+      ${addonSettingsCard(user)}`;
     return sendPage(reply, adminPage({ title: 'Settings', active: 'settings', user, body, scripts: ['/assets/settings.js'] }));
   });
 

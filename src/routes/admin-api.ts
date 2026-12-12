@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { can, canSetRights, destroySession, requireDeveloper, requireStaff, requireUser, requireUserAdmin, type SessionUser } from '../auth.js';
+import { can, canSetRights, requireDeveloper, requireStaff, requireUser, requireUserAdmin, type SessionUser } from '../auth.js';
 import { CARD_IDS, EMAIL_CARDS, cardRecipients, isCardId, setCardRecipients, setManagerCards, setSuperManager, cardLabel, sendsEmail } from '../managers/rights.js';
 import { ensureDeveloper, setDeveloper } from '../suggestions/model.js';
 import { ManagerLimitError, ensureManager, setManager } from '../leave/model.js';
@@ -9,12 +9,11 @@ import { getForm } from '../forms/registry.js';
 import { hasTalqNumber } from '../forms/talq.js';
 import { changedFields, mergeEdits } from '../forms/validate.js';
 import { audit } from '../lib/audit.js';
-import { SlidingWindow } from '../lib/rate-limit.js';
-import { PASSWORD_MIN_LENGTH, hashPassword, verifyPassword } from '../lib/crypto.js';
+import { PASSWORD_MIN_LENGTH, hashPassword } from '../lib/crypto.js';
 import { HttpError, parse } from '../lib/errors.js';
 import { parseEmailList } from '../lib/mailer.js';
 import { getRecipients, setRecipients } from '../lib/settings.js';
-import { deleteSubmission, emailSubmission, emailTechnician, technicianEmail, finaliseSubmission, getSubmission, updateDraft, refreshExcel, countSubmissionsBetween, deleteSubmissionsBetween } from '../lib/submissions.js';
+import { deleteSubmission, emailSubmission, emailTechnician, technicianEmail, finaliseSubmission, getSubmission, updateDraft, refreshExcel } from '../lib/submissions.js';
 
 const password = z.string().min(PASSWORD_MIN_LENGTH, `must be at least ${PASSWORD_MIN_LENGTH} characters`).max(200);
 
@@ -325,55 +324,5 @@ export default async function adminApi(app: FastifyInstance) {
     await query('DELETE FROM sessions WHERE user_id = $1', [req.params.id]);
     await audit(req, { action: 'user.password_reset', summary: `Reset the password of ${u.name}` });
     return { ok: true };
-  });
-
-  // ------------------------------------------------------------ settings: clear submissions
-  // Deleting is only done after the user signs in again with their password, and only if the
-  // number of submissions in the range is still what they were shown.
-  const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'must be a date').refine((v) => !Number.isNaN(Date.parse(v)), 'must be a date');
-  const range = z
-    .object({ from: day, to: day })
-    .refine((r) => r.from <= r.to, { message: 'The "From" date must be on or before the "To" date', path: ['from'] });
-
-  app.post('/api/admin/settings/clear/preview', async (req) => {
-    const body = parse(range, req.body);
-    const { total, byForm } = await countSubmissionsBetween(body.from, body.to);
-    return { total, byForm: byForm.map((f) => ({ title: getForm(f.form_slug)?.title ?? f.form_slug, n: f.n })) };
-  });
-
-  // Wrong passwords per user; 5 in 15 minutes signs them out.
-  const clearFailures = new SlidingWindow(15 * 60_000);
-  app.post('/api/admin/settings/clear', async (req, reply) => {
-    const u = requireUser(req);
-    const body = parse(
-      z.object({ from: day, to: day, expected: z.coerce.number().int().min(1), password: z.string().min(1, 'is required') }).refine((r) => r.from <= r.to, {
-        message: 'The "From" date must be on or before the "To" date',
-        path: ['from'],
-      }),
-      req.body,
-    );
-    const row = await one<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = $1', [u.id]);
-    if (!row || !(await verifyPassword(body.password, row.password_hash))) {
-      const failed = clearFailures.hit(u.id);
-      await audit(req, { action: 'settings.clear_failed', summary: `Wrong password when clearing submissions from ${body.from} to ${body.to}` });
-      if (failed >= 5) {
-        clearFailures.reset(u.id);
-        await destroySession(req, reply);
-        throw new HttpError(401, 'Too many wrong passwords. You have been signed out.');
-      }
-      throw new HttpError(400, 'Incorrect password. Nothing was deleted.');
-    }
-    clearFailures.reset(u.id);
-    const { total } = await countSubmissionsBetween(body.from, body.to);
-    if (total !== body.expected) {
-      throw new HttpError(409, `There are now ${total} submission(s) in this range, not ${body.expected}. Nothing was deleted. Check again.`);
-    }
-    const refs = await deleteSubmissionsBetween(body.from, body.to);
-    await audit(req, {
-      action: 'submission.clear_range',
-      summary: `Cleared ${refs.length} submission(s) made from ${body.from} to ${body.to}`,
-      detail: { from: body.from, to: body.to, references: refs },
-    });
-    return { ok: true, deleted: refs.length };
   });
 }
