@@ -3,7 +3,7 @@ import type { FormDef } from '../forms/types.js';
 import { displayValue } from '../forms/validate.js';
 import { html, raw, type Raw } from '../lib/html.js';
 import type { ReportFile, ReportFileWithBytes } from '../site-report/model.js';
-import { CSS, docBrand, type DocSubmission } from './document.js';
+import { CSS, docBrand, docThemeCss, type DocSubmission } from './document.js';
 
 // The Site Report as a document (PDF and backend view): site details, each drawing with every
 // photo's numbered marker, then every photo with its number, description and a close-up of the
@@ -52,9 +52,9 @@ export function drawingLetter(i: number): string {
 const SR_CSS = `
 .plan-wrap{break-inside:avoid;margin:0 0 12px}
 .plan-cap{display:flex;align-items:center;gap:8px;font-weight:700;font-size:9.5pt;margin:0 0 5px}
-.letter{background:#1E1E21;color:#fff;font-size:8pt;font-weight:800;padding:2px 6px}
+.letter{background:var(--head);color:#fff;font-size:8pt;font-weight:800;padding:2px 6px}
 .plan{position:relative;width:100%;border:1px solid #D9D9DE;background-size:100% 100%;background-repeat:no-repeat;margin:0 auto}
-.mk{position:absolute;transform:translate(-50%,-50%);min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#D60000;color:#fff;font-size:7.5pt;font-weight:800;display:flex;align-items:center;justify-content:center;border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+.mk{position:absolute;transform:translate(-50%,-50%);min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--accent);color:#fff;font-size:7.5pt;font-weight:800;display:flex;align-items:center;justify-content:center;border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
 .mk.big{min-width:24px;height:24px;border-radius:12px;font-size:9.5pt;border-width:2px}
 .photos{display:grid;gap:10px}
 .ph{display:grid;grid-template-columns:1.25fr 1fr;gap:12px;border:1px solid #D9D9DE;padding:10px;break-inside:avoid}
@@ -62,9 +62,9 @@ const SR_CSS = `
 .ph-img img{max-width:100%;max-height:330px;display:block}
 .ph-side{display:flex;flex-direction:column;gap:8px;min-width:0}
 .ph-h{display:flex;align-items:center;gap:8px;font-size:7pt;font-weight:800;letter-spacing:.17em;text-transform:uppercase;color:#6B6B74}
-.ph-num{background:#D60000;color:#fff;font-size:11pt;letter-spacing:0;min-width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;padding:0 5px}
+.ph-num{background:var(--accent);color:#fff;font-size:11pt;letter-spacing:0;min-width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;padding:0 5px}
 .ph-desc{white-space:pre-wrap;word-break:break-word;line-height:1.4}
-.ph-stamp{font-size:8pt;color:#3F3F46;line-height:1.45;border-left:2px solid #D60000;padding-left:7px}
+.ph-stamp{font-size:8pt;color:#3F3F46;line-height:1.45;border-left:2px solid var(--accent);padding-left:7px}
 .ph-stamp a{color:#3F3F46}
 .ph-stamp small{color:#8A8A93;font-size:7pt}
 .snip{position:relative;width:${SNIP_W}px;max-width:100%;height:${SNIP_H}px;border:1px solid #BDBDC4;overflow:hidden;background-color:#fff;background-repeat:no-repeat;margin-top:auto}
@@ -143,7 +143,7 @@ export function siteReportHtml(def: FormDef, sub: DocSubmission, files: ReportFi
   const sec = (n: number, title: string, body: Raw | Raw[] | string) =>
     html`<section class="sec"><h2 class="sec-h"><span class="badge">${String(n).padStart(2, '0')}</span>${title}</h2>${body}</section>`;
 
-  return html`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${sub.reference} – ${def.title}</title><style>${raw(CSS)}${raw(SR_CSS)}${raw(drawingCss)}</style></head>
+  return html`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${sub.reference} – ${def.title}</title><style>${raw(CSS)}${raw(SR_CSS)}${raw(drawingCss)}${raw(docThemeCss(sub.company))}</style></head>
 <body><div class="doc">
   <header class="head">
     <div class="brand">${docBrand(sub.company).brand}</div>

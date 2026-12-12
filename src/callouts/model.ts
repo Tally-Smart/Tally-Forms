@@ -233,8 +233,8 @@ export function clientMail(sub: Pick<SubmissionRow, 'reference' | 'data'> & { co
   const shown = lines.filter(([, v]) => v);
   const text = `Hi ${name},\n\n${h.intro}\n\n${shown.map(([k, v]) => `${k}: ${v}`).join('\n')}${message ? `\n\n${message}` : ''}\n\nKind regards\n${co.emailSignOff.name}\n${co.emailSignOff.website}\n`;
   const htmlBody = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#18181B;max-width:600px">
-    <div style="background:#1E1E21;color:#fff;padding:14px 18px;border-bottom:5px solid #D60000">
-      <div style="color:#FF1A1A;font-size:11px;letter-spacing:4px;font-weight:bold">${esc(co.name.toUpperCase())}</div>
+    <div style="background:${co.theme.head};color:#fff;padding:14px 18px;border-bottom:5px solid ${co.theme.accent}">
+      <div style="color:${co.theme.kicker};font-size:11px;letter-spacing:4px;font-weight:bold">${esc(co.name.toUpperCase())}</div>
       <div style="font-size:20px;font-weight:bold;text-transform:uppercase">${esc(h.title)}</div>
       <div style="color:#A1A1AA;font-size:12px">NO. ${esc(sub.reference)}</div></div>
     <p>Hi ${esc(name)},</p>
@@ -242,8 +242,8 @@ export function clientMail(sub: Pick<SubmissionRow, 'reference' | 'data'> & { co
     <table style="border-collapse:collapse">${shown
       .map(([k, v]) => `<tr><td style="padding:3px 14px 3px 0;color:#6B6B74;font-size:12px;text-transform:uppercase;vertical-align:top">${esc(k)}</td><td style="padding:3px 0;font-weight:bold;white-space:pre-wrap">${esc(v)}</td></tr>`)
       .join('')}</table>
-    ${message ? `<p style="white-space:pre-wrap;border-left:4px solid #D60000;padding:6px 12px;background:#F6F6F7">${esc(message)}</p>` : ''}
-    <p>Kind regards<br><b>${esc(co.emailSignOff.name)}</b><br><a href="https://${esc(co.emailSignOff.website)}" style="color:#D60000">${esc(co.emailSignOff.website)}</a></p></div>`;
+    ${message ? `<p style="white-space:pre-wrap;border-left:4px solid ${co.theme.accent};padding:6px 12px;background:#F6F6F7">${esc(message)}</p>` : ''}
+    <p>Kind regards<br><b>${esc(co.emailSignOff.name)}</b><br><a href="https://${esc(co.emailSignOff.website)}" style="color:${co.theme.accent}">${esc(co.emailSignOff.website)}</a></p></div>`;
   return { subject: h.subject, text, html: htmlBody };
 }
 

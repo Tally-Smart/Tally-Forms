@@ -30,27 +30,34 @@ export function docBrand(companyId: unknown): { brand: Raw; kicker: string } {
   return { brand: uri ? html`<img src="${uri}" alt="${c.name}">` : html`<b>${c.name.toUpperCase()}</b>`, kicker: c.name.toUpperCase() };
 }
 
+/** The company's colours as CSS variables for CSS below (goes in a <style> after it). */
+export function docThemeCss(companyId: unknown): string {
+  const t = companyOf(companyId).theme;
+  return `:root{--head:${t.head};--accent:${t.accent};--kicker:${t.kicker};--bar:${t.bar};--wm:${t.watermark}}`;
+}
+
 export const CSS = `
 @page{size:A4;margin:0}
 *{box-sizing:border-box}
+:root{--head:#1E1E21;--accent:#D60000;--kicker:#FF1A1A;--bar:#D60000;--wm:rgba(214,0,0,.07)}
 body{margin:0;font-family:"Inter","Liberation Sans",Arial,sans-serif;font-size:10.5pt;color:#18181B;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .doc{max-width:900px;margin:0 auto;padding:0 0 10px;background:#fff}
-.head{display:grid;grid-template-columns:1.1fr 1fr;background:#1E1E21;color:#fff}
+.head{display:grid;grid-template-columns:1.1fr 1fr;background:var(--head);color:#fff}
 .head .brand{padding:12px 24px;border-right:1px solid #34343A;display:flex;align-items:center}
 .head .brand img{height:56px}
 .head .title{padding:12px 24px;text-align:right;display:flex;flex-direction:column;justify-content:center}
-.kicker{color:#FF1A1A;font-weight:700;font-size:8.5pt;letter-spacing:.42em}
+.kicker{color:var(--kicker);font-weight:700;font-size:8.5pt;letter-spacing:.42em}
 .head h1{margin:6px 0 8px;font-size:21pt;font-weight:800;text-transform:uppercase;letter-spacing:.01em;line-height:1}
 .no{font-size:8pt;letter-spacing:.2em;color:#A1A1AA;font-weight:600}
 .no b{color:#fff;letter-spacing:.06em;font-size:10pt;border-bottom:1px solid #6B6B74;padding:0 4px 1px;margin-left:6px}
-.bar{height:6px;background:#D60000}
-.wm{position:fixed;top:42%;left:0;right:0;text-align:center;font-size:110pt;font-weight:800;letter-spacing:.12em;color:rgba(214,0,0,.07);transform:rotate(-28deg);pointer-events:none;z-index:5}
+.bar{height:6px;background:var(--bar)}
+.wm{position:fixed;top:42%;left:0;right:0;text-align:center;font-size:110pt;font-weight:800;letter-spacing:.12em;color:var(--wm);transform:rotate(-28deg);pointer-events:none;z-index:5}
 .draft{margin:10px 24px 0;padding:7px 10px;background:#FEF3C7;color:#92400E;font-weight:800;font-size:8.5pt;letter-spacing:.14em;text-transform:uppercase;text-align:center}
 .meta{display:flex;justify-content:space-between;font-size:8.5pt;color:#6B6B74;padding:8px 24px 0}
 .body{padding:0 24px}
 .sec{margin-top:12px;break-inside:auto}
 .sec-h{display:flex;align-items:center;gap:10px;margin:0 0 6px;padding-bottom:3px;border-bottom:1px solid #D9D9DE;font-size:10.5pt;font-weight:800;letter-spacing:.24em;text-transform:uppercase;break-after:avoid}
-.badge{background:#D60000;color:#fff;font-size:8pt;letter-spacing:0;padding:2px 5px}
+.badge{background:var(--accent);color:#fff;font-size:8pt;letter-spacing:0;padding:2px 5px}
 .cells{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#D9D9DE;border:1px solid #D9D9DE}
 .cells.c1{grid-template-columns:1fr}
 .cell{background:#fff;padding:5px 8px 6px;break-inside:avoid}
@@ -60,7 +67,7 @@ body{margin:0;font-family:"Inter","Liberation Sans",Arial,sans-serif;font-size:1
 .val.empty{color:#B4B4BC;font-weight:400}
 .val.long{font-weight:400;line-height:1.35}
 .tbl{width:100%;border-collapse:collapse;border:1px solid #D9D9DE}
-.tbl th{background:#1E1E21;color:#fff;font-size:7pt;font-weight:700;letter-spacing:.17em;text-transform:uppercase;text-align:left;padding:6px 8px}
+.tbl th{background:var(--head);color:#fff;font-size:7pt;font-weight:700;letter-spacing:.17em;text-transform:uppercase;text-align:left;padding:6px 8px}
 .tbl td{border-top:1px solid #D9D9DE;border-left:1px solid #D9D9DE;padding:6px 8px;font-weight:600;vertical-align:middle}
 .tbl td:first-child{border-left:0}
 .tbl tr{break-inside:avoid}
@@ -70,7 +77,7 @@ body{margin:0;font-family:"Inter","Liberation Sans",Arial,sans-serif;font-size:1
 /* Same height side by side, signatures level: the cell above the signature takes up the slack. */
 .panel .cells{flex:1;display:flex;flex-direction:column}
 .panel .cells .cell:nth-last-child(2){flex:1}
-.panel-h{background:#F6F6F7;border-left:4px solid #D60000;border-bottom:1px solid #D9D9DE;padding:6px 9px;font-size:7.5pt;font-weight:800;letter-spacing:.2em;text-transform:uppercase}
+.panel-h{background:#F6F6F7;border-left:4px solid var(--accent);border-bottom:1px solid #D9D9DE;padding:6px 9px;font-size:7.5pt;font-weight:800;letter-spacing:.2em;text-transform:uppercase}
 .panel .cells{border:0}
 .sig{height:110px;display:flex;align-items:flex-end;border-bottom:1px solid #BDBDC4;margin:2px 0 2px}
 .sig img{max-height:108px;max-width:100%}
@@ -202,7 +209,7 @@ export function documentHtml(def: FormDef, sub: DocSubmission, opts: { photos?: 
     }</section>`;
   });
 
-  return html`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${sub.reference} – ${def.title}</title><style>${raw(CSS)}</style></head>
+  return html`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${sub.reference} – ${def.title}</title><style>${raw(CSS)}${raw(docThemeCss(sub.company))}</style></head>
 <body><div class="doc">
   <header class="head">
     <div class="brand">${docBrand(sub.company).brand}</div>
