@@ -1,0 +1,106 @@
+import { compareVersions } from './app-version.js';
+
+/**
+ * One line per release: what changed in that version, in plain words. The audit log shows these
+ * under "Portal updated from vX to vY" (every version in between, oldest first).
+ *
+ * EVERY RELEASE ADDS ITS LINE HERE (same wording as the developer notes changelog heading).
+ * test/changelog.test.ts fails if a version is skipped.
+ */
+export const CHANGELOG: Readonly<Record<string, string>> = {
+  'v0.1.0': 'First release: public forms, PDF, Excel, email, backend',
+  'v0.1.1': 'TALQ number and SO-TALQ8250-01 references',
+  'v0.1.2': 'TALQ number on the Training Register',
+  'v0.1.3': 'Backend restyled in the Tally Smart look (option B)',
+  'v0.1.4': 'Public forms restyled (option A) with a section list',
+  'v0.1.5': 'Sign-off & Handover reviewed by a project manager before PDF and email',
+  'v0.1.6': 'Saved drafts can be cleared; bigger signature blocks',
+  'v0.1.7': 'Signature pads level with each other',
+  'v0.1.8': 'Training Register reviewed by a project manager; working sign-off name fields; one attendee to start',
+  'v0.1.9': 'Install Tally Forms as a desktop app; Share button on the form list',
+  'v0.1.10': 'Sign out of the backend after 5 minutes without activity',
+  'v0.1.11': 'Suggestions form with a developer tracker',
+  'v0.1.12': 'Site Report form with photos marked on drawings',
+  'v0.1.13': 'Site Report reviewed by a project manager before the final submit',
+  'v0.1.14': 'Callout form for clients with a backend tracker',
+  'v0.1.15': 'Settings keeps submissions, clear by date range with password, dark mode',
+  'v0.1.16': 'Technicians get a DRAFT copy on submit and the final copy with Email now',
+  'v0.1.17': 'Technician login for Site Reports',
+  'v0.1.18': 'Time and GPS location on Site Report photos',
+  'v0.1.19': 'Save and continue later on Site Reports',
+  'v0.1.20': 'Photo location opens OpenStreetMap',
+  'v0.1.21': 'Leave application form and the Manager role',
+  'v0.1.22': 'Filter and Sort on the Submissions list',
+  'v0.1.23': 'Employee portal, manager-only Leave tab, SA public holidays',
+  'v0.1.24': 'Confirm password box and show-password eye',
+  'v0.1.25': 'Review-only Leave tab, personal information, Employees tab',
+  'v0.1.26': 'Developer has all manager rights (switchable)',
+  'v0.1.27': 'Employees tab redesign (no overlapping)',
+  'v0.1.28': 'Overtime request form and the Manager portal',
+  'v0.1.29': 'Subcontractor portal and certificates',
+  'v0.1.30': 'Leave dates and days-left countdown, employee documents, user admin for Manager/Developer only',
+  'v0.1.31': 'Suggestion box (anonymous option) and Upcoming birthdays',
+  'v0.1.32': 'Edit user page and tidier Users buttons',
+  'v0.1.33': 'Tasks add-on: private to-dos and assigned tasks with a discussion',
+  'v0.1.34': 'Microphone (voice dictation) in Tasks text boxes',
+  'v0.1.35': 'Push notifications for Tasks',
+  'v0.1.36': 'Personalised task notifications',
+  'v0.1.37': 'Projects and small jobs',
+  'v0.1.38': 'Project page read-only; edits only in the Manager portal',
+  'v0.1.39': 'Passport copies in My documents',
+  'v0.1.40': 'Subcontractor / Tally Employee names, medicals, Tally Portal',
+  'v0.1.41': 'Code clean-up and optimisation (no behaviour change)',
+  'v0.1.42': 'Landing page says Tally Portal',
+  'v0.1.43': 'Red Portal Login button',
+  'v0.1.44': 'Tab tidy-up: admin moves into the Manager portal',
+  'v0.1.45': 'Softer tab buttons',
+  'v0.1.46': 'Fractional leave days (e.g. 21.75)',
+  'v0.1.47': 'Tab order; Development suggestions in the Employee portal',
+  'v0.1.48': 'Monthly leave top-up (+1.75 days)',
+  'v0.1.49': 'Callouts only under Submissions; summary wheels per form',
+  'v0.1.50': 'Credit card slips (Employee portal) + Credit cards (Manager portal)',
+  'v0.1.51': 'Developer "View as" switch (preview as Manager, Tally Employee, Subcontractor)',
+  'v0.1.52': 'Credit cards: several cards, optional slip, edit until checked, project type-ahead; Personal claims',
+  'v0.1.53': 'Fuel slips booked as "Fuel"; loose-search project dropdown',
+  'v0.1.54': 'News of the week; Employee portal card order; "Forms & Links"',
+  'v0.1.55': 'Leave: first and last day of leave; old requests converted and recounted; employees can edit their leave',
+  'v0.1.56': 'Manager fills in employees\' personal information; News of the week pictures (banner or picture)',
+  'v0.1.57': 'Up to 3 managers',
+  'v0.1.58': 'Manager can edit (correct) an employee\'s leave request',
+  'v0.1.59': 'Tally Smart Portal; forms for Amabutho and TS Networking',
+  'v0.1.60': 'Company cards with logos on Forms & Links and Choose a form',
+  'v0.1.61': 'Back to the list after Accept/Deny; no double decisions',
+  'v0.1.62': 'Tasks: Acknowledged and Past due tabs',
+  'v0.1.63': 'All birthdays page; Quick add stands out; Group of Companies wording',
+  'v0.1.64': 'Tasks: Quick add is a button that opens the box',
+  'v0.1.65': 'Bigger, bolder top tabs',
+  'v0.1.66': 'Manager + Portal Admins with Manager Portal Rights',
+  'v0.1.67': 'Emails go to: nobody by default, Add a user',
+  'v0.1.68': 'Taller top banner with circuit-trace background',
+  'v0.1.69': 'Audit log notes portal version updates',
+  'v0.1.70': 'Amabutho and TS Networking forms in their own logo',
+  'v0.1.71': 'Passwords expire every 30 days',
+  'v0.1.72': 'Clear submissions removed',
+  'v0.1.73': 'Audit log says what changed in each new version',
+};
+
+/** The changelog line for one release, or '' when none was written. */
+export function changeLine(version: string): string {
+  return CHANGELOG[version.startsWith('v') ? version : `v${version}`] ?? '';
+}
+
+/**
+ * The releases between two versions with their lines, oldest first: (from, to] for an update,
+ * (to, from] for a rollback (the releases being undone). Non-numbered versions give nothing.
+ */
+export function changesBetween(from: string | null | undefined, to: string): { version: string; line: string }[] {
+  if (!from) {
+    const line = changeLine(to);
+    return line ? [{ version: to, line }] : [];
+  }
+  const [lo, hi] = compareVersions(to, from) < 0 ? [to, from] : [from, to];
+  return Object.keys(CHANGELOG)
+    .filter((v) => compareVersions(v, lo) > 0 && compareVersions(v, hi) <= 0)
+    .sort(compareVersions)
+    .map((v) => ({ version: v, line: CHANGELOG[v]! }));
+}

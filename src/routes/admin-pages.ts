@@ -11,6 +11,7 @@ import { displayValue } from '../forms/validate.js';
 import type { FieldDef, FormData, FormDef, Signature } from '../forms/types.js';
 import { audit } from '../lib/audit.js';
 import { appCommit, appVersion } from '../lib/app-version.js';
+import { changesBetween } from '../lib/changelog.js';
 import { EXCEL_NAME, excelPath } from '../lib/excel.js';
 import { html, raw } from '../lib/html.js';
 import { getRecipients } from '../lib/settings.js';
@@ -724,16 +725,27 @@ export default async function adminPages(app: FastifyInstance) {
   });
 
   // ------------------------------------------------------------------ audit
+  // Portal version entries get a one-liner per release from src/lib/changelog.ts (worked out when
+  // shown, so entries written before the changelog existed get them too).
+  const versionChanges = (r: { action: string; detail: unknown }) => {
+    if (r.action !== 'app.update' && r.action !== 'app.rollback' && r.action !== 'app.version') return '';
+    const d = (typeof r.detail === 'string' ? JSON.parse(r.detail) : r.detail) as { from?: { version?: string } | null; to?: { version?: string } } | null;
+    const to = d?.to?.version;
+    if (!to) return '';
+    const list = changesBetween(r.action === 'app.version' ? null : d?.from?.version, to);
+    if (!list.length) return '';
+    return html`<ul class="version-changes">${r.action === 'app.rollback' ? html`<li class="muted">Undone:</li>` : ''}${list.map((c) => html`<li><b>${c.version}</b> ${c.line}</li>`)}</ul>`;
+  };
   app.get<{ Querystring: { page?: string } }>('/admin/audit', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
     if (!can(user, 'audit')) return reply.redirect('/admin/portal');
     const page = Math.max(1, Number.parseInt(req.query.page ?? '1', 10) || 1);
-    const rows = (await query(`SELECT at, user_name, summary, ip FROM audit_log ORDER BY at DESC LIMIT 101 OFFSET ${(page - 1) * 100}`)).rows;
+    const rows = (await query(`SELECT at, user_name, summary, ip, action, detail FROM audit_log ORDER BY at DESC LIMIT 101 OFFSET ${(page - 1) * 100}`)).rows;
     const more = rows.length > 100;
     const body = html`<div class="toolbar"><a class="btn btn-ghost" href="/admin/manager">← Manager portal</a><span class="muted">${appVersion ? `Portal version ${appVersion}${appCommit ? ` (${appCommit})` : ''}` : 'Portal version unknown'}</span></div><div class="table-wrap"><table class="grid">
       <thead><tr><th>When</th><th>Who</th><th>What</th><th>IP address</th></tr></thead>
-      <tbody>${rows.slice(0, 100).map((r) => html`<tr><td class="nowrap">${fmtDateTime(r.at)}</td><td>${r.user_name}</td><td>${r.summary}</td><td class="muted">${r.ip ?? ''}</td></tr>`)}</tbody></table></div>
+      <tbody>${rows.slice(0, 100).map((r) => html`<tr><td class="nowrap">${fmtDateTime(r.at)}</td><td>${r.user_name}</td><td>${r.summary}${versionChanges(r)}</td><td class="muted">${r.ip ?? ''}</td></tr>`)}</tbody></table></div>
       <div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="?page=${page - 1}">← Newer</a>` : ''}${more ? html`<a class="btn btn-ghost" href="?page=${page + 1}">Older →</a>` : ''}</div>`;
     return sendPage(reply, adminPage({ title: 'Audit log', kicker: 'Manager portal', active: 'manager', user, body }));
   });

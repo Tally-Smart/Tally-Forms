@@ -792,3 +792,6 @@ a.shot{display:block;text-decoration:none;color:inherit}
 .mr-add select{width:100%;max-width:320px;font:500 13px var(--font-body);padding:6px 8px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--field);color:var(--text)}
 .mr-add [hidden]{display:none}
 .mr-save{margin-top:14px;align-items:center}
+.version-changes{margin:4px 0 0;padding-left:18px;font-size:.92em;color:var(--muted)}
+.version-changes li{margin:1px 0}
+.version-changes li.muted{list-style:none;margin-left:-18px}
