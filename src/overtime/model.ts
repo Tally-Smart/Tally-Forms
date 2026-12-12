@@ -20,9 +20,25 @@ export const reference = (n: number) => `OT-${String(n).padStart(3, '0')}`;
 
 /** Most days on one request (a month's worth). */
 export const MAX_DAYS = 31;
-/** How far back overtime can be claimed, and how far ahead it can be asked for. */
-export const BACK_DAYS = 365;
+/**
+ * Overtime is asked for in advance only (Jandre, 2026-12-12): every day must be today or later, and a
+ * line for today must start later than now. Nothing can be claimed for days already worked. Older
+ * requests made before this rule stay as they are. Up to a year ahead.
+ */
 export const AHEAD_DAYS = 365;
+
+/** The time now in South Africa, as HH:MM. */
+export function nowTimeSA(now = new Date()): string {
+  return now.toLocaleTimeString('en-GB', { timeZone: 'Africa/Johannesburg', hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+/** Why a planned overtime line is too late to ask for, or '' when it is fine. */
+export function pastIssue(date: string, start: string, now = new Date()): string {
+  const today = todaySA(now);
+  if (date < today) return 'overtime can only be asked for ahead of time, not for a day that has passed';
+  if (date === today && validTime(start) && start <= nowTimeSA(now)) return 'that start time today has already passed. Overtime can only be asked for ahead of time';
+  return '';
+}
 
 // ------------------------------------------------------------------ hours and rates
 
@@ -81,7 +97,7 @@ export const newOvertimeSchema = z
   .object({
     project: z.string().trim().min(2, 'Say which project or job the overtime is for').max(200, 'Project or job is too long'),
     job_ref: z.string().trim().max(60, 'Job number is too long').optional().default(''),
-    work_done: z.string().trim().min(3, 'Describe the work done').max(3000, 'Work description is too long'),
+    work_done: z.string().trim().min(3, 'Describe the work to be done').max(3000, 'Work description is too long'),
     days: z.array(dayInput, { message: 'Add at least one day' }).min(1, 'Add at least one day').max(MAX_DAYS, `At most ${MAX_DAYS} days on one request`),
     signature: z.unknown(),
   })
@@ -92,7 +108,8 @@ export const newOvertimeSchema = z
       const n = `Day ${i + 1}`;
       if (d.start === d.end) ctx.addIssue({ code: 'custom', path: ['days', i], message: `${n}: the start and end time are the same` });
       else if (shiftMinutes(d.start, d.end, d.break_minutes) <= 0) ctx.addIssue({ code: 'custom', path: ['days', i], message: `${n}: the break is as long as the shift` });
-      if (d.date < addDays(today, -BACK_DAYS)) ctx.addIssue({ code: 'custom', path: ['days', i], message: `${n}: overtime can be claimed up to a year back` });
+      const late = validIsoDate(d.date) ? pastIssue(d.date, d.start) : '';
+      if (late) ctx.addIssue({ code: 'custom', path: ['days', i], message: `${n}: ${late}` });
       if (d.date > addDays(today, AHEAD_DAYS)) ctx.addIssue({ code: 'custom', path: ['days', i], message: `${n}: that date is more than a year ahead` });
       const key = `${d.date} ${d.start}`;
       if (seen.has(key)) ctx.addIssue({ code: 'custom', path: ['days', i], message: `${n}: the same date and start time is on the list twice` });
@@ -248,14 +265,14 @@ export function overtimeMail(o: OvertimeRow, days: OvertimeDay[], kind: Overtime
   const ok = o.status === 'accepted';
   const head =
     kind === 'new'
-      ? { subject: `Overtime request ${ref} – ${o.employee_name}, ${fmtHours(o.minutes)}`, title: 'Overtime request', hi: 'Hi', intro: `${o.employee_name} has asked for overtime. Please accept or deny it in Tally Smart Portal.` }
+      ? { subject: `Overtime request ${ref} – ${o.employee_name}, ${fmtHours(o.minutes)}`, title: 'Overtime request', hi: 'Hi', intro: `${o.employee_name} is asking for permission to work overtime. Please accept or deny it in Tally Smart Portal before the work starts.` }
       : kind === 'cancelled'
         ? { subject: `Overtime request ${ref} cancelled – ${o.employee_name}`, title: 'Overtime cancelled', hi: 'Hi', intro: `${o.employee_name} cancelled this overtime request. Nothing more is needed.` }
         : {
             subject: `Your overtime request ${ref} was ${ok ? 'accepted' : 'denied'}`,
             title: `Overtime ${ok ? 'accepted' : 'denied'}`,
             hi: `Hi ${first(o.employee_name)}`,
-            intro: `${o.decided_by_name || 'The manager'} has ${ok ? 'accepted' : 'denied'} your overtime request.`,
+            intro: `${o.decided_by_name || 'The manager'} has ${ok ? 'accepted' : 'denied'} your overtime request.${ok ? ' You have permission to work the overtime below.' : ' Please don’t work this overtime.'}`,
           };
   const lines: [string, string][] = [
     ['Reference', ref],
@@ -263,7 +280,7 @@ export function overtimeMail(o: OvertimeRow, days: OvertimeDay[], kind: Overtime
     ['Project / job', projectText(o)],
     ['Dates', datesText(o)],
     ['Total', `${fmtHours(o.minutes)} over ${daysCountText(days.length)}`],
-    ['Work done', o.work_done],
+    ['Work to be done', o.work_done],
   ];
   if (kind === 'decided' && o.manager_note) lines.push(['Manager note', o.manager_note]);
   const dayLine = (d: OvertimeDay) => `${fmtDay(d.work_date)}  ${d.start_time}–${d.end_time}${d.break_minutes ? `, ${d.break_minutes} min break` : ''}  ${fmtHours(d.minutes)}  ${rateText(d.rate)} (${d.day_note})`;
@@ -376,7 +393,7 @@ export async function overtimeWorkbook(): Promise<ExcelJS.Workbook> {
     { header: 'Last day', width: 12 },
     { header: 'Days', width: 6 },
     { header: 'Hours', width: 8 },
-    { header: 'Work done', width: 40 },
+    { header: 'Work to be done', width: 40 },
     { header: 'Submitted', width: 17 },
     { header: 'Status', width: 12 },
     { header: 'Decided by', width: 18 },

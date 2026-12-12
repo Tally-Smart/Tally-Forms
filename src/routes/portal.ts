@@ -121,7 +121,7 @@ export default async function portalRoutes(app: FastifyInstance) {
         </a>` : ''}
         <a class="pcard" href="/admin/portal/overtime/new">
           <span class="pcard-ico">${icon('overtime')}</span>
-          <span><b>Request overtime</b><small>Claim overtime you worked, or ask ahead for planned overtime: project or job, dates and hours.</small></span>
+          <span><b>Request overtime</b><small>Ask a manager’s permission before working overtime: project or job, dates and planned hours.</small></span>
           <span class="btn btn-primary">${icon('plus')}Request</span>
         </a>
         <a class="pcard" href="/admin/portal/leave/new">

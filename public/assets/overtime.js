@@ -29,6 +29,21 @@
     return { m: Math.max(0, (b - a + 1440) % 1440 - brk), overnight: b < a };
   }
 
+  // Overtime is asked for ahead of time only: no past days, and a line for today must start later than now.
+  // The server checks the same rule in South African time.
+  const nowSA = () => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Johannesburg', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]));
+    return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+  };
+  function lateText(tr) {
+    const d = tr.querySelector('[name=date]').value, s = tr.querySelector('[name=start]').value;
+    if (!d) return '';
+    const now = nowSA();
+    if (d < now.date) return 'That day has passed. Overtime can only be asked for ahead of time.';
+    if (d === now.date && s && s <= now.time) return 'That start time has passed. Pick a later time or day.';
+    return '';
+  }
+
   function update() {
     let total = 0, n = 0;
     const rows = $$('tr.ot-day', body);
@@ -47,6 +62,10 @@
         const s = document.createElement('small'); s.className = 'muted'; s.textContent = ' ' + k.label;
         rOut.append(p, s);
       } else rOut.innerHTML = '<span class="muted">—</span>';
+      const late = lateText(tr);
+      tr.querySelector('[name=date]').setCustomValidity(late);
+      tr.classList.toggle('ot-late', !!late);
+      if (late) { const w = document.createElement('small'); w.className = 'bad ot-late-msg'; w.style.color = '#B91C1C'; w.style.fontWeight = '700'; w.textContent = /start time/.test(late) ? 'Start has passed' : 'Day has passed'; hOut.append(document.createElement('br'), w); }
       if (h && h.m) { total += h.m; n++; }
     });
     sumOut.textContent = n ? `Total ${fmtH(total)} over ${n} day${n === 1 ? '' : 's'}` : '';
@@ -81,6 +100,8 @@
     e.preventDefault();
     const msg = $('.form-msg', form); msg.textContent = '';
     update();
+    const late = $$('tr.ot-day', body).map((tr, i) => [i, lateText(tr)]).find(x => x[1]);
+    if (late) { msg.textContent = `Day ${late[0] + 1}: ${late[1]}`; msg.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     if (!sig.signed()) { sig.invalid(); msg.textContent = 'Please sign the form.'; return; }
     const out = {
       project: form.elements.project.value,
