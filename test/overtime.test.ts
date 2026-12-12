@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { technicianMay } from '../src/auth.js';
 import { addDays, todaySA } from '../src/leave/model.js';
-import { byRate, dayKind, decisionSchema, fmtHours, newOvertimeSchema, overtimeMail, planDays, reference, shiftMinutes, type OvertimeDay, type OvertimeRow } from '../src/overtime/model.js';
+import { byRate, dayKind, decisionSchema, fmtHours, newOvertimeSchema, overtimeMail, pastIssue, planDays, reference, shiftMinutes, type OvertimeDay, type OvertimeRow } from '../src/overtime/model.js';
 
 const SIG = { type: 'typed', text: 'Chris Scrooby' };
 const today = todaySA();
@@ -34,7 +34,7 @@ test('rate: 2x on Sundays and public holidays, 1.5x otherwise', () => {
 });
 
 test('the form checks project, work done, days and signature', () => {
-  const day = { date: today, start: '17:00', end: '20:00', break_minutes: 0 };
+  const day = { date: addDays(today, 1), start: '17:00', end: '20:00', break_minutes: 0 };
   const base = { project: 'Sandton CCTV', work_done: 'Camera commissioning after hours', days: [day], signature: SIG };
   assert.equal(newOvertimeSchema.safeParse(base).success, true);
   assert.equal(newOvertimeSchema.safeParse({ ...base, project: '' }).success, false);
@@ -44,13 +44,28 @@ test('the form checks project, work done, days and signature', () => {
   assert.equal(newOvertimeSchema.safeParse({ ...base, days: [{ ...day, break_minutes: 180 }] }).success, false, 'break as long as the shift');
   assert.equal(newOvertimeSchema.safeParse({ ...base, days: [{ ...day, start: '7pm' }] }).success, false);
   assert.equal(newOvertimeSchema.safeParse({ ...base, days: [day, day] }).success, false, 'same day twice');
-  assert.equal(newOvertimeSchema.safeParse({ ...base, days: [{ ...day, date: addDays(today, -400) }] }).success, false, 'over a year back');
+  assert.equal(newOvertimeSchema.safeParse({ ...base, days: [{ ...day, date: addDays(today, -1) }] }).success, false, 'yesterday can no longer be claimed');
+  assert.equal(newOvertimeSchema.safeParse({ ...base, days: [{ ...day, date: today, start: '00:00', end: '02:00' }] }).success, false, 'today, already started');
+  assert.equal(newOvertimeSchema.safeParse({ ...base, days: [{ ...day, date: addDays(today, 400) }] }).success, false, 'over a year ahead');
   assert.equal(newOvertimeSchema.safeParse({ ...base, days: [{ ...day, date: addDays(today, 7) }] }).success, true, 'planned overtime ahead');
-  assert.equal(newOvertimeSchema.safeParse({ ...base, days: Array.from({ length: 32 }, (_, i) => ({ ...day, date: addDays(today, -i) })) }).success, false, 'too many days');
+  assert.equal(newOvertimeSchema.safeParse({ ...base, days: Array.from({ length: 32 }, (_, i) => ({ ...day, date: addDays(today, i + 1) })) }).success, false, 'too many days');
   assert.equal(newOvertimeSchema.safeParse({ ...base, signature: null }).success, false);
-  const msg = newOvertimeSchema.safeParse({ ...base, days: [day, { ...day, date: addDays(today, -1), end: '17:00' }] });
+  const msg = newOvertimeSchema.safeParse({ ...base, days: [day, { ...day, date: addDays(today, 2), end: '17:00' }] });
   assert.equal(msg.success, false);
   if (!msg.success) assert.match(msg.error.issues[0].message, /^Day 2:/);
+});
+
+test('overtime is asked for ahead of time only', () => {
+  // 12 Dec 2026, 17:30 in South Africa (15:30 UTC).
+  const now = new Date('2026-12-12T15:30:00Z');
+  assert.match(pastIssue('2026-12-11', '18:00', now), /ahead of time/, 'yesterday');
+  assert.match(pastIssue('2026-12-12', '17:00', now), /already passed/, 'today, started earlier');
+  assert.match(pastIssue('2026-12-12', '17:30', now), /already passed/, 'today, starting this minute');
+  assert.equal(pastIssue('2026-12-12', '18:00', now), '', 'today, later this evening');
+  assert.equal(pastIssue('2026-12-13', '06:00', now), '', 'tomorrow');
+  // Just after midnight in South Africa is still the previous day in UTC.
+  assert.equal(pastIssue('2026-12-13', '08:00', new Date('2026-12-12T22:30:00Z')), '');
+  assert.match(pastIssue('2026-12-12', '23:00', new Date('2026-12-12T22:30:00Z')), /ahead of time/);
 });
 
 test('days are stored sorted with hours and rate worked out', () => {

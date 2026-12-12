@@ -7,10 +7,10 @@ import { HttpError } from '../lib/errors.js';
 import { html } from '../lib/html.js';
 import { renderPdf } from '../lib/pdf.js';
 import { publicHolidays } from '../leave/holidays.js';
-import { listManagers, joinNames, managersLabel, fmtDay, todaySA } from '../leave/model.js';
+import { addDays, listManagers, joinNames, managersLabel, fmtDay, todaySA } from '../leave/model.js';
 import { overtimeDocumentHtml, overtimePdfName } from '../overtime/document.js';
 import {
-  AHEAD_DAYS, BACK_DAYS, MAX_DAYS, OVERTIME_EXCEL_NAME, LIST_SELECT, STATUSES, STATUS_TONE, byRate, cancelOvertime, createOvertime, datesText, daysCountText, decide, decisionSchema,
+  AHEAD_DAYS, MAX_DAYS, OVERTIME_EXCEL_NAME, LIST_SELECT, STATUSES, STATUS_TONE, byRate, cancelOvertime, createOvertime, datesText, daysCountText, decide, decisionSchema,
   emailOvertime, fmtHours, getOvertime, newOvertimeSchema, overtimeDays, overtimeEvents, overtimeWorkbook, projectText, rateText, reference,
   type OvertimeMailKind, type OvertimeRow, type OvertimeStatus,
 } from '../overtime/model.js';
@@ -42,8 +42,8 @@ const VIEWS = {
 type View = keyof typeof VIEWS;
 
 /** One row of the days table on the form. The script copies it for each extra day. */
-const dayRow = (date = '') => html`<tr class="ot-day">
-  <td data-l="Date"><input type="date" name="date" value="${date}" required></td>
+const dayRow = (date = '', min = '', max = '') => html`<tr class="ot-day">
+  <td data-l="Date"><input type="date" name="date" value="${date}" min="${min}" max="${max}" required></td>
   <td data-l="Start"><input type="time" name="start" required></td>
   <td data-l="End"><input type="time" name="end" required></td>
   <td data-l="Break (min)"><input type="number" name="break_minutes" min="0" max="600" step="5" value="0" inputmode="numeric"></td>
@@ -119,7 +119,7 @@ export default async function overtimeRoutes(app: FastifyInstance) {
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/manager">← Manager portal</a></div>
       <div class="stats">
         ${statCard({ value: c.in_review, label: 'In review', sub: c.in_review ? `${fmtHours(c.review_min)} waiting for you` : 'nothing waiting', part: c.in_review, whole: Math.max(c.total, 1), tone: c.in_review ? 'amber' : 'grey' })}
-        ${statCard({ value: hrs(c.month_min), label: 'Hours accepted', sub: `everyone, worked in ${monthName}`, part: 1, whole: 1, tone: c.month_min ? 'green' : 'grey' })}
+        ${statCard({ value: hrs(c.month_min), label: 'Hours accepted', sub: `everyone, for ${monthName}`, part: 1, whole: 1, tone: c.month_min ? 'green' : 'grey' })}
         ${statCard({ value: c.people_month, label: 'People', sub: `with accepted overtime in ${monthName}`, part: c.people_month, whole: Math.max(c.people_month, 1), tone: 'grey' })}
         ${statCard({ value: c.accepted, label: 'Accepted', sub: 'requests, all time', part: c.accepted, whole: Math.max(c.total, 1), tone: 'green' })}
       </div>
@@ -169,7 +169,7 @@ export default async function overtimeRoutes(app: FastifyInstance) {
     const managers = await listManagers('overtime');
     const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/portal">← Employee portal</a></div>
-      <form class="ot-form" data-api="/api/admin/overtime" data-custom data-today="${today}" data-max="${MAX_DAYS}" data-back="${BACK_DAYS}" data-ahead="${AHEAD_DAYS}" data-holidays="${JSON.stringify(holidays)}" data-done="/admin/overtime/{id}">
+      <form class="ot-form" data-api="/api/admin/overtime" data-custom data-today="${today}" data-max="${MAX_DAYS}" data-ahead="${AHEAD_DAYS}" data-holidays="${JSON.stringify(holidays)}" data-done="/admin/overtime/{id}">
         <section class="card">
           <h2>Overtime information</h2>
           <div class="stack-form wide">
@@ -178,15 +178,15 @@ export default async function overtimeRoutes(app: FastifyInstance) {
               <label class="fld"><span>Project or job</span><input name="project" required maxlength="200" placeholder="e.g. Sandton City CCTV upgrade"></label>
               <label class="fld"><span>TALQ / job number <small class="muted">(optional)</small></span><input name="job_ref" maxlength="60" placeholder="e.g. TALQ8250"></label>
             </div>
-            <label class="fld"><span>Work done</span><textarea name="work_done" rows="4" maxlength="3000" required placeholder="What work was done, and why it had to be after hours"></textarea></label>
+            <label class="fld"><span>Work to be done</span><textarea name="work_done" rows="4" maxlength="3000" required placeholder="What work is planned, and why it has to be done after hours"></textarea></label>
           </div>
         </section>
         <section class="card">
-          <div class="card-h"><h2>Hours worked</h2><span class="right muted ot-sum" aria-live="polite"></span></div>
-          <p class="hint">One line per day. Overtime you already worked can be claimed, or ask ahead for planned overtime. An end time earlier than the start means the shift ran past midnight. The break is taken off the hours.</p>
+          <div class="card-h"><h2>Planned hours</h2><span class="right muted ot-sum" aria-live="polite"></span></div>
+          <p class="hint">Ask ahead of time, and only work the overtime once a manager accepts it. Overtime can’t be claimed for days already worked. One line per day, from today on (a line for today must start later than now). An end time earlier than the start means the shift runs past midnight. The break is taken off the hours.</p>
           <div class="table-wrap"><table class="grid ot-days">
             <thead><tr><th>Date</th><th>Start</th><th>End</th><th>Break (min)</th><th>Hours</th><th>Rate</th><th></th></tr></thead>
-            <tbody>${dayRow(today)}</tbody>
+            <tbody>${dayRow(addDays(today, 1), today, addDays(today, AHEAD_DAYS))}</tbody>
           </table></div>
           <button type="button" class="btn btn-ghost ot-add">${icon('plus')}Add another day</button>
           <p class="hint">Rate is for information: 2x on Sundays and public holidays, 1.5x on other days.</p>
@@ -197,7 +197,7 @@ export default async function overtimeRoutes(app: FastifyInstance) {
             <div class="lsig-tools"><div class="seg"><button type="button" class="on" data-m="draw">Draw</button><button type="button" data-m="type">Type</button></div><button type="button" class="btn btn-ghost btn-sm lsig-clear">Clear</button></div>
             <div class="lsig-pad"><canvas aria-label="Signature drawing area"></canvas><input class="lsig-typed" type="text" maxlength="120" placeholder="Type your full name" aria-label="Typed signature"><span class="lsig-ph">Sign here with your finger, stylus or mouse</span><span class="lsig-line"></span></div>
           </div>
-          <p class="muted">Date: <b>${fmtDay(today)}</b>. ${managers.length ? html`<b>${joinNames(managers.map((m) => m.name))}</b> (${managers.length > 1 ? 'managers' : 'manager'})` : 'The manager'} ${managers.length > 1 ? 'are' : 'is'} emailed to accept or deny it.</p>
+          <p class="muted">Date: <b>${fmtDay(today)}</b>. ${managers.length ? html`<b>${joinNames(managers.map((m) => m.name))}</b> (${managers.length > 1 ? 'managers' : 'manager'})` : 'The manager'} ${managers.length > 1 ? 'are' : 'is'} emailed to accept or deny it. Please wait for their answer before working the overtime.</p>
         </section>
         <p class="form-msg"></p>
         <div class="review-actions"><a class="btn btn-ghost" href="/admin/portal">Cancel</a><button class="btn btn-primary" type="submit">Submit overtime request</button></div>
@@ -267,11 +267,11 @@ export default async function overtimeRoutes(app: FastifyInstance) {
             <div><span>Total</span><b>${fmtHours(o.minutes)}</b><small>${daysCountText(days.length)}${split['2'] ? `: ${fmtHours(split['1.5'])} at 1.5x, ${fmtHours(split['2'])} at 2x` : ''}</small></div>
           </div>
           <section class="card">
-            <h2>Work done</h2>
+            <h2>Work to be done</h2>
             <p class="pre">${o.work_done}</p>
           </section>
           <section class="card">
-            <h2>Hours worked</h2>
+            <h2>Overtime hours</h2>
             <div class="table-wrap"><table class="grid ot-view">
               <thead><tr><th>Date</th><th>Start</th><th>End</th><th>Break</th><th>Hours</th><th>Rate</th></tr></thead>
               <tbody>${days.map(
