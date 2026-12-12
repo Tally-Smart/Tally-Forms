@@ -25,7 +25,7 @@ test('companies: form text names the company', () => {
   assert.equal(companyText('Technician · Tally Solutions', 'tally-solutions'), 'Technician · Tally Solutions');
 });
 
-test('companies: every form page works for every company (same design for now, own name)', async () => {
+test('companies: every form page works for every company (own name)', async () => {
   for (const def of FORMS) {
     for (const co of COMPANIES) {
       const page = await formPage(def, co);
@@ -58,4 +58,20 @@ test('companies: callout client emails are signed by the company', () => {
 test('companies: each has its round logo for the company cards', () => {
   for (const c of COMPANIES) assert.ok(fs.existsSync(path.join('public', c.badge)), c.badge);
   for (const c of COMPANIES) assert.ok(!getForm(c.id), `${c.id} must not clash with a form slug (/f/<company> is the company page)`);
+});
+
+test("companies: each company's own logo and colours on PDFs, form pages and client emails (12 Dec 2026)", async () => {
+  const def = getForm('signoff-handover')!;
+  for (const c of COMPANIES) assert.ok(fs.existsSync(path.join('public', c.logo)), c.logo);
+  const ama = documentHtml(def, { reference: 'SO-1', created_at: new Date(), data: {}, company: 'amabutho' } as never);
+  assert.ok(ama.includes('--accent:#1D3BDB'), 'Amabutho blue on the PDF');
+  const tally = documentHtml(def, { reference: 'SO-1', created_at: new Date(), data: {} } as never);
+  assert.ok(tally.includes('--accent:#D60000'), 'Tally Solutions keeps its red');
+  const page = await formPage(def, getCompany('ts-networking')!);
+  assert.ok(page.includes('src="/assets/brand/companies/ts-networking-header.png"'), 'TSN logo in the top bar');
+  assert.ok(page.includes('TS Networking · Tally Solutions group</span>'), 'TSN footer');
+  assert.ok(!page.includes('<b>Tally</b> Forms'));
+  assert.ok((await formPage(def, COMPANIES[0])).includes('<b>Tally</b> Forms'), 'Tally Solutions page unchanged');
+  const m = clientMail({ reference: 'CO-1', data: { contact_name: 'Sam' }, company: 'amabutho' }, 'received', null, '');
+  assert.ok(m.html.includes('#1D3BDB'));
 });

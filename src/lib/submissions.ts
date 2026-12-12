@@ -318,9 +318,10 @@ function techMail(def: FormDef, sub: SubmissionRow, kind: 'draft' | 'final') {
     ? `Thank you, your ${def.title} for ${title} was received. Attached is a DRAFT copy for your records. It is not final yet: a project manager will check it, add the TALQ number and make the final submit, and you will then get the final copy by email.`
     : `The project manager has made the final submit of your ${what} for ${title}. The final copy is attached as a PDF.`;
   const subject = draft ? `DRAFT – ${def.title} ${sub.reference} – ${title} (pending review)` : `${def.title} ${sub.reference} – ${title} (final copy)`;
+  const t = company.theme; // the company's own colours: the technician email goes with its PDF
   const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#18181B">
-    <div style="background:#1E1E21;color:#fff;padding:14px 18px;border-bottom:5px solid #D60000">
-      <div style="color:#FF1A1A;font-size:11px;letter-spacing:4px;font-weight:bold">${esc(company.name.toUpperCase())}</div>
+    <div style="background:${t.head};color:#fff;padding:14px 18px;border-bottom:5px solid ${t.accent}">
+      <div style="color:${t.kicker};font-size:11px;letter-spacing:4px;font-weight:bold">${esc(company.name.toUpperCase())}</div>
       <div style="font-size:20px;font-weight:bold;text-transform:uppercase">${esc(def.title)}${draft ? ' · DRAFT' : ''}</div>
       <div style="color:#A1A1AA;font-size:12px">${draft ? 'PROVISIONAL NO.' : 'NO.'} ${esc(sub.reference)}</div></div>
     ${draft ? '<p style="background:#FEF3C7;color:#92400E;padding:8px 12px;font-weight:bold">DRAFT · waiting for project manager review · not final</p>' : ''}
