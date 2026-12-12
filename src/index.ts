@@ -49,7 +49,7 @@ async function main() {
   for (const p of pending.rows) await (p.form_slug === 'callout' ? processCallout(p.id) : processSubmission(p.id));
   await refreshExcel();
 
-  // Submissions are kept until someone deletes them (Settings > Clear submissions).
+  // Submissions are kept forever: no automatic clean-up and no bulk clear (removed v0.1.72).
 
   // Clear out sign-ins that have ended (expired or idle) now and every 6 hours.
   const prune = () => pruneSessions().catch((e) => app.log.error(e, 'Session clean-up failed'));

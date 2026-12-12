@@ -377,27 +377,7 @@ export async function deleteSubmission(sub: Pick<SubmissionRow, 'id' | 'pdf_file
 }
 
 /**
- * Submissions are kept until someone deletes them: there is no automatic clean-up.
- * "Clear submissions" on Settings deletes every submission made between two dates
- * (inclusive, South African time), with its PDF and Excel row.
+ * Submissions are kept forever: there is no automatic clean-up and no bulk "clear".
+ * The Settings "Clear submissions" card (v0.1.15 to v0.1.71) was removed in v0.1.72 at
+ * Jandre's request; it can be restored from release/v0.1.71 if a policy is agreed.
  */
-const RANGE_SQL = `created_at >= ($1::date)::timestamp AT TIME ZONE 'Africa/Johannesburg'
-  AND created_at < (($2::date) + 1)::timestamp AT TIME ZONE 'Africa/Johannesburg'`;
-
-export async function countSubmissionsBetween(from: string, to: string): Promise<{ total: number; byForm: { form_slug: string; n: number }[] }> {
-  const rows = (
-    await query<{ form_slug: string; n: number }>(
-      `SELECT form_slug, count(*)::int AS n FROM submissions WHERE ${RANGE_SQL} GROUP BY form_slug ORDER BY form_slug`,
-      [from, to],
-    )
-  ).rows;
-  return { total: rows.reduce((a, r) => a + r.n, 0), byForm: rows };
-}
-
-export async function deleteSubmissionsBetween(from: string, to: string): Promise<string[]> {
-  // Only what deleting needs: the form data (with its signatures) can be large.
-  const rows = (await query<Pick<SubmissionRow, 'id' | 'reference' | 'pdf_file'>>(`SELECT id, reference, pdf_file FROM submissions WHERE ${RANGE_SQL} ORDER BY created_at`, [from, to])).rows;
-  for (const s of rows) await deleteSubmission(s);
-  if (rows.length) await refreshExcel();
-  return rows.map((r) => r.reference);
-}
