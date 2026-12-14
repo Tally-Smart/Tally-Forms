@@ -409,3 +409,20 @@ export async function sweepOrphans(): Promise<number> {
   const r = await query(`DELETE FROM tasks_tasks t WHERE NOT EXISTS (SELECT 1 FROM tasks_members m WHERE m.task_id = t.id)`);
   return r.rowCount ?? 0;
 }
+
+/** The Tasks list the user came from (keeps its tab, sort and search), else the plain list. */
+export function listUrl(referer: string | undefined): string {
+  try {
+    const u = new URL(referer ?? '', 'http://x');
+    if (u.pathname !== '/admin/tasks') return '/admin/tasks';
+    const keep = new URLSearchParams();
+    for (const k of ['view', 'sort', 'q']) {
+      const v = u.searchParams.get(k);
+      if (v) keep.set(k, v.slice(0, 200));
+    }
+    const qs = keep.toString();
+    return qs ? `/admin/tasks?${qs}` : '/admin/tasks';
+  } catch {
+    return '/admin/tasks';
+  }
+}

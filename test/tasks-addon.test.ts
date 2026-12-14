@@ -4,7 +4,7 @@ import { technicianMay } from '../src/auth.js';
 import { envInstalled } from '../src/addons/registry.js';
 import { addonTabsFor, isAddonEnabled, setAddonEnabled, setAddonTab } from '../src/addons/state.js';
 import {
-  deadlineLabel, detailsSchema, entrySchema, fileKind, isOwner, newTaskSchema, permissions, reference, statusChoices, statusSchema,
+  deadlineLabel, detailsSchema, entrySchema, fileKind, isOwner, listUrl, newTaskSchema, permissions, reference, statusChoices, statusSchema,
 } from '../src/addons/tasks/model.js';
 import { REMOVE_SQL, migrations } from '../src/addons/tasks/migrations.js';
 
@@ -112,4 +112,13 @@ test('the add-on keeps to its own tables, and its remove script only touches tho
   }
   const dropped = /DROP TABLE IF EXISTS ([^;]+?) CASCADE/.exec(REMOVE_SQL)![1].split(',').map((x) => x.trim());
   for (const name of dropped) assert.match(name, /^tasks_/, name);
+});
+
+test('status change returns to the Tasks list the user came from', () => {
+  assert.equal(listUrl(undefined), '/admin/tasks');
+  assert.equal(listUrl('https://forms.tallysmart.co.za/admin/tasks'), '/admin/tasks');
+  assert.equal(listUrl('https://forms.tallysmart.co.za/admin/tasks?view=pastdue&sort=deadline&x=1'), '/admin/tasks?view=pastdue&sort=deadline');
+  assert.equal(listUrl('https://forms.tallysmart.co.za/admin/tasks/abc'), '/admin/tasks');
+  assert.equal(listUrl('https://forms.tallysmart.co.za/admin/submissions'), '/admin/tasks');
+  assert.equal(listUrl('not a url'), '/admin/tasks');
 });

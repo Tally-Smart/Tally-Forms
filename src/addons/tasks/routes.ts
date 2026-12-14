@@ -9,7 +9,7 @@ import pushRoutes from './push-routes.js';
 import { notify } from './push.js';
 import {
   ALL_STATUSES, CLOSED, FILE_EXTS, INLINE_MIMES, MAX_FILES_PER_TASK, MAX_FILE_BYTES, PRIORITIES, SORTS, STATUS_TONE, VIEWS, addEntry, assignTask, badgeCount,
-  createTask, deadlineLabel, detailsSchema, entries, entrySchema, fileKind, files, invite, isShared, listTasks, markRead, members, mustGetTask, newTaskSchema, parse,
+  createTask, deadlineLabel, detailsSchema, entries, entrySchema, fileKind, files, invite, isShared, listTasks, listUrl, markRead, members, mustGetTask, newTaskSchema, parse,
   permissions, reference, resolutionSchema, setStatus, staff, statusChoices, statusSchema, todaySA, uninvite, userPick, viewCounts, type Entry, type ListRow, type Me,
   type Sort, type Status, type TaskRow, type View,
 } from './model.js';
@@ -156,10 +156,11 @@ export default async function tasksRoutes(app: FastifyInstance) {
     const thread = timeline.filter((e) => e.kind !== 'update');
     const dl = deadlineLabel(t.deadline, t.status);
     const onCard = new Set(people.map((p) => p.user_id));
+    const back = listUrl(req.headers.referer);
 
     const statusBlock = can.changeStatus
       ? html`<div class="tk-status" role="group" aria-label="Status">${statusChoices(t).map(
-          (s) => html`<button type="button" class="tk-st ${STATUS_TONE[s]} ${t.status === s ? 'on' : ''}" aria-pressed="${t.status === s}" ${t.status === s ? '' : html`data-api="${api}/status" data-body='${JSON.stringify({ status: s })}' data-done="reload"`}>${t.status === s ? '✓ ' : ''}${ALL_STATUSES[s]}</button>`,
+          (s) => html`<button type="button" class="tk-st ${STATUS_TONE[s]} ${t.status === s ? 'on' : ''}" aria-pressed="${t.status === s}" ${t.status === s ? '' : html`data-api="${api}/status" data-body='${JSON.stringify({ status: s })}' data-done="${back}" data-ok="${reference(t.number)} set to ${ALL_STATUSES[s]}"`}>${t.status === s ? '✓ ' : ''}${ALL_STATUSES[s]}</button>`,
         )}</div>
         <p class="hint">${t.status === 'new' ? html`<b>New:</b> waiting for ${t.assignee_name} to acknowledge it. ` : t.status_by ? `Set to ${ALL_STATUSES[t.status]} by ${t.status_by}, ${fmtDateTime(t.status_at)}. ` : ''}${shared ? `Only ${t.owner_name} and ${t.assignee_name} can change the status. Everyone on the task can comment.` : 'Only you can see this to-do.'}</p>`
       : html`<p class="tk-status-ro">${pill(t.status)} <span class="muted">${t.status_by ? `set by ${t.status_by}, ${fmtDateTime(t.status_at)}` : ''} · Only ${t.owner_name} and ${t.assignee_name} can change the status.</span></p>`;
@@ -249,7 +250,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
         </section>`;
 
     const body = html`${CSS_LINK}
-      <div class="toolbar"><a class="btn btn-ghost" href="/admin/tasks">← Tasks</a>
+      <div class="toolbar"><a class="btn btn-ghost" href="${back}">← Tasks</a>
         ${can.remove ? html`<button class="btn btn-danger right" data-api="${api}" data-method="DELETE" data-confirm="Delete ${reference(t.number)} for everyone on it? Its messages and files go too. This cannot be undone." data-done="/admin/tasks" data-ok="Task deleted">Delete task</button>` : ''}</div>
       <div class="tk-cols">
         <section class="card tk-main">
