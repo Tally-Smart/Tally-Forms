@@ -85,7 +85,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.74': 'Audit log says what changed in each new version',
   'v0.1.75': 'Callouts back as its own top tab, next to Submissions',
   'v0.1.76': 'Tasks: changing a status goes straight back to the Tasks list',
-  'v0.1.77': 'Callouts work like a normal form, with status buttons, updates and a discussion',
+  'v0.1.77': 'Callouts: no emails, status buttons, updates and a discussion like Tasks',
 };
 
 /** The changelog line for one release, or '' when none was written. */

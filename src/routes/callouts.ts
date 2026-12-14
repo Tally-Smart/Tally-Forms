@@ -1,20 +1,19 @@
 import { COMPANIES, companyOf, formPath, getCompany } from '../companies.js';
 import type { FastifyInstance } from 'fastify';
-import { can, requireStaff, requireUser, type SessionUser } from '../auth.js';
+import { requireStaff, requireUser, type SessionUser } from '../auth.js';
 import { one, query } from '../db.js';
 import { callout, URGENCIES } from '../forms/callout.js';
 import { displayValue } from '../forms/validate.js';
 import { audit } from '../lib/audit.js';
 import { HttpError, parse } from '../lib/errors.js';
 import { html, raw } from '../lib/html.js';
-import { getRecipients } from '../lib/settings.js';
 import { getSubmission, refreshExcel, type SubmissionRow } from '../lib/submissions.js';
 import {
   BUTTON_STATUSES, OPEN_STATUSES, STATUSES, STATUS_KEYS, STATUS_TONE, addEntry, addMember, detailsSchema, entries, entrySchema, fmtSchedule, getCallout,
   isMember, memberSchema, members, people, removeMember, saveDetails, setStatus, statusSchema,
   type CalloutRow, type Status,
 } from '../callouts/model.js';
-import { adminPage, badge, fmtDateTime, icon, statCard, companyPill } from '../views/layout.js';
+import { adminPage, fmtDateTime, icon, statCard, companyPill } from '../views/layout.js';
 import { pageUser, sendPage } from '../lib/pages.js';
 
 // Callouts in the backend: the list of service tickets clients logged, and one ticket with its
@@ -130,7 +129,6 @@ export default async function calloutRoutes(app: FastifyInstance) {
     const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
     const qs = (o: Record<string, string>) => `?${new URLSearchParams({ view, urgency, co: grp, q, from: dFrom, to: dTo, ...o })}`;
     const whole = Math.max(c.total, 1);
-    const recipients = await getRecipients(callout.slug);
 
     const body = html`${tech ? html`<p class="hint">The callouts you were added to. Open one to change its status, add updates and talk to the team.</p>` : html`
       <div class="stats">
@@ -140,8 +138,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
         ${statCard({ value: c.done30, label: 'Completed', sub: 'in the last 30 days', part: c.done30, whole, tone: 'green' })}
       </div>
       <p class="hint">Callouts clients log from the public links, one per group company (${COMPANIES.map((g, i) => html`${i ? ', ' : ''}<a href="${formPath(g.id, callout.slug)}" target="_blank" rel="noopener">${g.name}</a>`)}).
-        ${recipients.length ? html`New callouts are emailed to ${recipients.join(', ')}.` : html`<b>No one is notified of new callouts yet:</b> ${can(user, 'form_settings') ? html`add people under <a href="/admin/form-settings">Manager portal › Form settings</a>.` : 'ask the manager to add people under Manager portal › Form settings.'}`}
-        Clients are not emailed about their callout. Open a callout to set its status, add updates and talk to the team or a subcontractor.</p>`}
+        Callouts are not emailed to anyone. Open a callout to set its status, add updates and talk to the team or a subcontractor.</p>`}
       <div class="tabs sub" aria-label="Callout status">${(Object.keys(VIEWS) as View[]).map(
         (v) => html`<a href="${qs({ view: v, page: '1' })}" class="${v === view ? 'on' : ''}">${VIEWS[v].label}<i>${viewCount[v]}</i></a>`,
       )}</div>
@@ -163,7 +160,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
       </form>
       <p class="muted">${total} ${total === 1 ? 'callout' : 'callouts'}${filtered ? ' match' : ''}</p>
       <div class="table-wrap"><table class="grid">
-        <thead><tr><th>Ref</th><th>Group company</th><th>Logged</th><th>Client &amp; site</th><th>System</th><th>Urgency</th><th>Status</th><th>Visit</th>${tech ? '' : html`<th>Email</th><th></th>`}</tr></thead>
+        <thead><tr><th>Ref</th><th>Group company</th><th>Logged</th><th>Client &amp; site</th><th>System</th><th>Urgency</th><th>Status</th><th>Visit</th>${tech ? '' : html`<th></th>`}</tr></thead>
         <tbody>${
           rows.length
             ? rows.map(
@@ -176,10 +173,9 @@ export default async function calloutRoutes(app: FastifyInstance) {
                   <td>${urgencyPill(r.data.urgency)}</td>
                   <td class="nowrap">${calloutStatusPill(r.status)}</td>
                   <td>${r.scheduled_date && r.status !== 'completed' ? html`${fmtSchedule(r)}${r.technician ? html`<small class="muted s-what">${r.technician}</small>` : ''}` : html`<span class="muted">—</span>`}</td>
-                  ${tech ? '' : html`<td>${badge(r.email_status)}</td>
-                  <td class="nowrap"><a href="/admin/submissions/${r.id}/pdf" target="_blank" rel="noopener">PDF</a></td>`}</tr>`,
+                  ${tech ? '' : html`<td class="nowrap"><a href="/admin/submissions/${r.id}/pdf" target="_blank" rel="noopener">PDF</a></td>`}</tr>`,
               )
-            : html`<tr><td colspan="${tech ? 8 : 10}" class="empty">No ${view === 'all' ? '' : VIEWS[view].label.toLowerCase() + ' '}callouts${filtered ? ' match your search' : tech ? ' you were added to' : ' yet'}.</td></tr>`
+            : html`<tr><td colspan="${tech ? 8 : 9}" class="empty">No ${view === 'all' ? '' : VIEWS[view].label.toLowerCase() + ' '}callouts${filtered ? ' match your search' : tech ? ' you were added to' : ' yet'}.</td></tr>`
         }</tbody></table></div>
       ${pages > 1 ? html`<div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="${qs({ page: String(page - 1) })}">← Previous</a>` : ''}<span>Page ${page} of ${pages}</span>${page < pages ? html`<a class="btn btn-ghost" href="${qs({ page: String(page + 1) })}">Next →</a>` : ''}</div>` : ''}`;
     return sendPage(reply, adminPage({ title: 'Callouts', active: 'callouts', user, body }));
@@ -268,7 +264,6 @@ export default async function calloutRoutes(app: FastifyInstance) {
         <span class="grow"></span>
         ${office
           ? html`<a class="btn btn-dark" href="/admin/submissions/${sub.id}/pdf" target="_blank" rel="noopener">Open PDF</a>
-            <a class="btn btn-ghost" href="/admin/submissions/${sub.id}">Submission &amp; email</a>
             <button class="btn btn-danger" data-api="/api/admin/submissions/${sub.id}" data-method="DELETE" data-confirm="Delete ${sub.reference}, its photos, updates and discussion permanently?" data-done="/admin/callouts">Delete</button>`
           : ''}
       </div>
@@ -276,9 +271,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
         <div><span>Status</span>${calloutStatusPill(co.status)}${co.scheduled_date && co.status !== 'completed' ? html`<small>${fmtSchedule(co)}${co.technician ? ` · ${co.technician}` : ''}</small>` : ''}</div>
         <div><span>Urgency</span>${urgencyPill(d.urgency)}</div>
         <div><span>Logged</span><b>${fmtDateTime(sub.created_at)}</b><small>by ${v('contact_name')}</small></div>
-        ${office
-          ? html`<div><span>Team email</span>${badge(sub.email_status)}${sub.email_status === 'sent' ? html`<small>to ${(sub.emailed_to ?? []).join(', ')}</small>` : ''}</div>`
-          : html`<div><span>Discussion</span><a href="#discussion"><b>${msgCount} ${msgCount === 1 ? 'message' : 'messages'}</b></a></div>`}
+        <div><span>Discussion</span><a href="#discussion"><b>${msgCount} ${msgCount === 1 ? 'message' : 'messages'}</b></a></div>
       </div>
       <div class="sugg-cols">
         <div>

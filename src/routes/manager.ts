@@ -64,7 +64,7 @@ export default async function managerRoutes(app: FastifyInstance) {
     const box = await boxCounts();
     const pj = await projectCounts();
     const news = await newsCounts();
-    const noRecipients = (await Promise.all(FORMS.map((f) => getRecipients(f.slug)))).filter((r) => !r.length).length;
+    const noRecipients = (await Promise.all(FORMS.filter((f) => f.kind !== 'callout').map((f) => getRecipients(f.slug)))).filter((r) => !r.length).length;
     const waiting = (n: number) => (n ? html`<span class="pill wait">${n} waiting for you</span>` : html`<span class="pill ok">Nothing waiting</span>`);
 
     const body = html`

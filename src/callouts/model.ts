@@ -5,13 +5,12 @@ import { HttpError } from '../lib/errors.js';
 import { callout } from '../forms/callout.js';
 import { normalizeSubmission, searchText } from '../forms/validate.js';
 import type { FormData } from '../forms/types.js';
-import { nextReference, withUniqueRetry, processSubmission } from '../lib/submissions.js';
+import { nextReference, withUniqueRetry, ensurePdf, getSubmission, refreshExcel } from '../lib/submissions.js';
 import { imageInfo } from '../site-report/image.js';
 
 // Callouts: a client logs a service ticket from the public link. It is saved as a normal
-// submission (reference, PDF, Excel, email to the people set for the form), like Sign-off & Handover,
-// and gets a Tasks-style status: New -> Acknowledged -> Scheduled -> In progress -> Completed.
-// The client is never emailed (Jandre, 2026-12-14). Visit details and internal notes are optional.
+// submission (reference, PDF, Excel) and gets a Tasks-style status: New -> Acknowledged -> Scheduled -> In progress -> Completed.
+// No emails at all, to the client or the team (Jandre, 2026-12-14). Visit details and internal notes are optional.
 
 export const STATUSES = {
   new: 'New',
@@ -99,7 +98,7 @@ export async function createCallout(data: FormData, photos: Photo[], meta: { ip:
       const row = (
         await c.query<{ id: string }>(
           `INSERT INTO submissions (form_slug, reference, data, search_text, ip, user_agent, status, email_status, company)
-           VALUES ($1, $2, $3, $4, $5, $6, 'final', 'pending', $7) RETURNING id`,
+           VALUES ($1, $2, $3, $4, $5, $6, 'final', 'pending', $7) RETURNING id` /* 'pending' until the PDF is made; then 'off' */,
           [callout.slug, reference, JSON.stringify(data), searchText(callout, data, reference), meta.ip, meta.userAgent.slice(0, 300), company],
         )
       ).rows[0];
@@ -118,9 +117,13 @@ export async function createCallout(data: FormData, photos: Photo[], meta: { ip:
   );
 }
 
-/** After a callout is saved: PDF, email to the people set for the form and Excel, like any form. Never throws. */
+/** After a callout is saved: PDF and Excel. Callouts send no emails at all (Jandre, 2026-12-14). Never throws. */
 export async function processCallout(id: string): Promise<void> {
-  await processSubmission(id);
+  const sub = await getSubmission(id);
+  if (!sub) return;
+  await ensurePdf(sub).catch((e) => console.error(`PDF for ${sub.reference} failed (it will be made again when opened)`, e));
+  await query(`UPDATE submissions SET email_status = 'off' WHERE id = $1`, [id]).catch((e) => console.error('Could not mark callout as not emailed', e));
+  await refreshExcel().catch((e) => console.error('Excel refresh failed', e));
 }
 
 export const statusSchema = z.object({

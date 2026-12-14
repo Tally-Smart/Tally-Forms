@@ -39,6 +39,7 @@ export default async function adminApi(app: FastifyInstance) {
   app.post<{ Params: { id: string } }>('/api/admin/submissions/:id/email', async (req) => {
     const sub = await getSubmission(req.params.id);
     if (!sub) throw new HttpError(404, 'Submission not found');
+    if (sub.form_slug === 'callout') throw new HttpError(400, 'Callouts are not emailed.');
     if (sub.status === 'review') throw new HttpError(400, 'Review this submission and make the final submit before emailing it.');
     if (sub.status !== 'final') throw new HttpError(400, 'The technician has not made the final submit yet.');
     const first = sub.email_status === 'not_sent';
