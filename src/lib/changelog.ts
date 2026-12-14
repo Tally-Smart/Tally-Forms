@@ -86,6 +86,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.75': 'Callouts back as its own top tab, next to Submissions',
   'v0.1.76': 'Tasks: changing a status goes straight back to the Tasks list',
   'v0.1.77': 'Callouts: no emails, status buttons, updates and a discussion like Tasks',
+  'v0.1.78': 'Link a job card (Sign-off & Handover) to a callout, with its PDF',
 };
 
 /** The changelog line for one release, or '' when none was written. */

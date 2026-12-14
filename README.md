@@ -38,6 +38,8 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
   Tasks-style card: status buttons New → Acknowledged / Scheduled / In progress / Completed, progress updates, a discussion,
   optional visit details (date, time, technician) and a status history. Every office user sees every callout; subcontractors
   see only the callouts they are added to (their own Callouts tab) and can change the status, add updates and send messages.
+  Office users can link one or more submitted Sign-off & Handover forms (job cards) to a callout by searching their reference
+  (v0.1.78); the callout then shows each job card with its PDF.
   Callouts are kept like every other submission, until someone deletes them.
 - **Backend** (`/admin`, sign-in needed, everyone has the same rights):
   - Submissions per form type, with a search box (TALQ number, client, site, technician, sales person…), date filter, PDF and Excel download

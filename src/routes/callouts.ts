@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { COMPANIES, companyOf, formPath, getCompany } from '../companies.js';
 import type { FastifyInstance } from 'fastify';
 import { requireStaff, requireUser, type SessionUser } from '../auth.js';
@@ -7,7 +8,9 @@ import { displayValue } from '../forms/validate.js';
 import { audit } from '../lib/audit.js';
 import { HttpError, parse } from '../lib/errors.js';
 import { html, raw } from '../lib/html.js';
-import { getSubmission, refreshExcel, type SubmissionRow } from '../lib/submissions.js';
+import { ensurePdf, getSubmission, pdfFileName, refreshExcel, type SubmissionRow } from '../lib/submissions.js';
+import { getForm } from '../forms/registry.js';
+import { JOBCARD_FORM, isLinked, linkJobCard, linkedJobCards, searchJobCards, unlinkJobCard } from '../callouts/jobcards.js';
 import {
   BUTTON_STATUSES, OPEN_STATUSES, STATUSES, STATUS_KEYS, STATUS_TONE, addEntry, addMember, detailsSchema, entries, entrySchema, fmtSchedule, getCallout,
   isMember, memberSchema, members, people, removeMember, saveDetails, setStatus, statusSchema,
@@ -21,6 +24,7 @@ import { pageUser, sendPage } from '../lib/pages.js';
 // No client emails (Jandre, 2026-12-14): a callout is a normal form submission with a status.
 
 const PAGE_SIZE = 50;
+const jobcardSchema = z.object({ jobcard_id: z.string().trim().regex(/^[0-9a-f-]{36}$/i, 'Choose a job card') });
 
 export function calloutStatusPill(status: Status) {
   return html`<span class="pill ${STATUS_TONE[status]}">${STATUSES[status]}</span>`;
@@ -192,11 +196,12 @@ export default async function calloutRoutes(app: FastifyInstance) {
     }
     const office = !user.isTechnician;
     const d = sub.data;
-    const [photos, timeline, onCard, everyone] = await Promise.all([
+    const [photos, timeline, onCard, everyone, jobcards] = await Promise.all([
       query<{ id: string; name: string }>(`SELECT id, name FROM submission_files WHERE submission_id = $1 AND kind = 'photo' ORDER BY position`, [sub.id]).then((r) => r.rows),
       entries(sub.id),
       members(sub.id),
       office ? people() : Promise.resolve([]),
+      linkedJobCards(sub.id),
     ]);
     const v = (name: string) => displayValue(callout.fields.find((f) => f.name === name)?.type ?? 'text', d[name]);
     const row = (label: string, value: unknown) => html`<div><span>${label}</span>${value || html`<span class="muted">—</span>`}</div>`;
@@ -247,6 +252,25 @@ export default async function calloutRoutes(app: FastifyInstance) {
           <p class="hint">Every office user can open every callout. Subcontractors only see the callouts they are added to, under their Callouts tab, and can change the status, add updates and send messages.</p>`
         : ''}`;
 
+    const jobcardBlock = html`${jobcards.length
+        ? html`<ul class="co-jobs">${jobcards.map(
+            (j) => html`<li><div class="grow"><b>${j.reference}</b><small class="muted s-what">${[j.client, j.site, j.technician].filter(Boolean).join(' · ')}</small>
+                <small class="muted">Linked by ${j.linked_by}, ${fmtDateTime(j.linked_at)}</small></div>
+              <a class="btn btn-dark sm" href="/admin/callouts/${sub.id}/jobcards/${j.id}/pdf" target="_blank" rel="noopener">PDF</a>
+              ${office
+                ? html`<a class="btn btn-ghost sm" href="/admin/submissions/${j.id}">Open</a>
+                  <button class="link danger" data-api="${api}/jobcards/${j.id}" data-method="DELETE" data-confirm="Unlink ${j.reference} from this callout?" data-done="reload">Unlink</button>`
+                : ''}</li>`,
+          )}</ul>`
+        : html`<p class="muted">No job card linked yet.</p>`}
+      ${office
+        ? html`<div class="co-jobsearch" data-search="${api}/jobcards" data-link="${api}/jobcards">
+            <label class="fld"><span>Find a job card</span><input type="search" placeholder="Reference or TALQ number, e.g. SO-TALQ8250 or 8250" autocomplete="off" maxlength="100"></label>
+            <ul class="co-jobs co-results" aria-live="polite"></ul>
+          </div>
+          <p class="hint">Searches submitted Sign-off &amp; Handover forms (job cards). You can also search by client, site or technician.</p>`
+        : ''}`;
+
     const discussion = html`<ol class="co-msgs">${thread.length
         ? thread.map((e) =>
             e.kind === 'event'
@@ -280,6 +304,10 @@ export default async function calloutRoutes(app: FastifyInstance) {
             ${statusRow}
             <h3>Updates</h3>
             ${updatesBlock}
+          </section>
+          <section class="card" id="jobcards">
+            <h2>Job card</h2>
+            ${jobcardBlock}
           </section>
           <section class="card">
             <h2>The problem</h2>
@@ -338,7 +366,24 @@ export default async function calloutRoutes(app: FastifyInstance) {
           </section>
         </aside>
       </div>`;
-    return sendPage(reply, adminPage({ title: `${sub.reference} · ${v('company')}`, kicker: `Callouts · ${companyOf(sub.company).name}`, active: 'callouts', user, body }));
+    return sendPage(reply, adminPage({ title: `${sub.reference} · ${v('company')}`, kicker: `Callouts · ${companyOf(sub.company).name}`, active: 'callouts', user, body, scripts: office ? ['/assets/callouts.js'] : [] }));
+  });
+
+  // A linked job card's PDF, opened from the callout (also for subcontractors on the callout).
+  app.get<{ Params: { id: string; jid: string } }>('/admin/callouts/:id/jobcards/:jid/pdf', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    const { id, jid } = req.params;
+    if (!/^[0-9a-f-]{36}$/i.test(id) || !/^[0-9a-f-]{36}$/i.test(jid) || !(await isLinked(id, jid))) return reply.status(404).send('Not found');
+    if (user.isTechnician && !(await isMember(id, user.id))) return reply.status(404).send('Not found');
+    const job = await getSubmission(jid);
+    const def = getForm(JOBCARD_FORM);
+    if (!job || !def || job.status !== 'final') return reply.status(404).send('Not found');
+    const name = pdfFileName(def, job);
+    return reply
+      .type('application/pdf')
+      .header('content-disposition', `inline; filename="${name.replace(/[^\x20-\x7e]/g, '-').replace(/"/g, '')}"`)
+      .send(await ensurePdf(job));
   });
 
   app.get<{ Params: { id: string; fid: string } }>('/admin/callouts/:id/photos/:fid', async (req, reply) => {
@@ -413,6 +458,29 @@ export default async function calloutRoutes(app: FastifyInstance) {
     if (!/^[0-9a-f-]{36}$/i.test(req.params.uid)) throw new HttpError(404, 'Not on this callout');
     const name = await removeMember(sub.id, before, req.params.uid, me(user));
     if (name) await audit(req, { action: 'callout.member', summary: `Removed ${name} from callout ${sub.reference}` });
+    return { ok: true };
+  });
+
+  // Job cards (Sign-off & Handover) linked to the callout: office users search, link and unlink.
+  app.get<{ Params: { id: string }; Querystring: { q?: string } }>('/api/admin/callouts/:id/jobcards', async (req) => {
+    const user = requireStaff(req);
+    const { sub } = await load(req.params.id, user);
+    return { results: await searchJobCards(sub.id, String(req.query.q ?? '')) };
+  });
+  app.post<{ Params: { id: string } }>('/api/admin/callouts/:id/jobcards', async (req) => {
+    const user = requireStaff(req);
+    const { sub, before } = await load(req.params.id, user);
+    const { jobcard_id } = parse(jobcardSchema, req.body);
+    const ref = await linkJobCard(sub.id, before.status, jobcard_id, me(user));
+    await audit(req, { action: 'callout.jobcard', summary: `Linked job card ${ref} to callout ${sub.reference}` });
+    return { ok: true, reference: ref };
+  });
+  app.delete<{ Params: { id: string; jid: string } }>('/api/admin/callouts/:id/jobcards/:jid', async (req) => {
+    const user = requireStaff(req);
+    const { sub, before } = await load(req.params.id, user);
+    if (!/^[0-9a-f-]{36}$/i.test(req.params.jid)) throw new HttpError(404, 'Not linked');
+    const ref = await unlinkJobCard(sub.id, before.status, req.params.jid, me(user));
+    if (ref) await audit(req, { action: 'callout.jobcard', summary: `Unlinked job card ${ref} from callout ${sub.reference}` });
     return { ok: true };
   });
 }

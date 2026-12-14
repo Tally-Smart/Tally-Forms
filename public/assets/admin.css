@@ -822,3 +822,9 @@ a.shot{display:block;text-decoration:none;color:inherit}
 .version-changes li.muted{list-style:none;margin-left:-18px}
 
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* Job cards linked to a callout (v0.1.78) */
+.co-jobs{list-style:none;margin:6px 0 10px;padding:0;display:grid;gap:8px}
+.co-jobs li{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line-2);border-radius:var(--radius-sm)}
+.co-jobs li.muted{border:0;padding:4px 0}
+.co-jobs .grow{flex:1 1 220px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.co-results:empty{display:none}
