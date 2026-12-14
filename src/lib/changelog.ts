@@ -83,6 +83,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.72': 'Clear submissions removed',
   'v0.1.73': 'Overtime is asked for ahead of time only',
   'v0.1.74': 'Audit log says what changed in each new version',
+  'v0.1.75': 'Callouts back as its own top tab, next to Submissions',
 };
 
 /** The changelog line for one release, or '' when none was written. */
