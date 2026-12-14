@@ -115,8 +115,8 @@ export default async function publicRoutes(app: FastifyInstance) {
     }
     if (!allowSubmit(req.ip)) throw new HttpError(429, 'Too many submissions from this device. Please try again later.');
     if (def.kind === 'callout') {
-      // A client's callout: saved with its photos, then PDF, emails (people set for the form, and
-      // the client's confirmation) and Excel happen in the background.
+      // A client's callout: saved with its photos, then PDF, email to the people set for the form
+      // and Excel happen in the background. The client is not emailed (v0.1.77).
       const c = cleanCallout(body.data, body.photos);
       if (c.errors.length) throw new HttpError(400, 'Please check the form', c.errors);
       const sub = await createCallout(c.data, c.photos, { ip: req.ip, userAgent: String(req.headers['user-agent'] ?? '') }, company.id);

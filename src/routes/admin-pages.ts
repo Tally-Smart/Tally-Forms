@@ -148,7 +148,7 @@ export default async function adminPages(app: FastifyInstance) {
     const user = pageUser(req, reply);
     if (!user) return;
     const def = getForm(req.query.form ?? '') ?? FORMS[0];
-    // Callouts have their own top tab, the callouts tracker (statuses, scheduling, client emails).
+    // Callouts have their own top tab, the callouts tracker (status buttons, visit details, notes).
     if (def.kind === 'callout') return reply.redirect(`/admin/callouts${req.query.q ? `?q=${encodeURIComponent(req.query.q)}` : ''}`);
     const q = (req.query.q ?? '').trim().slice(0, 100);
     const from = /^\d{4}-\d{2}-\d{2}$/.test(req.query.from ?? '') ? req.query.from! : '';

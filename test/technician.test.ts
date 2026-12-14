@@ -12,8 +12,8 @@ test('technicians reach their site reports and their account', () => {
   }
 });
 
-test('technicians cannot reach anything else in the backend', () => {
-  for (const p of ['/admin', '/admin/submissions', `/admin/submissions/${id}`, '/admin/users', '/admin/settings', '/admin/forms', '/admin/callouts', '/admin/suggestions', '/admin/audit', '/admin/excel']) {
+test('technicians cannot reach anything else in the backend (callouts they are added to: see callouts.test.ts)', () => {
+  for (const p of ['/admin', '/admin/submissions', `/admin/submissions/${id}`, '/admin/users', '/admin/settings', '/admin/forms', '/admin/suggestions', '/admin/audit', '/admin/excel']) {
     assert.ok(!technicianMay('GET', p), p);
   }
   for (const p of [`/api/admin/site-reports/${id}/finalise`, `/api/admin/submissions/${id}/email`, '/api/admin/users', '/api/admin/settings/clear', `/api/admin/submissions/${id}`]) {

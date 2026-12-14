@@ -7,7 +7,7 @@ import { closePdf } from './lib/pdf.js';
 import { ensureDeveloper } from './suggestions/model.js';
 import { ensureManager, recountLeave } from './leave/model.js';
 import { processSubmission, refreshExcel, setLogger } from './lib/submissions.js';
-import { processCallout, setCalloutLogger } from './callouts/model.js';
+import { processCallout } from './callouts/model.js';
 import { startAddons } from './addons/registry.js';
 import { pruneSessions } from './auth.js';
 
@@ -32,7 +32,6 @@ async function main() {
   if (!config.databaseUrl) throw new Error('DATABASE_URL is not set');
   const app = await buildApp();
   setLogger({ info: (m) => app.log.info(m), error: (o, m) => app.log.error(o, m) });
-  setCalloutLogger({ error: (o, m) => app.log.error(o, m) });
   const log = (m: string) => app.log.info(m);
   await waitForDb(log);
   await migrate(log);

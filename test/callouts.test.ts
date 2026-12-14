@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { callout } from '../src/forms/callout.js';
 import { getForm } from '../src/forms/registry.js';
-import { clientEmailFor, clientMail, cleanCallout, decodePhoto, MAX_PHOTOS, trackerSchema, type CalloutRow } from '../src/callouts/model.js';
+import fs from 'node:fs';
+import { technicianMay } from '../src/auth.js';
+import { BUTTON_STATUSES, STATUSES, cleanCallout, decodePhoto, detailChanges, detailsSchema, entrySchema, MAX_PHOTOS, statusSchema } from '../src/callouts/model.js';
+import * as model from '../src/callouts/model.js';
 
 const PNG_1PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
@@ -37,30 +40,40 @@ test('photos must really be pictures', () => {
   assert.ok(typeof p !== 'string' && p.width === 1 && p.mime === 'image/png');
 });
 
-const row = (o: Partial<CalloutRow>): CalloutRow => ({
-  submission_id: 'x', status: 'new', scheduled_date: null, scheduled_time: '', technician: '', updated_at: new Date(), status_changed_at: new Date(), ...o,
-});
-const next = (o: Record<string, unknown>) => trackerSchema.parse({ notify_client: 'on', ...o });
-
-test('the client is emailed when scheduled, rescheduled and completed only', () => {
-  assert.equal(clientEmailFor(row({}), next({ status: 'scheduled', scheduled_date: '2026-12-11' })), 'scheduled');
-  const sched = row({ status: 'scheduled', scheduled_date: '2026-12-11', technician: 'Pieter' });
-  assert.equal(clientEmailFor(sched, next({ status: 'scheduled', scheduled_date: '2026-12-11', technician: 'Pieter' })), null);
-  assert.equal(clientEmailFor(sched, next({ status: 'scheduled', scheduled_date: '2026-12-12', technician: 'Pieter' })), 'rescheduled');
-  assert.equal(clientEmailFor(sched, next({ status: 'in_progress', scheduled_date: '2026-12-11' })), null);
-  assert.equal(clientEmailFor(sched, next({ status: 'completed' })), 'completed');
-  assert.equal(clientEmailFor(row({ status: 'completed' }), next({ status: 'completed' })), null);
-  assert.equal(clientEmailFor(row({}), trackerSchema.parse({ status: 'completed' })), null); // box not ticked
-  assert.throws(() => trackerSchema.parse({ status: 'scheduled' })); // needs a date
+test('callouts use Tasks-style status buttons: Acknowledged, Scheduled, In progress, Completed (14 Dec 2026)', () => {
+  assert.deepEqual(Object.values(STATUSES), ['New', 'Acknowledged', 'Scheduled', 'In progress', 'Completed']);
+  assert.deepEqual(BUTTON_STATUSES.map((s) => STATUSES[s]), ['Acknowledged', 'Scheduled', 'In progress', 'Completed']);
+  assert.equal(statusSchema.parse({ status: 'acknowledged' }).status, 'acknowledged');
+  assert.throws(() => statusSchema.parse({ status: 'cancelled' }));
+  assert.throws(() => statusSchema.parse({ status: 'new' })); // New is only the starting state
 });
 
-test('client emails name the reference, schedule and technician, and escape what the client typed', () => {
-  const sub = { reference: 'CO-261210-AB12', data: { ...good, company: '<b>Acme</b>' } };
-  const m = clientMail(sub, 'scheduled', row({ scheduled_date: '2026-12-11', scheduled_time: '09:00', technician: 'Pieter' }), 'Open the gate');
-  assert.match(m.subject, /scheduled – CO-261210-AB12/);
-  assert.match(m.text, /Friday,? 11 December 2026 at 09:00/);
-  assert.match(m.text, /Technician: Pieter/);
-  assert.match(m.text, /Open the gate/);
-  assert.ok(!m.html.includes('<b>Acme</b>'));
-  assert.match(clientMail(sub, 'received', null, '').text, /Camera 3 is down/);
+test('callouts never email the client (Jandre, 14 Dec 2026)', () => {
+  assert.ok(!('clientMail' in model) && !('emailClient' in model));
+  const page = fs.readFileSync('public/forms/callout.html', 'utf8');
+  assert.ok(!/email (you|when)/i.test(page), 'the public form must not promise client emails');
+  assert.ok(!fs.readFileSync('src/routes/callouts.ts', 'utf8').includes('notify_client'));
+});
+
+test('visit details are optional and their changes are written in words', () => {
+  const none = { scheduled_date: null, scheduled_time: '', technician: '' };
+  assert.deepEqual(detailChanges(none, detailsSchema.parse({})), []);
+  const ch = detailChanges(none, detailsSchema.parse({ scheduled_date: '2026-12-15', scheduled_time: '09:00', technician: 'Pieter' }));
+  assert.match(ch[0], /^Visit set for Tuesday,? 15 December 2026 at 09:00$/);
+  assert.equal(ch[1], 'Technician: Pieter');
+  assert.throws(() => detailsSchema.parse({ scheduled_time: '25:00' }));
+  assert.throws(() => entrySchema.parse({ kind: 'update', body: '  ' }));
+  assert.equal(entrySchema.parse({ kind: 'message', body: 'On my way' }).kind, 'message');
+});
+
+test('subcontractors may open callouts and post status/updates/messages, but not visit details or people', () => {
+  const id = '0b7c1c2e-1111-4222-8333-444455556666';
+  assert.ok(technicianMay('GET', '/admin/callouts'));
+  assert.ok(technicianMay('GET', `/admin/callouts/${id}`));
+  assert.ok(technicianMay('GET', `/admin/callouts/${id}/photos/${id}`));
+  assert.ok(technicianMay('POST', `/api/admin/callouts/${id}/status`));
+  assert.ok(technicianMay('POST', `/api/admin/callouts/${id}/entries`));
+  assert.ok(!technicianMay('POST', `/api/admin/callouts/${id}/details`));
+  assert.ok(!technicianMay('POST', `/api/admin/callouts/${id}/members`));
+  assert.ok(!technicianMay('GET', `/admin/submissions/${id}/pdf`));
 });
