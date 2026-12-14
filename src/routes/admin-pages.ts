@@ -16,6 +16,7 @@ import { EXCEL_NAME, excelPath } from '../lib/excel.js';
 import { html, raw } from '../lib/html.js';
 import { getRecipients } from '../lib/settings.js';
 import { addonSettingsCard } from '../addons/registry.js';
+import { JOBCARD_FORM, calloutsFor } from '../callouts/jobcards.js';
 import { dataWithoutSignatureImages, ensurePdf, getSubmission, pdfFileName, refreshExcel, renderDocument, submissionTitle, technicianEmail } from '../lib/submissions.js';
 import { adminPage, badge, changePasswordPage, fmtDateTime, formTabs, icon, loginPage, statCard, companyPill, companyCard } from '../views/layout.js';
 import { ownerName } from './site-reports.js';
@@ -316,6 +317,8 @@ export default async function adminPages(app: FastifyInstance) {
     const deleteBtn = html`<button class="btn btn-danger" data-api="/api/admin/submissions/${sub.id}" data-method="DELETE" data-confirm="Delete ${sub.reference} permanently?${draft ? '' : ' Its PDF and Excel row are removed too.'}" data-done="/admin/submissions?form=${def.slug}">Delete</button>`;
     const techTo = technicianEmail(sub);
     const owner = def.kind === 'site-report' ? await ownerName(sub) : null;
+    // A job card linked to callouts (v0.1.78): link back to each callout.
+    const linkedCallouts = def.slug === JOBCARD_FORM ? await calloutsFor(sub.id) : [];
     const emailBtn =
       sub.email_status === 'not_sent'
         ? html`<button class="btn btn-primary" data-api="/api/admin/submissions/${sub.id}/email" data-confirm="Email ${sub.reference} to the ${def.title} recipients${techTo ? ` and the technician (${techTo})` : ''} now?" data-done="reload" data-ok="Email step finished">${icon('mail')}Email now</button>`
@@ -345,7 +348,7 @@ export default async function adminPages(app: FastifyInstance) {
             ? html`<a class="btn btn-primary" href="/admin/site-reports/${sub.id}">Review, edit &amp; submit</a>`
             : draft
             ? html`<a class="btn btn-primary" href="${def.kind === 'site-report' ? `/admin/site-reports/${sub.id}` : `/admin/submissions/${sub.id}/edit`}">Review, edit &amp; submit</a>`
-            : html`${def.kind === 'callout' ? html`<a class="btn btn-primary" href="/admin/callouts/${sub.id}">Open callout</a>` : emailBtn}
+            : html`${linkedCallouts.map((c) => html`<a class="btn btn-ghost" href="/admin/callouts/${c.id}" title="This job card is linked to callout ${c.reference}">Callout ${c.reference}</a>`)}${def.kind === 'callout' ? html`<a class="btn btn-primary" href="/admin/callouts/${sub.id}">Open callout</a>` : emailBtn}
         <a class="btn btn-dark" href="/admin/submissions/${sub.id}/pdf" target="_blank" rel="noopener">Open PDF</a>
         <a class="btn btn-ghost" href="/admin/submissions/${sub.id}/pdf?download=1">Download</a>`
         }

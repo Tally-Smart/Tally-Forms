@@ -199,7 +199,7 @@ const TECH_PAGES = [
   // Projects they are on (read-only).
   /^\/admin\/my-projects\/?$/, /^\/admin\/projects\/[0-9a-f-]{36}\/?$/i,
   // Callouts they were added to (membership is checked in the callout routes).
-  /^\/admin\/callouts\/?$/, /^\/admin\/callouts\/[0-9a-f-]{36}(\/photos\/[0-9a-f-]{36})?\/?$/i,
+  /^\/admin\/callouts\/?$/, /^\/admin\/callouts\/[0-9a-f-]{36}(\/(photos|jobcards)\/[0-9a-f-]{36}(\/pdf)?)?\/?$/i,
 ];
 const TECH_API = /^\/api\/admin\/site-reports(\/[0-9a-f-]{36}(\/(files(\/[0-9a-f-]{36})?|submit|pdf))?)?\/?$/i;
 

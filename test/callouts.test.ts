@@ -85,3 +85,14 @@ test('subcontractors may open callouts and post status/updates/messages, but not
   assert.ok(!technicianMay('POST', `/api/admin/callouts/${id}/members`));
   assert.ok(!technicianMay('GET', `/admin/submissions/${id}/pdf`));
 });
+
+test('job cards: search words are escaped, and subcontractors may open a linked PDF but not search or link (v0.1.78)', async () => {
+  const { searchWords, JOBCARD_FORM } = await import('../src/callouts/jobcards.js');
+  assert.equal(JOBCARD_FORM, 'signoff-handover');
+  assert.deepEqual(searchWords('  SO-TALQ8250  100%_ '), ['%so-talq8250%', '%100\\%\\_%']);
+  assert.deepEqual(searchWords(''), []);
+  const id = '0b7c1c2e-1111-4222-8333-444455556666';
+  assert.ok(technicianMay('GET', `/admin/callouts/${id}/jobcards/${id}/pdf`));
+  assert.ok(!technicianMay('GET', `/api/admin/callouts/${id}/jobcards`));
+  assert.ok(!technicianMay('POST', `/api/admin/callouts/${id}/jobcards`));
+});
