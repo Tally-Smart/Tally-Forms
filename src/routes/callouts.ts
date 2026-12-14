@@ -1,27 +1,27 @@
 import { COMPANIES, companyOf, formPath, getCompany } from '../companies.js';
 import type { FastifyInstance } from 'fastify';
-import { can, requireUser } from '../auth.js';
+import { can, requireStaff, requireUser, type SessionUser } from '../auth.js';
 import { one, query } from '../db.js';
 import { callout, URGENCIES } from '../forms/callout.js';
 import { displayValue } from '../forms/validate.js';
 import { audit } from '../lib/audit.js';
 import { HttpError, parse } from '../lib/errors.js';
 import { html, raw } from '../lib/html.js';
-import { mailConfigured } from '../lib/mailer.js';
 import { getRecipients } from '../lib/settings.js';
 import { getSubmission, refreshExcel, type SubmissionRow } from '../lib/submissions.js';
 import {
-  OPEN_STATUSES, STATUSES, STATUS_KEYS, STATUS_TONE, fmtSchedule, getCallout, trackerSchema, updateTracker,
+  BUTTON_STATUSES, OPEN_STATUSES, STATUSES, STATUS_KEYS, STATUS_TONE, addEntry, addMember, detailsSchema, entries, entrySchema, fmtSchedule, getCallout,
+  isMember, memberSchema, members, people, removeMember, saveDetails, setStatus, statusSchema,
   type CalloutRow, type Status,
 } from '../callouts/model.js';
 import { adminPage, badge, fmtDateTime, icon, statCard, companyPill } from '../views/layout.js';
 import { pageUser, sendPage } from '../lib/pages.js';
 
-// Callouts tracker in the backend: the list of service tickets clients logged, and one ticket
-// with its details, photos, tracker (status, schedule, technician) and history.
+// Callouts in the backend: the list of service tickets clients logged, and one ticket with its
+// details, photos, Tasks-style status buttons, optional visit details + internal notes, and history.
+// No client emails (Jandre, 2026-12-14): a callout is a normal form submission with a status.
 
 const PAGE_SIZE = 50;
-const SCRIPTS = ['/assets/callouts.js'];
 
 export function calloutStatusPill(status: Status) {
   return html`<span class="pill ${STATUS_TONE[status]}">${STATUSES[status]}</span>`;
@@ -33,6 +33,13 @@ function urgencyPill(u: unknown) {
   return s ? html`<span class="prio prio-${cls}">${s}</span>` : html`<span class="muted">—</span>`;
 }
 
+/** History lines can still name the old Cancelled status (before v0.1.77). */
+const HISTORY_LABEL: Record<string, [string, string]> = {
+  ...Object.fromEntries(STATUS_KEYS.map((k) => [k, [STATUSES[k], STATUS_TONE[k]]])),
+  cancelled: ['Cancelled', 'bad'],
+};
+
+// Client emails stopped in v0.1.77; older history lines still show what was sent.
 const CLIENT_EMAIL_TEXT: Record<string, [string, string]> = {
   sent: ['ok', 'Client emailed'],
   failed: ['bad', 'Client email failed'],
@@ -43,7 +50,6 @@ const CLIENT_EMAIL_TEXT: Record<string, [string, string]> = {
 const VIEWS = {
   open: { label: 'Open', statuses: OPEN_STATUSES },
   completed: { label: 'Completed', statuses: ['completed'] as Status[] },
-  cancelled: { label: 'Cancelled', statuses: ['cancelled'] as Status[] },
   all: { label: 'All', statuses: STATUS_KEYS },
 };
 type View = keyof typeof VIEWS;
@@ -64,8 +70,14 @@ export default async function calloutRoutes(app: FastifyInstance) {
     const grp = getCompany(req.query.co)?.id ?? ''; // group company (Tally Solutions, Amabutho, TS Networking)
     const filtered = !!(q || urgency || dFrom || dTo || grp);
 
+    const tech = user.isTechnician; // subcontractors: only the callouts they were added to
     const params: unknown[] = [VIEWS[view].statuses];
     const where = ['c.status = ANY($1::text[])'];
+    const mine = (n: number) => `EXISTS (SELECT 1 FROM callout_members m WHERE m.submission_id = s.id AND m.user_id = $${n})`;
+    if (tech) {
+      params.push(user.id);
+      where.push(mine(params.length));
+    }
     if (grp) {
       params.push(grp);
       where.push(`s.company = $${params.length}`);
@@ -94,7 +106,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
       await query<ListRow>(
         `SELECT s.id, s.reference, s.company, s.created_at, s.data, s.email_status, c.status, to_char(c.scheduled_date, 'YYYY-MM-DD') AS scheduled_date, c.scheduled_time, c.technician
            ${from} WHERE ${w}
-          ORDER BY array_position(ARRAY['new','in_progress','scheduled','completed','cancelled'], c.status),
+          ORDER BY array_position(ARRAY['new','acknowledged','in_progress','scheduled','completed'], c.status),
                    array_position(ARRAY['Urgent','Normal','Low'], s.data->>'urgency'),
                    CASE WHEN c.status = 'scheduled' THEN c.scheduled_date END, s.created_at DESC
           LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`,
@@ -102,35 +114,34 @@ export default async function calloutRoutes(app: FastifyInstance) {
       )
     ).rows;
     const c = (
-      await query<{ total: number; open: number; fresh: number; urgent: number; scheduled: number; completed: number; cancelled: number; done30: number }>(
+      await query<{ total: number; open: number; fresh: number; urgent: number; scheduled: number; completed: number; done30: number }>(
         `SELECT count(*)::int AS total,
                 count(*) FILTER (WHERE c.status = ANY($1::text[]))::int AS open,
                 count(*) FILTER (WHERE c.status = 'new')::int AS fresh,
                 count(*) FILTER (WHERE c.status = ANY($1::text[]) AND s.data->>'urgency' = 'Urgent')::int AS urgent,
                 count(*) FILTER (WHERE c.status = 'scheduled')::int AS scheduled,
                 count(*) FILTER (WHERE c.status = 'completed')::int AS completed,
-                count(*) FILTER (WHERE c.status = 'cancelled')::int AS cancelled,
                 count(*) FILTER (WHERE c.status = 'completed' AND c.status_changed_at > now() - interval '30 days')::int AS done30
-           ${from}`,
-        [OPEN_STATUSES],
+           ${from}${tech ? ` WHERE ${mine(2)}` : ''}`,
+        tech ? [OPEN_STATUSES, user.id] : [OPEN_STATUSES],
       )
     ).rows[0];
-    const viewCount: Record<View, number> = { open: c.open, completed: c.completed, cancelled: c.cancelled, all: c.total };
+    const viewCount: Record<View, number> = { open: c.open, completed: c.completed, all: c.total };
     const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
     const qs = (o: Record<string, string>) => `?${new URLSearchParams({ view, urgency, co: grp, q, from: dFrom, to: dTo, ...o })}`;
     const whole = Math.max(c.total, 1);
     const recipients = await getRecipients(callout.slug);
 
-    const body = html`
+    const body = html`${tech ? html`<p class="hint">The callouts you were added to. Open one to change its status, add updates and talk to the team.</p>` : html`
       <div class="stats">
-        ${statCard({ value: c.fresh, label: 'New', sub: c.fresh ? 'to be scheduled' : 'all scheduled', part: c.fresh, whole: Math.max(c.open, 1), tone: c.fresh ? 'red' : 'grey' })}
+        ${statCard({ value: c.fresh, label: 'New', sub: c.fresh ? 'to be acknowledged' : 'all acknowledged', part: c.fresh, whole: Math.max(c.open, 1), tone: c.fresh ? 'red' : 'grey' })}
         ${statCard({ value: c.urgent, label: 'Urgent', sub: c.urgent ? 'open and urgent' : 'nothing urgent open', part: c.urgent, whole: Math.max(c.open, 1), tone: c.urgent ? 'red' : 'grey' })}
-        ${statCard({ value: c.scheduled, label: 'Scheduled', sub: 'technician booked', part: c.scheduled, whole: Math.max(c.open, 1), tone: 'amber' })}
+        ${statCard({ value: c.scheduled, label: 'Scheduled', sub: 'visit booked', part: c.scheduled, whole: Math.max(c.open, 1), tone: 'amber' })}
         ${statCard({ value: c.done30, label: 'Completed', sub: 'in the last 30 days', part: c.done30, whole, tone: 'green' })}
       </div>
       <p class="hint">Callouts clients log from the public links, one per group company (${COMPANIES.map((g, i) => html`${i ? ', ' : ''}<a href="${formPath(g.id, callout.slug)}" target="_blank" rel="noopener">${g.name}</a>`)}).
         ${recipients.length ? html`New callouts are emailed to ${recipients.join(', ')}.` : html`<b>No one is notified of new callouts yet:</b> ${can(user, 'form_settings') ? html`add people under <a href="/admin/form-settings">Manager portal › Form settings</a>.` : 'ask the manager to add people under Manager portal › Form settings.'}`}
-        The client is emailed when the callout is received, scheduled and completed.</p>
+        Clients are not emailed about their callout. Open a callout to set its status, add updates and talk to the team or a subcontractor.</p>`}
       <div class="tabs sub" aria-label="Callout status">${(Object.keys(VIEWS) as View[]).map(
         (v) => html`<a href="${qs({ view: v, page: '1' })}" class="${v === view ? 'on' : ''}">${VIEWS[v].label}<i>${viewCount[v]}</i></a>`,
       )}</div>
@@ -148,11 +159,11 @@ export default async function calloutRoutes(app: FastifyInstance) {
         <button class="btn btn-dark" type="submit">Search</button>
         ${filtered ? html`<a class="btn btn-ghost" href="/admin/callouts?view=${view}">Clear</a>` : ''}
         <span class="right"></span>
-        <a class="btn btn-ghost" href="/admin/excel" title="One workbook, with a Callout sheet">${icon('download')}Excel workbook</a>
+        ${tech ? '' : html`<a class="btn btn-ghost" href="/admin/excel" title="One workbook, with a Callout sheet">${icon('download')}Excel workbook</a>`}
       </form>
       <p class="muted">${total} ${total === 1 ? 'callout' : 'callouts'}${filtered ? ' match' : ''}</p>
       <div class="table-wrap"><table class="grid">
-        <thead><tr><th>Ref</th><th>Group company</th><th>Logged</th><th>Client &amp; site</th><th>System</th><th>Urgency</th><th>Status</th><th>Scheduled</th><th>Email</th><th></th></tr></thead>
+        <thead><tr><th>Ref</th><th>Group company</th><th>Logged</th><th>Client &amp; site</th><th>System</th><th>Urgency</th><th>Status</th><th>Visit</th>${tech ? '' : html`<th>Email</th><th></th>`}</tr></thead>
         <tbody>${
           rows.length
             ? rows.map(
@@ -164,81 +175,118 @@ export default async function calloutRoutes(app: FastifyInstance) {
                   <td>${displayValue('text', r.data.system_type)}</td>
                   <td>${urgencyPill(r.data.urgency)}</td>
                   <td class="nowrap">${calloutStatusPill(r.status)}</td>
-                  <td>${r.scheduled_date && r.status !== 'new' ? html`${fmtSchedule(r)}${r.technician ? html`<small class="muted s-what">${r.technician}</small>` : ''}` : html`<span class="muted">—</span>`}</td>
-                  <td>${badge(r.email_status)}</td>
-                  <td class="nowrap"><a href="/admin/submissions/${r.id}/pdf" target="_blank" rel="noopener">PDF</a></td></tr>`,
+                  <td>${r.scheduled_date && r.status !== 'completed' ? html`${fmtSchedule(r)}${r.technician ? html`<small class="muted s-what">${r.technician}</small>` : ''}` : html`<span class="muted">—</span>`}</td>
+                  ${tech ? '' : html`<td>${badge(r.email_status)}</td>
+                  <td class="nowrap"><a href="/admin/submissions/${r.id}/pdf" target="_blank" rel="noopener">PDF</a></td>`}</tr>`,
               )
-            : html`<tr><td colspan="10" class="empty">No ${view === 'all' ? '' : VIEWS[view].label.toLowerCase() + ' '}callouts${filtered ? ' match your search' : ' yet'}.</td></tr>`
+            : html`<tr><td colspan="${tech ? 8 : 10}" class="empty">No ${view === 'all' ? '' : VIEWS[view].label.toLowerCase() + ' '}callouts${filtered ? ' match your search' : tech ? ' you were added to' : ' yet'}.</td></tr>`
         }</tbody></table></div>
       ${pages > 1 ? html`<div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="${qs({ page: String(page - 1) })}">← Previous</a>` : ''}<span>Page ${page} of ${pages}</span>${page < pages ? html`<a class="btn btn-ghost" href="${qs({ page: String(page + 1) })}">Next →</a>` : ''}</div>` : ''}`;
-    return sendPage(reply, adminPage({ title: 'Callouts', active: 'callouts', user, body, scripts: SCRIPTS }));
+    return sendPage(reply, adminPage({ title: 'Callouts', active: 'callouts', user, body }));
   });
 
-  // ------------------------------------------------------------------ one callout
+  // ------------------------------------------------------------------ one callout (a Tasks-style card)
   app.get<{ Params: { id: string } }>('/admin/callouts/:id', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
     const sub = await getSubmission(req.params.id);
     const co = sub && sub.form_slug === callout.slug ? await getCallout(sub.id) : null;
-    if (!sub || !co) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/callouts">Callouts</a></p>');
+    if (!sub || !co || (user.isTechnician && !(await isMember(sub.id, user.id)))) {
+      return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/callouts">Callouts</a></p>');
+    }
+    const office = !user.isTechnician;
     const d = sub.data;
-    const photos = (await query<{ id: string; name: string }>(`SELECT id, name FROM submission_files WHERE submission_id = $1 AND kind = 'photo' ORDER BY position`, [sub.id])).rows;
-    const events = (
-      await query<{ at: Date; user_name: string; status: Status; note: string; client_message: string; client_email: string }>(
-        'SELECT at, user_name, status, note, client_message, client_email FROM callout_events WHERE submission_id = $1 ORDER BY at, id',
-        [sub.id],
-      )
-    ).rows;
+    const [photos, timeline, onCard, everyone] = await Promise.all([
+      query<{ id: string; name: string }>(`SELECT id, name FROM submission_files WHERE submission_id = $1 AND kind = 'photo' ORDER BY position`, [sub.id]).then((r) => r.rows),
+      entries(sub.id),
+      members(sub.id),
+      office ? people() : Promise.resolve([]),
+    ]);
     const v = (name: string) => displayValue(callout.fields.find((f) => f.name === name)?.type ?? 'text', d[name]);
     const row = (label: string, value: unknown) => html`<div><span>${label}</span>${value || html`<span class="muted">—</span>`}</div>`;
     const email = String(d.contact_email ?? '');
     const phone = String(d.contact_phone ?? '');
+    const api = `/api/admin/callouts/${sub.id}`;
+    const updates = timeline.filter((e) => e.kind === 'update').reverse();
+    const thread = timeline.filter((e) => e.kind === 'message' || e.kind === 'event');
+    const history = timeline.filter((e) => e.kind === 'status');
+    const lastStatus = [...history].reverse().find((e) => e.status === co.status);
+    const msgCount = thread.filter((e) => e.kind === 'message').length;
 
-    const tracker = html`<form data-api="/api/admin/callouts/${sub.id}/tracker" data-ok="Tracker updated" data-done="reload" class="stack-form co-tracker">
-        <label class="fld"><span>Status</span><select name="status">${STATUS_KEYS.map(
-          (k) => html`<option value="${k}"${k === co.status ? raw(' selected') : ''}>${STATUSES[k]}</option>`,
-        )}</select></label>
-        <div class="co-sched">
+    const statusRow = html`<div class="co-status" role="group" aria-label="Status">${BUTTON_STATUSES.map(
+        (k) => html`<button type="button" class="co-st ${STATUS_TONE[k]} ${co.status === k ? 'on' : ''}" aria-pressed="${co.status === k}" ${co.status === k ? '' : html`data-api="${api}/status" data-body='${JSON.stringify({ status: k })}' data-done="reload"`}>${co.status === k ? '✓ ' : ''}${STATUSES[k]}</button>`,
+      )}</div>
+      <p class="hint">${co.status === 'new' ? html`<b>New:</b> nobody has acknowledged it yet. Tap a status to update it.` : lastStatus && lastStatus.user_name !== 'Portal update' ? `Set to ${STATUSES[co.status]} by ${lastStatus.user_name}, ${fmtDateTime(lastStatus.at)}.` : ''}</p>`;
+
+    const updatesBlock = html`
+      ${updates.length ? html`<ol class="co-updates">${updates.map((u) => html`<li><span class="muted">${fmtDateTime(u.at)} · ${u.user_name}</span><p class="pre">${u.note}</p></li>`)}</ol>` : html`<p class="muted">No updates yet.</p>`}
+      <form class="co-inline" data-api="${api}/entries" data-reset data-done="reload"><input type="hidden" name="kind" value="update"><label class="fld grow"><span class="sr">Add an update</span><input name="body" required maxlength="5000" placeholder="Add a progress update…"></label><button class="btn btn-ghost" type="submit">Add</button><p class="form-msg"></p></form>`;
+
+    const visit = office
+      ? html`<form data-api="${api}/details" data-ok="Saved" data-done="reload" class="stack-form">
           <div class="co-2">
-            <label class="fld"><span>Scheduled date</span><input type="date" name="scheduled_date" value="${co.scheduled_date ?? ''}"></label>
-            <label class="fld"><span>Time (optional)</span><input type="time" name="scheduled_time" value="${co.scheduled_time}"></label>
+            <label class="fld"><span>Visit date</span><input type="date" name="scheduled_date" value="${co.scheduled_date ?? ''}"></label>
+            <label class="fld"><span>Time</span><input type="time" name="scheduled_time" value="${co.scheduled_time}"></label>
           </div>
           <label class="fld"><span>Technician</span><input name="technician" value="${co.technician}" maxlength="120" placeholder="Who is going"></label>
-        </div>
-        <label class="fld co-msg"><span>Message to the client (optional)</span><textarea name="client_message" rows="3" maxlength="2000" placeholder="Added to the client's email, e.g. please make sure someone can open the server room."></textarea></label>
-        <label class="co-check"><input type="checkbox" name="notify_client" checked> Email the client <small class="muted">(when it is scheduled, rescheduled or completed)</small></label>
-        <label class="fld"><span>Internal note (optional)</span><textarea name="note" rows="3" maxlength="5000" placeholder="For the team only. Never sent to the client."></textarea></label>
-        ${!mailConfigured() ? html`<p class="warn-text">Outgoing email is not set up, so the client can't be emailed yet.</p>` : ''}
-        <p class="form-msg"></p>
-        <button class="btn btn-primary" type="submit">Update tracker</button>
-      </form>`;
+          <p class="form-msg"></p>
+          <div><button class="btn btn-ghost" type="submit">Save visit details</button></div>
+        </form>`
+      : html`<div class="co-grid">${row('Visit', fmtSchedule(co))}${row('Technician', co.technician)}</div>`;
+
+    const peopleBlock = html`<ul class="co-people">${onCard.length
+        ? onCard.map((m) => html`<li><span class="grow">${m.name}${m.user_id === user.id ? ' (you)' : ''}${m.technician ? html` <span class="pill tech">Subcontractor</span>` : ''}</span>
+            ${office ? html`<button class="link danger" data-api="${api}/members/${m.user_id}" data-method="DELETE" data-confirm="Remove ${m.name} from this callout?" data-done="reload">Remove</button>` : ''}</li>`)
+        : html`<li class="muted">Nobody added yet.</li>`}</ul>
+      ${office
+        ? html`<form class="co-inline" data-api="${api}/members" data-done="reload" data-ok="Added">
+            <label class="fld grow"><span>Add to the discussion</span><select name="user_id" required><option value="">Choose a person…</option>${(() => {
+              const skip = new Set(onCard.map((m) => m.user_id));
+              const opt = (list: typeof everyone) => list.filter((p) => !skip.has(p.id)).map((p) => html`<option value="${p.id}">${p.name}</option>`);
+              const staffList = everyone.filter((p) => !p.technician);
+              const techs = everyone.filter((p) => p.technician);
+              return html`<optgroup label="Office users">${opt(staffList)}</optgroup>${techs.length ? html`<optgroup label="Subcontractors">${opt(techs)}</optgroup>` : ''}`;
+            })()}</select></label>
+            <button class="btn btn-ghost" type="submit">Add</button><p class="form-msg"></p></form>
+          <p class="hint">Every office user can open every callout. Subcontractors only see the callouts they are added to, under their Callouts tab, and can change the status, add updates and send messages.</p>`
+        : ''}`;
+
+    const discussion = html`<ol class="co-msgs">${thread.length
+        ? thread.map((e) =>
+            e.kind === 'event'
+              ? html`<li class="co-ev">${e.note} · ${fmtDateTime(e.at)}</li>`
+              : html`<li class="co-m ${e.author_id === user.id ? 'mine' : ''}"><small><b>${e.user_name}</b> · ${fmtDateTime(e.at)}</small><p class="pre">${e.note}</p></li>`,
+          )
+        : html`<li class="co-ev">No messages yet.</li>`}</ol>
+      <form class="co-say" data-api="${api}/entries" data-reset data-done="reload"><input type="hidden" name="kind" value="message">
+        <label class="fld"><span class="sr">Write a message</span><textarea name="body" rows="2" required maxlength="5000" placeholder="Write a message to everyone on this callout…"></textarea></label>
+        <p class="form-msg"></p><div class="co-say-go"><button class="btn btn-primary" type="submit">Send</button></div></form>`;
 
     const body = html`
       <div class="toolbar">
         <a class="btn btn-ghost" href="/admin/callouts">← Callouts</a>
         <span class="grow"></span>
-        <a class="btn btn-dark" href="/admin/submissions/${sub.id}/pdf" target="_blank" rel="noopener">Open PDF</a>
-        <a class="btn btn-ghost" href="/admin/submissions/${sub.id}">Submission &amp; email</a>
-        <button class="btn btn-danger" data-api="/api/admin/submissions/${sub.id}" data-method="DELETE" data-confirm="Delete ${sub.reference}, its photos and its history permanently? The client is not told." data-done="/admin/callouts">Delete</button>
+        ${office
+          ? html`<a class="btn btn-dark" href="/admin/submissions/${sub.id}/pdf" target="_blank" rel="noopener">Open PDF</a>
+            <a class="btn btn-ghost" href="/admin/submissions/${sub.id}">Submission &amp; email</a>
+            <button class="btn btn-danger" data-api="/api/admin/submissions/${sub.id}" data-method="DELETE" data-confirm="Delete ${sub.reference}, its photos, updates and discussion permanently?" data-done="/admin/callouts">Delete</button>`
+          : ''}
       </div>
       <div class="info">
-        <div><span>Status</span>${calloutStatusPill(co.status)}${co.status === 'scheduled' || co.status === 'in_progress' ? html`<small>${fmtSchedule(co)}${co.technician ? ` · ${co.technician}` : ''}</small>` : ''}</div>
+        <div><span>Status</span>${calloutStatusPill(co.status)}${co.scheduled_date && co.status !== 'completed' ? html`<small>${fmtSchedule(co)}${co.technician ? ` · ${co.technician}` : ''}</small>` : ''}</div>
         <div><span>Urgency</span>${urgencyPill(d.urgency)}</div>
         <div><span>Logged</span><b>${fmtDateTime(sub.created_at)}</b><small>by ${v('contact_name')}</small></div>
-        <div><span>Team email</span>${badge(sub.email_status)}${sub.email_status === 'sent' ? html`<small>to ${(sub.emailed_to ?? []).join(', ')}</small>` : ''}</div>
+        ${office
+          ? html`<div><span>Team email</span>${badge(sub.email_status)}${sub.email_status === 'sent' ? html`<small>to ${(sub.emailed_to ?? []).join(', ')}</small>` : ''}</div>`
+          : html`<div><span>Discussion</span><a href="#discussion"><b>${msgCount} ${msgCount === 1 ? 'message' : 'messages'}</b></a></div>`}
       </div>
       <div class="sugg-cols">
         <div>
-          <section class="card">
-            <h2>Client</h2>
-            <div class="co-grid">
-              ${row('Company', html`<b>${v('company')}</b>`)}
-              ${row('Contact person', html`<b>${v('contact_name')}</b>`)}
-              ${row('Phone', phone ? html`<a href="tel:${phone.replace(/[^\d+]/g, '')}">${phone}</a>` : '')}
-              ${row('Email', email ? html`<a href="mailto:${email}">${email}</a>` : '')}
-              ${row('Site name', html`<b>${v('site_name')}</b>`)}
-              ${row('Site address', v('site_address'))}
-            </div>
+          <section class="card tracker">
+            <div class="card-h"><h2>Status</h2><span class="right">${calloutStatusPill(co.status)}</span></div>
+            ${statusRow}
+            <h3>Updates</h3>
+            ${updatesBlock}
           </section>
           <section class="card">
             <h2>The problem</h2>
@@ -252,6 +300,17 @@ export default async function calloutRoutes(app: FastifyInstance) {
             <p class="pre">${v('fault_description')}</p>
           </section>
           <section class="card">
+            <h2>Client</h2>
+            <div class="co-grid">
+              ${row('Company', html`<b>${v('company')}</b>`)}
+              ${row('Contact person', html`<b>${v('contact_name')}</b>`)}
+              ${row('Phone', phone ? html`<a href="tel:${phone.replace(/[^\d+]/g, '')}">${phone}</a>` : '')}
+              ${row('Email', email ? html`<a href="mailto:${email}">${email}</a>` : '')}
+              ${row('Site name', html`<b>${v('site_name')}</b>`)}
+              ${row('Site address', v('site_address'))}
+            </div>
+          </section>
+          <section class="card">
             <h2>Photos</h2>
             ${photos.length
               ? html`<div class="gallery">${photos.map(
@@ -261,15 +320,24 @@ export default async function calloutRoutes(app: FastifyInstance) {
           </section>
         </div>
         <aside>
-          <section class="card tracker">
-            <div class="card-h"><h2>Tracker</h2><span class="right">${calloutStatusPill(co.status)}</span></div>
-            ${tracker}
+          <section class="card">
+            <h2>People on this callout</h2>
+            ${peopleBlock}
+          </section>
+          <section class="card co-thread" id="discussion">
+            <h2>Discussion</h2>
+            ${discussion}
           </section>
           <section class="card">
-            <h2>History</h2>
-            <ol class="history">${events.map((e) => {
+            <h2>Visit details</h2>
+            ${visit}
+          </section>
+          <section class="card">
+            <h2>Status history</h2>
+            <ol class="history">${history.map((e) => {
               const ce = CLIENT_EMAIL_TEXT[e.client_email];
-              return html`<li><span class="dot tone-${STATUS_TONE[e.status]}"></span><div><b>${STATUSES[e.status]}</b> <small class="muted">${e.user_name} · ${fmtDateTime(e.at)}</small>
+              const [label, tone] = HISTORY_LABEL[e.status] ?? [e.status, 'grey'];
+              return html`<li><span class="dot tone-${tone}"></span><div><b>${label}</b> <small class="muted">${e.user_name} · ${fmtDateTime(e.at)}</small>
                 ${e.note && e.note !== 'Callout logged' ? html`<small class="h-note pre">${e.note}</small>` : ''}
                 ${e.client_message ? html`<small class="h-note pre">To client: ${e.client_message}</small>` : ''}
                 ${ce ? html`<small class="h-note"><span class="pill ${ce[0]}">${ce[1]}</span></small>` : ''}</div></li>`;
@@ -277,13 +345,14 @@ export default async function calloutRoutes(app: FastifyInstance) {
           </section>
         </aside>
       </div>`;
-    return sendPage(reply, adminPage({ title: `${sub.reference} · ${v('company')}`, kicker: `Callouts · ${companyOf(sub.company).name}`, active: 'callouts', user, body, scripts: SCRIPTS }));
+    return sendPage(reply, adminPage({ title: `${sub.reference} · ${v('company')}`, kicker: `Callouts · ${companyOf(sub.company).name}`, active: 'callouts', user, body }));
   });
 
   app.get<{ Params: { id: string; fid: string } }>('/admin/callouts/:id/photos/:fid', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
     if (!/^[0-9a-f-]{36}$/i.test(req.params.id) || !/^[0-9a-f-]{36}$/i.test(req.params.fid)) return reply.status(404).send('Not found');
+    if (user.isTechnician && !(await isMember(req.params.id, user.id))) return reply.status(404).send('Not found');
     const f = await one<{ mime: string; name: string; bytes: Buffer }>(`SELECT mime, name, bytes FROM submission_files WHERE id = $1 AND submission_id = $2 AND kind = 'photo'`, [req.params.fid, req.params.id]);
     if (!f) return reply.status(404).send('Not found');
     return reply
@@ -295,24 +364,62 @@ export default async function calloutRoutes(app: FastifyInstance) {
   });
 
   // ------------------------------------------------------------------ API
-  app.post<{ Params: { id: string } }>('/api/admin/callouts/:id/tracker', async (req) => {
-    const user = requireUser(req);
-    const sub = await getSubmission(req.params.id);
+  /** The callout, if this user may work on it: office users on every callout, subcontractors on the ones they are on. */
+  async function load(id: string, user: SessionUser) {
+    const sub = await getSubmission(id);
     const before = sub && sub.form_slug === callout.slug ? await getCallout(sub.id) : null;
-    if (!sub || !before) throw new HttpError(404, 'Callout not found');
-    const next = parse(trackerSchema, req.body);
-    const { row, clientEmail } = await updateTracker(sub, before, next, user.name);
-    const changes: string[] = [];
-    if (before.status !== row.status) changes.push(`status ${STATUSES[before.status]} → ${STATUSES[row.status]}`);
-    if ((before.scheduled_date ?? '') !== (row.scheduled_date ?? '') || before.scheduled_time !== row.scheduled_time) changes.push(`scheduled for ${fmtSchedule(row) || 'nothing'}`);
-    if (before.technician !== row.technician) changes.push(`technician ${row.technician || 'none'}`);
-    if (clientEmail) changes.push(`client email ${clientEmail.replace('_', ' ')}`);
-    await audit(req, {
-      action: 'callout.update',
-      summary: `Updated callout ${sub.reference}${changes.length ? `: ${changes.join(', ')}` : ''}`,
-      detail: { status: row.status, note: next.note || undefined, client_email: clientEmail || undefined },
-    });
+    if (!sub || !before || (user.isTechnician && !(await isMember(sub.id, user.id)))) throw new HttpError(404, 'Callout not found');
+    return { sub, before };
+  }
+  const me = (u: SessionUser) => ({ id: u.id, name: u.name });
+
+  // One tap on a status button (like Tasks).
+  app.post<{ Params: { id: string } }>('/api/admin/callouts/:id/status', async (req) => {
+    const user = requireUser(req);
+    const { sub, before } = await load(req.params.id, user);
+    const { status } = parse(statusSchema, req.body);
+    const row = await setStatus(sub.id, before, status, me(user));
+    if (row) {
+      await audit(req, { action: 'callout.status', summary: `Callout ${sub.reference}: status ${STATUSES[before.status]} → ${STATUSES[row.status]}`, detail: { status: row.status } });
+      await refreshExcel();
+    }
+    return { ok: true, status: (row ?? before).status };
+  });
+
+  // A progress update or a discussion message.
+  app.post<{ Params: { id: string } }>('/api/admin/callouts/:id/entries', async (req, reply) => {
+    const user = requireUser(req);
+    const { sub, before } = await load(req.params.id, user);
+    const e = parse(entrySchema, req.body);
+    await addEntry(sub.id, before, me(user), e.kind, e.body);
+    return reply.status(201).send({ ok: true });
+  });
+
+  // Optional visit date/time and technician (office users).
+  app.post<{ Params: { id: string } }>('/api/admin/callouts/:id/details', async (req) => {
+    const user = requireStaff(req);
+    const { sub, before } = await load(req.params.id, user);
+    const changes = await saveDetails(sub.id, before, parse(detailsSchema, req.body), me(user));
+    if (!changes.length) throw new HttpError(400, 'Nothing changed');
+    await audit(req, { action: 'callout.update', summary: `Updated callout ${sub.reference}: ${changes.join(', ')}` });
     await refreshExcel();
-    return { ok: true, status: row.status, clientEmail };
+    return { ok: true };
+  });
+
+  // People on the callout (office users add and remove them).
+  app.post<{ Params: { id: string } }>('/api/admin/callouts/:id/members', async (req) => {
+    const user = requireStaff(req);
+    const { sub, before } = await load(req.params.id, user);
+    const name = await addMember(sub.id, before, parse(memberSchema, req.body).user_id, me(user));
+    await audit(req, { action: 'callout.member', summary: `Added ${name} to callout ${sub.reference}` });
+    return { ok: true };
+  });
+  app.delete<{ Params: { id: string; uid: string } }>('/api/admin/callouts/:id/members/:uid', async (req) => {
+    const user = requireStaff(req);
+    const { sub, before } = await load(req.params.id, user);
+    if (!/^[0-9a-f-]{36}$/i.test(req.params.uid)) throw new HttpError(404, 'Not on this callout');
+    const name = await removeMember(sub.id, before, req.params.uid, me(user));
+    if (name) await audit(req, { action: 'callout.member', summary: `Removed ${name} from callout ${sub.reference}` });
+    return { ok: true };
   });
 }

@@ -6,7 +6,6 @@ import { COMPANIES, companyOf, companyText, formPath, getCompany } from '../src/
 import { formPage } from '../src/forms/company-page.js';
 import { FORMS, getForm } from '../src/forms/registry.js';
 import { documentHtml } from '../src/views/document.js';
-import { clientMail } from '../src/callouts/model.js';
 
 test("companies: the three in the Tally Solutions group, in Jandre's order", () => {
   assert.deepEqual(COMPANIES.map((c) => c.name), ['Tally Solutions', 'TS Networking', 'Amabutho']);
@@ -47,20 +46,12 @@ test('companies: PDF header and sign-off panels use the company name', () => {
   assert.ok(old.includes('<span class="kicker">TALLY SOLUTIONS</span>'));
 });
 
-test('companies: callout client emails are signed by the company', () => {
-  const m = clientMail({ reference: 'CO-1', data: { contact_name: 'Sam' }, company: 'amabutho' }, 'received', null, '');
-  assert.ok(m.text.includes('Kind regards\nAmabutho'));
-  assert.ok(m.html.includes('AMABUTHO'));
-  const t = clientMail({ reference: 'CO-1', data: { contact_name: 'Sam' } }, 'received', null, '');
-  assert.ok(t.text.includes('Kind regards\nTally Solutions'));
-});
-
 test('companies: each has its round logo for the company cards', () => {
   for (const c of COMPANIES) assert.ok(fs.existsSync(path.join('public', c.badge)), c.badge);
   for (const c of COMPANIES) assert.ok(!getForm(c.id), `${c.id} must not clash with a form slug (/f/<company> is the company page)`);
 });
 
-test("companies: each company's own logo and colours on PDFs, form pages and client emails (12 Dec 2026)", async () => {
+test("companies: each company's own logo and colours on PDFs, form pages (12 Dec 2026; client emails dropped 14 Dec 2026)", async () => {
   const def = getForm('signoff-handover')!;
   for (const c of COMPANIES) assert.ok(fs.existsSync(path.join('public', c.logo)), c.logo);
   const ama = documentHtml(def, { reference: 'SO-1', created_at: new Date(), data: {}, company: 'amabutho' } as never);
@@ -73,6 +64,4 @@ test("companies: each company's own logo and colours on PDFs, form pages and cli
   assert.ok(page.includes('TS Networking · Tally Solutions group</span>'), 'TSN footer');
   assert.ok(!page.includes('<b>Tally</b> Forms'));
   assert.ok((await formPage(def, COMPANIES[0])).includes('<b>Tally</b> Forms'), 'Tally Solutions page unchanged');
-  const m = clientMail({ reference: 'CO-1', data: { contact_name: 'Sam' }, company: 'amabutho' }, 'received', null, '');
-  assert.ok(m.html.includes('#0B0B0C'));
 });

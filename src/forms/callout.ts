@@ -1,7 +1,7 @@
 import type { FormDef } from './types.js';
 
 // Callout / service ticket: a client logs a fault from the public link. The ticket is tracked in
-// the backend under Callouts (src/callouts/), and the client is emailed at each stage.
+// the backend under Callouts (src/callouts/) with a status. The client is not emailed (v0.1.77).
 // Photos are not form fields: they live in submission_files and their count is copied into the data.
 
 export const SYSTEM_TYPES = ['CCTV', 'Access control', 'Alarm', 'Intercom', 'Network / Data', 'Fire', 'Other'];
@@ -12,7 +12,7 @@ export const callout: FormDef = {
   title: 'Callout',
   prefix: 'CO',
   kind: 'callout',
-  description: 'Clients: log a fault or service request. You get a reference straight away and an email when it is scheduled and completed.',
+  description: 'Clients: log a fault or service request. You get a reference straight away.',
   page: 'callout.html',
   titleField: 'company',
   listColumns: ['company', 'site_name', 'system_type', 'urgency', 'contact_name'],

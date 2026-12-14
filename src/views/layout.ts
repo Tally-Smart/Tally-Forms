@@ -66,11 +66,12 @@ const NAV = [
 /** Tabs only the manager sees. Leave, overtime, employees, form settings, users and the audit log are cards inside the Manager portal. */
 const MANAGER_ONLY = new Set(['manager']);
 
-/** Technicians see only their own site reports, their Subcontractor portal and the projects they are on. */
+/** Technicians see only their own site reports, their Subcontractor portal, the projects they are on and the callouts they were added to. */
 const TECH_NAV = [
   { id: 'site-reports', href: '/admin/site-reports', label: 'My site reports' },
   { id: 'subcontractor', href: '/admin/subcontractor', label: 'Subcontractor portal' },
   { id: 'projects', href: '/admin/my-projects', label: 'My projects' },
+  { id: 'callouts', href: '/admin/callouts', label: 'Callouts' },
 ];
 
 type NavItem = { id: string; href: string; label: string; svg?: string; iconOnly?: boolean };

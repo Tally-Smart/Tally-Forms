@@ -29,7 +29,7 @@ export interface ExcelRow {
   technician?: string | null;
 }
 
-const CALLOUT_STATUS: Record<string, string> = { new: 'New', scheduled: 'Scheduled', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled' };
+const CALLOUT_STATUS: Record<string, string> = { new: 'New', acknowledged: 'Acknowledged', scheduled: 'Scheduled', in_progress: 'In progress', completed: 'Completed' };
 
 interface Col {
   header: string;
@@ -72,7 +72,7 @@ function columns(def: FormDef): Col[] {
   if (def.kind === 'callout') {
     cols.push(
       { header: 'Status', width: 13, value: (r) => CALLOUT_STATUS[r.callout_status ?? ''] ?? '' },
-      { header: 'Scheduled for', width: 14, value: (r) => (r.scheduled_date ? new Date(`${r.scheduled_date}T00:00:00Z`) : null) },
+      { header: 'Visit date', width: 14, value: (r) => (r.scheduled_date ? new Date(`${r.scheduled_date}T00:00:00Z`) : null) },
       { header: 'Time', width: 8, value: (r) => r.scheduled_time ?? '' },
       { header: 'Technician', width: 20, value: (r) => r.technician ?? '' },
     );

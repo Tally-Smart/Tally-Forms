@@ -1,47 +1,42 @@
-import { companyOf, DEFAULT_COMPANY } from '../companies.js';
+import { DEFAULT_COMPANY } from '../companies.js';
 import { z } from 'zod';
-import { one, query, tx } from '../db.js';
+import { one, query, tx, type Queryable } from '../db.js';
+import { HttpError } from '../lib/errors.js';
 import { callout } from '../forms/callout.js';
-import { displayValue, normalizeSubmission, searchText } from '../forms/validate.js';
+import { normalizeSubmission, searchText } from '../forms/validate.js';
 import type { FormData } from '../forms/types.js';
-import { esc } from '../lib/html.js';
-import { mailConfigured, sendMail } from '../lib/mailer.js';
-import { nextReference, withUniqueRetry, getSubmission, processSubmission, type SubmissionRow } from '../lib/submissions.js';
+import { nextReference, withUniqueRetry, processSubmission } from '../lib/submissions.js';
 import { imageInfo } from '../site-report/image.js';
 
 // Callouts: a client logs a service ticket from the public link. It is saved as a normal
-// submission (reference, PDF, Excel, email to the people set for the form) and gets a tracker:
-// New -> Scheduled -> In progress -> Completed, or Cancelled. The client is emailed when the
-// callout is received, when it is scheduled and when it is completed.
+// submission (reference, PDF, Excel, email to the people set for the form), like Sign-off & Handover,
+// and gets a Tasks-style status: New -> Acknowledged -> Scheduled -> In progress -> Completed.
+// The client is never emailed (Jandre, 2026-12-14). Visit details and internal notes are optional.
 
 export const STATUSES = {
   new: 'New',
+  acknowledged: 'Acknowledged',
   scheduled: 'Scheduled',
   in_progress: 'In progress',
   completed: 'Completed',
-  cancelled: 'Cancelled',
 } as const;
 export type Status = keyof typeof STATUSES;
 export const STATUS_KEYS = Object.keys(STATUSES) as Status[];
-export const OPEN_STATUSES: Status[] = ['new', 'scheduled', 'in_progress'];
+/** The status buttons on a callout. New is only the starting state. */
+export const BUTTON_STATUSES: Status[] = ['acknowledged', 'scheduled', 'in_progress', 'completed'];
+export const OPEN_STATUSES: Status[] = ['new', 'acknowledged', 'scheduled', 'in_progress'];
 
 /** Pill colour for each status (classes from admin.css). */
 export const STATUS_TONE: Record<Status, string> = {
   new: 'new',
-  scheduled: 'wait',
+  acknowledged: 'wait',
+  scheduled: 'sched',
   in_progress: 'warn',
   completed: 'ok',
-  cancelled: 'bad',
 };
 
 export const MAX_PHOTOS = 6;
 export const MAX_PHOTO_BYTES = 4_000_000;
-
-type Log = { error: (o: unknown, m?: string) => void };
-let log: Log = { error: (o, m) => console.error(m ?? '', o) };
-export function setCalloutLogger(l: Log) {
-  log = l;
-}
 
 export interface Photo {
   name: string;
@@ -123,141 +118,154 @@ export async function createCallout(data: FormData, photos: Photo[], meta: { ip:
   );
 }
 
-/** After a callout is saved: PDF, email to the people set for the form, Excel, and the client's confirmation. Never throws. */
+/** After a callout is saved: PDF, email to the people set for the form and Excel, like any form. Never throws. */
 export async function processCallout(id: string): Promise<void> {
   await processSubmission(id);
-  const sub = await getSubmission(id);
-  if (!sub) return;
-  const result = await emailClient(sub, 'received', null, '');
-  await query(`UPDATE callout_events SET client_email = $2 WHERE id = (SELECT min(id) FROM callout_events WHERE submission_id = $1)`, [id, result]).catch((e) =>
-    log.error(e, 'Could not record the client email'),
-  );
 }
 
-export const trackerSchema = z
-  .object({
-    status: z.enum(STATUS_KEYS as [Status, ...Status[]], { message: 'Choose a status' }),
-    scheduled_date: z.string().trim().regex(/^(\d{4}-\d{2}-\d{2})?$/, 'must be a date').optional().default(''),
-    scheduled_time: z.string().trim().regex(/^(([01]\d|2[0-3]):[0-5]\d)?$/, 'must be a time like 09:30').optional().default(''),
-    technician: z.string().trim().max(120).optional().default(''),
-    note: z.string().trim().max(5000).optional().default(''),
-    client_message: z.string().trim().max(2000).optional().default(''),
-    // Checkbox: "on" when ticked, missing when not.
-    notify_client: z.string().optional(),
-  })
-  .refine((v) => v.status !== 'scheduled' || v.scheduled_date, { message: 'Choose the date the callout is scheduled for', path: ['scheduled_date'] });
-export type TrackerInput = z.infer<typeof trackerSchema>;
+export const statusSchema = z.object({
+  status: z.enum(BUTTON_STATUSES as [Status, ...Status[]], { message: 'Choose a status' }),
+});
 
-/** Which client email (if any) a tracker change calls for. */
-export function clientEmailFor(before: CalloutRow, next: TrackerInput): 'scheduled' | 'rescheduled' | 'completed' | null {
-  if (!next.notify_client) return null;
-  if (next.status === 'completed' && before.status !== 'completed') return 'completed';
-  if (next.status === 'scheduled') {
-    if (before.status !== 'scheduled') return 'scheduled';
-    const moved = (before.scheduled_date ?? '') !== next.scheduled_date || before.scheduled_time !== next.scheduled_time || before.technician !== next.technician;
-    return moved ? 'rescheduled' : null;
+export const detailsSchema = z.object({
+  scheduled_date: z.string().trim().regex(/^(\d{4}-\d{2}-\d{2})?$/, 'must be a date').optional().default(''),
+  scheduled_time: z.string().trim().regex(/^(([01]\d|2[0-3]):[0-5]\d)?$/, 'must be a time like 09:30').optional().default(''),
+  technician: z.string().trim().max(120).optional().default(''),
+});
+export type DetailsInput = z.infer<typeof detailsSchema>;
+
+export const entrySchema = z.object({
+  kind: z.enum(['update', 'message']),
+  body: z.string().trim().min(1, 'Write something first').max(5000, 'Keep it under 5000 characters'),
+});
+export const memberSchema = z.object({ user_id: z.string().trim().regex(/^[0-9a-f-]{36}$/i, 'Choose a person') });
+
+export interface Me {
+  id: string;
+  name: string;
+}
+
+/** One line on a callout: a status change, a progress update, a discussion message or an event (people, visit details). */
+export interface CalloutEntry {
+  id: string;
+  at: Date;
+  kind: 'status' | 'update' | 'message' | 'event';
+  author_id: string | null;
+  user_name: string;
+  status: string;
+  note: string;
+  client_message: string;
+  client_email: string;
+}
+
+export async function entries(subId: string): Promise<CalloutEntry[]> {
+  return (
+    await query<CalloutEntry>(
+      'SELECT id::text, at, kind, author_id, user_name, status, note, client_message, client_email FROM callout_events WHERE submission_id = $1 ORDER BY at, id',
+      [subId],
+    )
+  ).rows;
+}
+
+async function addEvent(subId: string, me: Me, kind: CalloutEntry['kind'], status: string, note: string, db?: Queryable) {
+  await query('INSERT INTO callout_events (submission_id, author_id, user_name, kind, status, note) VALUES ($1, $2, $3, $4, $5, $6)', [subId, me.id, me.name, kind, status, note], db);
+  await query('UPDATE callouts SET updated_at = now() WHERE submission_id = $1', [subId], db);
+}
+
+/** Set the status (one tap, like Tasks) and record it in the history. Returns null when it was already that status. */
+export async function setStatus(subId: string, before: CalloutRow, status: Status, me: Me): Promise<CalloutRow | null> {
+  if (before.status === status) return null;
+  return tx(async (c) => {
+    const row = (
+      await c.query<CalloutRow>(`UPDATE callouts SET status = $2, status_changed_at = now() WHERE submission_id = $1 RETURNING ${CALLOUT_COLS}`, [subId, status])
+    ).rows[0];
+    await addEvent(subId, me, 'status', status, '', c);
+    return row;
+  });
+}
+
+/** A progress update or a discussion message. */
+export async function addEntry(subId: string, before: CalloutRow, me: Me, kind: 'update' | 'message', body: string): Promise<void> {
+  await addEvent(subId, me, kind, before.status, body);
+}
+
+/** What changed in the visit details, in words, for the history and the audit log. */
+export function detailChanges(before: Pick<CalloutRow, 'scheduled_date' | 'scheduled_time' | 'technician'>, next: DetailsInput): string[] {
+  const out: string[] = [];
+  if ((before.scheduled_date ?? '') !== next.scheduled_date || (next.scheduled_date && before.scheduled_time !== next.scheduled_time)) {
+    out.push(next.scheduled_date ? `Visit set for ${fmtSchedule(next)}` : 'Visit date removed');
   }
-  return null;
+  if (before.technician !== next.technician) out.push(next.technician ? `Technician: ${next.technician}` : 'Technician removed');
+  return out;
 }
 
-/** Update the tracker, record it in the history and email the client when the change calls for it. */
-export async function updateTracker(sub: SubmissionRow, before: CalloutRow, next: TrackerInput, userName: string): Promise<{ row: CalloutRow; clientEmail: string }> {
-  const keepSchedule = next.status !== 'new';
-  const date = keepSchedule && next.scheduled_date ? next.scheduled_date : null;
-  const time = keepSchedule ? next.scheduled_time : '';
-  const tech = keepSchedule ? next.technician : '';
-  const row = (await one<CalloutRow>(
-    `UPDATE callouts SET status = $2, scheduled_date = $3, scheduled_time = $4, technician = $5, updated_at = now(),
-            status_changed_at = CASE WHEN status <> $2 THEN now() ELSE status_changed_at END
-      WHERE submission_id = $1 RETURNING ${CALLOUT_COLS}`,
-    [sub.id, next.status, date, time, tech],
-  ))!;
-  const kind = clientEmailFor(before, { ...next, scheduled_date: date ?? '', scheduled_time: time, technician: tech });
-  const clientEmail = kind ? await emailClient(sub, kind, row, next.client_message) : '';
-  await query(
-    `INSERT INTO callout_events (submission_id, user_name, status, note, client_message, client_email) VALUES ($1, $2, $3, $4, $5, $6)`,
-    [sub.id, userName, next.status, next.note, kind ? next.client_message : '', clientEmail],
-  );
-  return { row, clientEmail };
+/** Save the optional visit details. Returns what changed (empty: nothing saved). */
+export async function saveDetails(subId: string, before: CalloutRow, next: DetailsInput, me: Me): Promise<string[]> {
+  const changes = detailChanges(before, next);
+  if (!changes.length) return changes;
+  await tx(async (c) => {
+    await c.query(`UPDATE callouts SET scheduled_date = $2, scheduled_time = $3, technician = $4 WHERE submission_id = $1`, [
+      subId, next.scheduled_date || null, next.scheduled_date ? next.scheduled_time : '', next.technician,
+    ]);
+    await addEvent(subId, me, 'event', before.status, `${me.name}: ${changes.join(', ')}`, c);
+  });
+  return changes;
 }
 
-// ------------------------------------------------------------------ client emails
+// ------------------------------------------------------------------ people on a callout
+
+export interface Member {
+  user_id: string;
+  name: string;
+  technician: boolean;
+  added_by: string;
+  added_at: Date;
+}
+
+export async function members(subId: string): Promise<Member[]> {
+  return (
+    await query<Member>(
+      `SELECT m.user_id, u.name, u.role = 'technician' AS technician, m.added_by, m.added_at
+         FROM callout_members m JOIN users u ON u.id = m.user_id WHERE m.submission_id = $1 ORDER BY m.added_at`,
+      [subId],
+    )
+  ).rows;
+}
+
+/** Everyone who can be added: active office users and subcontractors. */
+export async function people(): Promise<{ id: string; name: string; technician: boolean }[]> {
+  return (await query<{ id: string; name: string; technician: boolean }>(`SELECT id, name, role = 'technician' AS technician FROM users WHERE active ORDER BY role = 'technician', lower(name)`)).rows;
+}
+
+/** Subcontractors only see callouts they were added to. */
+export async function isMember(subId: string, userId: string): Promise<boolean> {
+  return !!(await one('SELECT 1 FROM callout_members WHERE submission_id = $1 AND user_id = $2', [subId, userId]));
+}
+
+export async function addMember(subId: string, before: CalloutRow, userId: string, me: Me): Promise<string> {
+  return tx(async (c) => {
+    const u = await one<{ name: string; technician: boolean }>(`SELECT name, role = 'technician' AS technician FROM users WHERE id = $1 AND active`, [userId], c);
+    if (!u) throw new HttpError(400, 'That person can’t be added (not an active user)');
+    const r = await c.query('INSERT INTO callout_members (submission_id, user_id, added_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [subId, userId, me.name]);
+    if (!r.rowCount) throw new HttpError(400, `${u.name} is already on this callout`);
+    await addEvent(subId, me, 'event', before.status, `${me.name} added ${u.name}${u.technician ? ' (subcontractor)' : ''}`, c);
+    return u.name;
+  });
+}
+
+export async function removeMember(subId: string, before: CalloutRow, userId: string, me: Me): Promise<string | null> {
+  return tx(async (c) => {
+    const u = await one<{ name: string }>(
+      `DELETE FROM callout_members m USING users u WHERE m.submission_id = $1 AND m.user_id = $2 AND u.id = m.user_id RETURNING u.name`,
+      [subId, userId], c,
+    );
+    if (u) await addEvent(subId, me, 'event', before.status, `${me.name} removed ${u.name}`, c);
+    return u?.name ?? null;
+  });
+}
 
 export function fmtSchedule(row: Pick<CalloutRow, 'scheduled_date' | 'scheduled_time'>): string {
   if (!row.scheduled_date) return '';
   const day = new Date(`${row.scheduled_date}T00:00:00Z`).toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   return row.scheduled_time ? `${day} at ${row.scheduled_time}` : day;
-}
-
-type ClientMailKind = 'received' | 'scheduled' | 'rescheduled' | 'completed';
-
-/** The client's email for a stage. Exported for tests. */
-export function clientMail(sub: Pick<SubmissionRow, 'reference' | 'data'> & { company?: string }, kind: ClientMailKind, row: Pick<CalloutRow, 'scheduled_date' | 'scheduled_time' | 'technician'> | null, message: string) {
-  const d = sub.data;
-  const co = companyOf(sub.company);
-  const name = String(d.contact_name ?? '').split(/\s+/)[0] || 'there';
-  const site = [d.site_name, d.company].filter(Boolean).join(', ');
-  const when = row ? fmtSchedule(row) : '';
-  const head: Record<ClientMailKind, { subject: string; title: string; intro: string }> = {
-    received: {
-      subject: `Callout received – ${sub.reference}`,
-      title: 'Callout received',
-      intro: `Thank you, we have received your callout and logged it as ${sub.reference}. We will email you again once a technician has been scheduled.`,
-    },
-    scheduled: {
-      subject: `Callout scheduled – ${sub.reference}`,
-      title: 'Callout scheduled',
-      intro: `Your callout ${sub.reference} has been scheduled.`,
-    },
-    rescheduled: {
-      subject: `Callout rescheduled – ${sub.reference}`,
-      title: 'Callout rescheduled',
-      intro: `The visit for your callout ${sub.reference} has changed. Here are the new details.`,
-    },
-    completed: {
-      subject: `Callout completed – ${sub.reference}`,
-      title: 'Callout completed',
-      intro: `Your callout ${sub.reference} has been completed. If the problem comes back, please log a new callout and mention this reference.`,
-    },
-  };
-  const h = head[kind];
-  const lines: [string, string][] = [
-    ['Reference', sub.reference],
-    ['Site', site],
-    ['System', displayValue('text', d.system_type)],
-    ['Urgency', displayValue('text', d.urgency)],
-  ];
-  if ((kind === 'scheduled' || kind === 'rescheduled') && when) lines.push(['Scheduled for', when]);
-  if ((kind === 'scheduled' || kind === 'rescheduled') && row?.technician) lines.push(['Technician', row.technician]);
-  if (kind === 'received') lines.push(["What's wrong", displayValue('textarea', d.fault_description)]);
-  const shown = lines.filter(([, v]) => v);
-  const text = `Hi ${name},\n\n${h.intro}\n\n${shown.map(([k, v]) => `${k}: ${v}`).join('\n')}${message ? `\n\n${message}` : ''}\n\nKind regards\n${co.emailSignOff.name}\n${co.emailSignOff.website}\n`;
-  const htmlBody = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#18181B;max-width:600px">
-    <div style="background:${co.theme.head};color:#fff;padding:14px 18px;border-bottom:5px solid ${co.theme.accent}">
-      <div style="color:${co.theme.kicker};font-size:11px;letter-spacing:4px;font-weight:bold">${esc(co.name.toUpperCase())}</div>
-      <div style="font-size:20px;font-weight:bold;text-transform:uppercase">${esc(h.title)}</div>
-      <div style="color:#A1A1AA;font-size:12px">NO. ${esc(sub.reference)}</div></div>
-    <p>Hi ${esc(name)},</p>
-    <p>${esc(h.intro)}</p>
-    <table style="border-collapse:collapse">${shown
-      .map(([k, v]) => `<tr><td style="padding:3px 14px 3px 0;color:#6B6B74;font-size:12px;text-transform:uppercase;vertical-align:top">${esc(k)}</td><td style="padding:3px 0;font-weight:bold;white-space:pre-wrap">${esc(v)}</td></tr>`)
-      .join('')}</table>
-    ${message ? `<p style="white-space:pre-wrap;border-left:4px solid ${co.theme.accent};padding:6px 12px;background:#F6F6F7">${esc(message)}</p>` : ''}
-    <p>Kind regards<br><b>${esc(co.emailSignOff.name)}</b><br><a href="https://${esc(co.emailSignOff.website)}" style="color:${co.theme.accent}">${esc(co.emailSignOff.website)}</a></p></div>`;
-  return { subject: h.subject, text, html: htmlBody };
-}
-
-/** Email the client. Returns sent / failed / not_configured / no_address. Never throws. */
-export async function emailClient(sub: SubmissionRow, kind: ClientMailKind, row: CalloutRow | null, message: string): Promise<string> {
-  const to = String(sub.data.contact_email ?? '').trim();
-  if (!to) return 'no_address';
-  if (!mailConfigured()) return 'not_configured';
-  try {
-    const m = clientMail(sub, kind, row, message);
-    await sendMail({ to: [to], ...m });
-    return 'sent';
-  } catch (e) {
-    log.error(e, `Client email (${kind}) for ${sub.reference} failed`);
-    return 'failed';
-  }
 }
