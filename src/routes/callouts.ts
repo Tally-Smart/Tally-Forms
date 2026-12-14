@@ -305,10 +305,6 @@ export default async function calloutRoutes(app: FastifyInstance) {
             <h3>Updates</h3>
             ${updatesBlock}
           </section>
-          <section class="card" id="jobcards">
-            <h2>Job card</h2>
-            ${jobcardBlock}
-          </section>
           <section class="card">
             <h2>The problem</h2>
             <div class="co-grid">
@@ -365,7 +361,11 @@ export default async function calloutRoutes(app: FastifyInstance) {
             })}</ol>
           </section>
         </aside>
-      </div>`;
+      </div>
+      <section class="card co-last" id="jobcards">
+        <h2>Job card <small class="muted">· last step</small></h2>
+        ${jobcardBlock}
+      </section>`;
     return sendPage(reply, adminPage({ title: `${sub.reference} · ${v('company')}`, kicker: `Callouts · ${companyOf(sub.company).name}`, active: 'callouts', user, body, scripts: office ? ['/assets/callouts.js'] : [] }));
   });
 
