@@ -14,8 +14,7 @@ import {
   OPEN_STATUSES, STATUSES, STATUS_KEYS, STATUS_TONE, fmtSchedule, getCallout, trackerSchema, updateTracker,
   type CalloutRow, type Status,
 } from '../callouts/model.js';
-import { adminPage, badge, fmtDateTime, formTabs, icon, statCard, companyPill } from '../views/layout.js';
-import { FORMS } from '../forms/registry.js';
+import { adminPage, badge, fmtDateTime, icon, statCard, companyPill } from '../views/layout.js';
 import { pageUser, sendPage } from '../lib/pages.js';
 
 // Callouts tracker in the backend: the list of service tickets clients logged, and one ticket
@@ -119,7 +118,6 @@ export default async function calloutRoutes(app: FastifyInstance) {
     const viewCount: Record<View, number> = { open: c.open, completed: c.completed, cancelled: c.cancelled, all: c.total };
     const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
     const qs = (o: Record<string, string>) => `?${new URLSearchParams({ view, urgency, co: grp, q, from: dFrom, to: dTo, ...o })}`;
-    const formCounts = new Map((await query<{ form_slug: string; n: number }>('SELECT form_slug, count(*)::int AS n FROM submissions GROUP BY form_slug')).rows.map((x) => [x.form_slug, x.n]));
     const whole = Math.max(c.total, 1);
     const recipients = await getRecipients(callout.slug);
 
@@ -130,7 +128,6 @@ export default async function calloutRoutes(app: FastifyInstance) {
         ${statCard({ value: c.scheduled, label: 'Scheduled', sub: 'technician booked', part: c.scheduled, whole: Math.max(c.open, 1), tone: 'amber' })}
         ${statCard({ value: c.done30, label: 'Completed', sub: 'in the last 30 days', part: c.done30, whole, tone: 'green' })}
       </div>
-      ${formTabs(FORMS, callout.slug, formCounts)}
       <p class="hint">Callouts clients log from the public links, one per group company (${COMPANIES.map((g, i) => html`${i ? ', ' : ''}<a href="${formPath(g.id, callout.slug)}" target="_blank" rel="noopener">${g.name}</a>`)}).
         ${recipients.length ? html`New callouts are emailed to ${recipients.join(', ')}.` : html`<b>No one is notified of new callouts yet:</b> ${can(user, 'form_settings') ? html`add people under <a href="/admin/form-settings">Manager portal › Form settings</a>.` : 'ask the manager to add people under Manager portal › Form settings.'}`}
         The client is emailed when the callout is received, scheduled and completed.</p>
@@ -174,7 +171,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
             : html`<tr><td colspan="10" class="empty">No ${view === 'all' ? '' : VIEWS[view].label.toLowerCase() + ' '}callouts${filtered ? ' match your search' : ' yet'}.</td></tr>`
         }</tbody></table></div>
       ${pages > 1 ? html`<div class="pager">${page > 1 ? html`<a class="btn btn-ghost" href="${qs({ page: String(page - 1) })}">← Previous</a>` : ''}<span>Page ${page} of ${pages}</span>${page < pages ? html`<a class="btn btn-ghost" href="${qs({ page: String(page + 1) })}">Next →</a>` : ''}</div>` : ''}`;
-    return sendPage(reply, adminPage({ title: 'Submissions', active: 'submissions', user, body, scripts: SCRIPTS }));
+    return sendPage(reply, adminPage({ title: 'Callouts', active: 'callouts', user, body, scripts: SCRIPTS }));
   });
 
   // ------------------------------------------------------------------ one callout
@@ -280,7 +277,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
           </section>
         </aside>
       </div>`;
-    return sendPage(reply, adminPage({ title: `${sub.reference} · ${v('company')}`, kicker: `Submissions › Callout · ${companyOf(sub.company).name}`, active: 'submissions', user, body, scripts: SCRIPTS }));
+    return sendPage(reply, adminPage({ title: `${sub.reference} · ${v('company')}`, kicker: `Callouts · ${companyOf(sub.company).name}`, active: 'callouts', user, body, scripts: SCRIPTS }));
   });
 
   app.get<{ Params: { id: string; fid: string } }>('/admin/callouts/:id/photos/:fid', async (req, reply) => {
