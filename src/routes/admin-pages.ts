@@ -148,7 +148,7 @@ export default async function adminPages(app: FastifyInstance) {
     const user = pageUser(req, reply);
     if (!user) return;
     const def = getForm(req.query.form ?? '') ?? FORMS[0];
-    // Callouts live in the Callout sub-tab, which is the callouts tracker (statuses, scheduling, client emails).
+    // Callouts have their own top tab, the callouts tracker (statuses, scheduling, client emails).
     if (def.kind === 'callout') return reply.redirect(`/admin/callouts${req.query.q ? `?q=${encodeURIComponent(req.query.q)}` : ''}`);
     const q = (req.query.q ?? '').trim().slice(0, 100);
     const from = /^\d{4}-\d{2}-\d{2}$/.test(req.query.from ?? '') ? req.query.from! : '';
@@ -370,7 +370,7 @@ export default async function adminPages(app: FastifyInstance) {
         ${techBox}
       </div>
       <iframe class="docframe" src="/admin/submissions/${sub.id}/document" title="${def.title} ${sub.reference}"></iframe>`;
-    return sendPage(reply, adminPage({ title: `${sub.reference} · ${submissionTitle(def, sub.data)}`, kicker: `${companyOf(sub.company).name} · ${def.title}`, active: 'submissions', user, body }));
+    return sendPage(reply, adminPage({ title: `${sub.reference} · ${submissionTitle(def, sub.data)}`, kicker: `${companyOf(sub.company).name} · ${def.title}`, active: def.kind === 'callout' ? 'callouts' : 'submissions', user, body }));
   });
 
   app.get<{ Params: { id: string } }>('/admin/submissions/:id/edit', async (req, reply) => {
