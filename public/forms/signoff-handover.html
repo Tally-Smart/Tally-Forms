@@ -58,7 +58,13 @@
           <div class="td field"><span class="lbl">Time out<span class="req">*</span></span><input class="input" id="tout" type="time" name="time_departure" required aria-label="Time on departure"><div class="err">Enter departure time.</div></div>
           <div class="td"><span class="lbl">Hours on site</span><div class="out empty" id="hours">Auto</div></div>
         </div>
-        <p class="foot-note">Km's travelled is the total to and from site. Hours are worked out from time in and time out.</p>
+        <div class="workdays" id="workdays" hidden>
+          <div class="wd-title">Extra work days</div>
+          <div class="wd-rows"></div>
+          <div class="wd-total">Total hours on site <b>—</b><span></span></div>
+        </div>
+        <button type="button" class="btn btn-ghost wd-add" id="wdAdd"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/></svg> Add work days</button>
+        <p class="foot-note">Km's travelled is the total to and from site. Time in and time out are for the handover day. Worked more days on this job? Use Add work days to pick them on a calendar and fill in the times for each day.</p>
       </section>
 
       <!-- 03 -->
@@ -139,6 +145,7 @@
 
 <!--FORM_CONFIG-->
 <script src="/assets/tally-forms.js"></script>
+<script src="/assets/work-days.js"></script>
 <script>
 (function(){
   const $ = id => document.getElementById(id);
@@ -153,7 +160,8 @@
   }
   $('tin').addEventListener('input', hours); $('tout').addEventListener('input', hours);
   $('form').addEventListener('change', hours);
-  TallyForms.init({ form: '#form', key: 'signoff-handover', prefix: 'SO', refInHeader: false, talq: 'digits' });
+  const workDays = TallyWorkDays.setup({ box: '#workdays', add: '#wdAdd', handover: '#hdate', timeIn: '#tin', timeOut: '#tout' });
+  TallyForms.init({ form: '#form', key: 'signoff-handover', prefix: 'SO', refInHeader: false, talq: 'digits', beforeRestore: d => workDays.restore(d) });
   document.querySelector('[data-tbc]').addEventListener('click', () => {
     const t = $('ts'); t.value = 'TBC';
     t.dispatchEvent(new Event('input', { bubbles: true })); t.dispatchEvent(new Event('change', { bubbles: true }));

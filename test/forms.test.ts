@@ -244,3 +244,69 @@ test('a document waiting for review carries the DRAFT watermark; a final one doe
   assert.match(documentHtml(signoffHandover, { ...base, status: 'review' }), /class="wm">DRAFT</);
   assert.doesNotMatch(documentHtml(signoffHandover, { ...base, status: 'final' }), /class="wm"/);
 });
+
+test('sign-off: extra work days, each with its hours, and the total adds up', () => {
+  const { data, errors } = normalizeSubmission(signoffHandover, {
+    ...goodSignoff, // handover day 08:15-13:40 = 5h 25m
+    wd_1_work_date: '2026-12-05', wd_1_time_in: '07:00', wd_1_time_out: '15:30',
+    wd_2_work_date: '2026-12-06', wd_2_time_in: '08:00', wd_2_time_out: '12:00',
+  });
+  assert.deepEqual(errors, []);
+  const days = data.work_days as Record<string, unknown>[];
+  assert.equal(days.length, 2);
+  assert.equal(days[0].hours, '8h 30m');
+  assert.equal(days[1].hours, '4h 00m');
+  assert.equal(data.hours_on_site, '17h 55m');
+  // Without extra days, hours on site is the handover day's, as before.
+  assert.equal(normalizeSubmission(signoffHandover, goodSignoff).data.hours_on_site, '5h 25m');
+});
+
+test('sign-off: work days need times, no repeats and not the handover date', () => {
+  const { errors } = normalizeSubmission(signoffHandover, {
+    ...goodSignoff,
+    wd_1_work_date: '2026-12-05',
+    wd_2_work_date: '2026-12-05', wd_2_time_in: '07:00', wd_2_time_out: '09:00',
+    wd_3_work_date: '2026-12-08', wd_3_time_in: '07:00', wd_3_time_out: '09:00',
+  });
+  assert.ok(errors.includes('Work day 1: Time in is required'));
+  assert.ok(errors.some((e) => e.startsWith('Work day 2: that date is already listed')));
+  assert.ok(errors.some((e) => e.startsWith('Work day 3 is the handover action date')));
+});
+
+test('sign-off review: the project manager adds and removes work days', () => {
+  const current = normalizeSubmission(signoffHandover, { ...goodSignoff, wd_1_work_date: '2026-12-05', wd_1_time_in: '07:00', wd_1_time_out: '15:30' }).data;
+  // Editing other fields only keeps the work days.
+  assert.equal((mergeEdits(signoffHandover, current, { client: 'Beta' }).data.work_days as unknown[]).length, 1);
+  // Rows sent with the marker replace them: one removed, two added (row numbers may have gaps).
+  const { data, errors } = mergeEdits(signoffHandover, current, {
+    wd__rows: '1',
+    wd_2_work_date: '2026-12-03', wd_2_time_in: '09:00', wd_2_time_out: '10:00',
+    wd_7_work_date: '2026-12-04', wd_7_time_in: '09:00', wd_7_time_out: '11:00',
+  });
+  assert.deepEqual(errors, []);
+  assert.deepEqual((data.work_days as Record<string, unknown>[]).map((w) => w.work_date), ['2026-12-03', '2026-12-04']);
+  assert.equal(data.hours_on_site, '8h 25m');
+  assert.ok(changedFields(signoffHandover, current, data).includes('Extra work days'));
+  // Removing every row.
+  assert.deepEqual(mergeEdits(signoffHandover, current, { wd__rows: '1' }).data.work_days, []);
+});
+
+test('sign-off PDF and Excel show every work day', () => {
+  const { data } = normalizeSubmission(signoffHandover, { ...goodSignoff, wd_1_work_date: '2026-12-05', wd_1_time_in: '07:00', wd_1_time_out: '15:30' });
+  const doc = documentHtml(signoffHandover, { reference: 'SO-1', created_at: new Date(), data });
+  assert.ok(doc.includes('Days on site'));
+  assert.ok(doc.includes('Handover day'));
+  assert.ok(doc.includes('8h 30m'));
+  assert.ok(doc.includes('13h 55m'));
+  const days = doc.slice(doc.indexOf('tbl days'));
+  assert.ok(days.indexOf('05 Dec 2026') < days.indexOf('08 Dec 2026')); // date order
+  const single = documentHtml(signoffHandover, { reference: 'SO-1', created_at: new Date(), data: normalizeSubmission(signoffHandover, goodSignoff).data });
+  assert.ok(!single.includes('Days on site'));
+  const wb = buildWorkbook([{ id: '00000000-0000-0000-0000-000000000001', form_slug: 'signoff-handover', reference: 'SO-1', created_at: new Date(), data, email_status: 'sent' }]);
+  const ws = wb.getWorksheet('Sign-off & Handover')!;
+  const head = (ws.getRow(1).values as unknown[]).map(String);
+  const at = (h: string) => head.indexOf(h);
+  assert.equal(ws.getRow(2).getCell(at('Extra work days (count)')).value, 1);
+  assert.equal(ws.getRow(2).getCell(at('Extra work days: Hours')).value, '8h 30m');
+  assert.equal(ws.getRow(2).getCell(at('Hours on site')).value, '13h 55m');
+});

@@ -5,6 +5,7 @@ import { displayValue } from '../forms/validate.js';
 import type { FieldDef, FormData, FormDef, Signature } from '../forms/types.js';
 import { html, raw, type Raw } from '../lib/html.js';
 import { companyOf, companyText } from '../companies.js';
+import { hoursOnSite as hoursOf } from '../forms/signoff-handover.js';
 
 // The submitted form as a job-card style document. Used for the PDF and the backend view.
 
@@ -72,6 +73,8 @@ body{margin:0;font-family:"Inter","Liberation Sans",Arial,sans-serif;font-size:1
 .tbl td:first-child{border-left:0}
 .tbl tr{break-inside:avoid}
 .tbl td.num{width:34px;text-align:center;color:#6B6B74}
+.tbl.days{margin-top:8px}
+.day-tag{font-size:6.8pt;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);margin-left:6px}
 .panels{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch}
 .panel{border:1px solid #D9D9DE;break-inside:avoid;display:flex;flex-direction:column}
 /* Same height side by side, signatures level: the cell above the signature takes up the slack. */
@@ -156,6 +159,32 @@ function photoGrid(photos: DocPhoto[]): Raw {
   )}</div>`;
 }
 
+/**
+ * Travel & time when the job ran over more than one day: km's and the total first, then one row per
+ * day (the handover day from Time in / Time out, plus each extra work day), in date order.
+ */
+function workDaysTable(def: FormDef, d: FormData, fields: FieldDef[], computed: NonNullable<FormDef['computed']>): Raw {
+  const rep = def.repeat!;
+  const items = (d[rep.name] as Record<string, unknown>[]) ?? [];
+  const times = fields.filter((f) => f.type === 'time');
+  const dateField = def.fields.find((f) => f.type === 'date'); // the handover action date
+  const days = [
+    { date: dateField ? String(d[dateField.name] ?? '') : '', tin: d[times[0]?.name ?? ''], tout: d[times[1]?.name ?? ''], hours: hoursOf(d[times[0]?.name ?? ''], d[times[1]?.name ?? '']), main: true },
+    ...items.map((it) => ({ date: String(it.work_date ?? ''), tin: it.time_in, tout: it.time_out, hours: it.hours, main: false })),
+  ].sort((a, b) => a.date.localeCompare(b.date));
+  const others = fields.filter((f) => f.type !== 'time');
+  const top = [
+    ...others.map((f) => ({ label: f.label, value: displayValue(f.type, d[f.name]) + (f.name.startsWith('km') && d[f.name] !== '' ? ' km' : '') })),
+    { label: 'Days on site', value: String(days.length) },
+    ...computed.map((c) => ({ label: `Total ${c.label.toLowerCase()}`, value: displayValue('computed', d[c.name]) })),
+  ];
+  const dash = raw('<span class="val empty">—</span>');
+  return html`<table class="tbl"><tr>${top.map((c) => html`<th>${c.label}</th>`)}</tr><tr>${top.map((c) => html`<td>${c.value || dash}</td>`)}</tr></table>
+    <table class="tbl days"><tr><th>#</th><th>Date</th><th>Time in</th><th>Time out</th><th>Hours</th></tr>${days.map(
+      (w, n) => html`<tr><td class="num">${String(n + 1).padStart(2, '0')}</td><td>${displayValue('date', w.date) || dash}${w.main ? html` <span class="day-tag">Handover day</span>` : ''}</td><td>${displayValue('time', w.tin) || dash}</td><td>${displayValue('time', w.tout) || dash}</td><td>${displayValue('computed', w.hours) || dash}</td></tr>`,
+    )}</table>`;
+}
+
 export function documentHtml(def: FormDef, sub: DocSubmission, opts: { photos?: DocPhoto[] } = {}): string {
   const d = sub.data;
   const submitted = sub.created_at.toLocaleString('en-ZA', {
@@ -169,6 +198,8 @@ export function documentHtml(def: FormDef, sub: DocSubmission, opts: { photos?: 
 
     if (opts.photos && s.id === 'photos') {
       body = photoGrid(opts.photos);
+    } else if (s.layout === 'table' && def.repeat?.section === s.id && ((d[def.repeat.name] as unknown[]) ?? []).length) {
+      body = workDaysTable(def, d, fields, computed);
     } else if (s.layout === 'table') {
       const cols = [
         ...fields.map((f) => ({ label: f.label, value: displayValue(f.type, d[f.name]) + (f.name.startsWith('km') && d[f.name] !== '' ? ' km' : '') })),

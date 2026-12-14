@@ -118,19 +118,39 @@ function reviewFields(def: FormDef, data: FormData) {
     const rep = def.repeat;
     if (!rep || rep.section !== s.id) return '';
     const items = (data[rep.name] as Record<string, unknown>[]) ?? [];
-    if (!items.length) return html`<p class="muted">No ${rep.label.toLowerCase()} listed.</p>`;
-    return html`<div class="table-wrap"><table class="grid review-rows"><thead><tr><th>#</th>${rep.fields.map((f) => html`<th>${f.label}</th>`)}</tr></thead><tbody>${items.map(
-      (it, i) => html`<tr><td>${String(i + 1).padStart(2, '0')}</td>${rep.fields.map((f) =>
-        f.type === 'signature'
-          ? html`<td><div class="sig-view small">${sigView(it[f.name])}</div></td>`
-          : html`<td><input name="${rep.prefix}_${i + 1}_${f.name}" value="${it[f.name] == null ? '' : String(it[f.name])}"></td>`,
-      )}</tr>`,
-    )}</tbody></table></div>`;
+    const inputType = (t: FieldDef['type']) => (t === 'date' || t === 'time' || t === 'number' || t === 'email' ? t : 'text');
+    const cellInput = (f: (typeof rep.fields)[number], n: number | string, v: unknown) =>
+      html`<input name="${rep.prefix}_${n}_${f.name}" type="${inputType(f.type)}" value="${v == null ? '' : String(v)}"${f.required && rep.editable ? raw(' required') : ''}>`;
+    if (!rep.editable) {
+      if (!items.length) return html`<p class="muted">No ${rep.label.toLowerCase()} listed.</p>`;
+      return html`<div class="table-wrap"><table class="grid review-rows"><thead><tr><th>#</th>${rep.fields.map((f) => html`<th>${f.label}</th>`)}</tr></thead><tbody>${items.map(
+        (it, i) => html`<tr><td>${String(i + 1).padStart(2, '0')}</td>${rep.fields.map((f) =>
+          f.type === 'signature' ? html`<td><div class="sig-view small">${sigView(it[f.name])}</div></td>` : html`<td>${cellInput(f, i + 1, it[f.name])}</td>`,
+        )}</tr>`,
+      )}</tbody></table></div>`;
+    }
+    // Editable rows (work days): the project manager can add and remove days. Rows are sent with a marker
+    // so that removing every row also counts.
+    const comp = rep.computed ?? [];
+    const row = (it: Record<string, unknown>, n: number | string) =>
+      html`<tr>${rep.fields.map((f) => html`<td>${cellInput(f, n, it[f.name])}</td>`)}${comp.map(
+        (c) => html`<td class="muted">${displayValue('computed', it[c.name]) || '—'}</td>`,
+      )}<td><button type="button" class="btn btn-ghost sm" data-repeat-remove aria-label="Remove this row">Remove</button></td></tr>`;
+    return html`<div class="repeat-edit" data-repeat="${rep.prefix}" data-max="${rep.max}">
+      <h3 class="repeat-h">${rep.label}</h3>
+      <input type="hidden" name="${rep.prefix}__rows" value="1">
+      <div class="table-wrap"><table class="grid review-rows"><thead><tr>${rep.fields.map((f) => html`<th>${f.label}</th>`)}${comp.map((c) => html`<th>${c.label}</th>`)}<th></th></tr></thead>
+      <tbody>${items.map((it, i) => row(it, i + 1))}</tbody></table></div>
+      <p class="muted repeat-none"${items.length ? raw(' hidden') : ''}>No ${rep.label.toLowerCase()}.</p>
+      <template>${row({}, '__N__')}</template>
+      <button type="button" class="btn btn-ghost sm" data-repeat-add>+ ${rep.addLabel ?? 'Add row'}</button>
+      ${comp.length ? html`<small class="muted"> ${comp.map((c) => c.label).join(', ')} worked out on save.</small>` : ''}
+    </div>`;
   };
   return def.sections.map(
-    (s) => html`<section class="card review-sec"><h2>${s.title}</h2>${repeatRows(s)}<div class="review-grid">${def.fields.filter((f) => f.section === s.id).map(input)}${(def.computed ?? [])
+    (s) => html`<section class="card review-sec"><h2>${s.title}</h2>${def.repeat?.editable ? '' : repeatRows(s)}<div class="review-grid">${def.fields.filter((f) => f.section === s.id).map(input)}${(def.computed ?? [])
       .filter((c) => c.section === s.id)
-      .map((c) => html`<div class="fld"><span>${c.label}</span><div class="computed">${displayValue('computed', data[c.name]) || '—'} <small class="muted">(worked out on save)</small></div></div>`)}</div></section>`,
+      .map((c) => html`<div class="fld"><span>${c.label}</span><div class="computed">${displayValue('computed', data[c.name]) || '—'} <small class="muted">(worked out on save)</small></div></div>`)}</div>${def.repeat?.editable ? repeatRows(s) : ''}</section>`,
   );
 }
 

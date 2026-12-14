@@ -88,6 +88,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.77': 'Callouts: no emails, status buttons, updates and a discussion like Tasks',
   'v0.1.78': 'Link a job card (Sign-off & Handover) to a callout, with its PDF',
   'v0.1.79': 'Callouts: the Job card box moves to the very bottom',
+  'v0.1.80': 'Sign-off & Handover: Add work days (pick days on a calendar, times for each day, total hours)',
 };
 
 /** The changelog line for one release, or '' when none was written. */

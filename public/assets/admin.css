@@ -222,6 +222,9 @@ textarea{width:100%;resize:vertical;line-height:1.5}
 .sig-view i{font-size:20px}
 .computed{padding:9px 0;font-weight:700}
 .review-actions{display:flex;gap:10px;justify-content:flex-end;position:sticky;bottom:0;background:var(--bg);padding:12px 0}
+.repeat-edit{margin-top:16px}
+.repeat-h{font:700 13px var(--font-head);margin:0 0 8px}
+.repeat-edit [data-repeat-add]{margin-top:8px}
 .review-rows input{width:100%;font:500 14px var(--font-body);padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--text)}
 .sig-view.small{min-height:40px;padding:4px 8px}
 .sig-view.small img{max-height:44px}

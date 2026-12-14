@@ -293,6 +293,24 @@
     setInterval(tick, 1000);
   }
 
+  // Rows a project manager can add and take out when reviewing (work days on a Sign-off).
+  $$('[data-repeat]').forEach(box => {
+    const body = $('tbody', box), tpl = $('template', box), none = $('.repeat-none', box);
+    const max = Number(box.dataset.max) || 31;
+    let next = body.rows.length + 1;
+    const sync = () => { if (none) none.hidden = body.rows.length > 0; };
+    $('[data-repeat-add]', box).addEventListener('click', () => {
+      if (body.rows.length >= max) return toast(`No more than ${max} rows`);
+      body.insertAdjacentHTML('beforeend', tpl.innerHTML.replace(/__N__/g, String(next++)));
+      const first = $('input', body.rows[body.rows.length - 1]); if (first) first.focus();
+      sync();
+    });
+    box.addEventListener('click', e => {
+      const b = e.target.closest('[data-repeat-remove]');
+      if (b) { body.deleteRow(b.closest('tr').sectionRowIndex); sync(); }
+    });
+  });
+
   window.TF = { call, toast, finish };
 
   // Whole table row opens the submission

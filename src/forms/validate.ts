@@ -99,13 +99,16 @@ export function normalizeSubmission(def: FormDef, input: unknown): { data: FormD
         if (r.value !== '' && r.value !== null) filled = true;
         if (r.error) errors.push(`${rep.itemLabel} ${items.length + 1}: ${r.error}`);
       }
+      for (const c of rep.computed ?? []) item[c.name] = c.compute(item);
       if (filled) items.push(item);
     }
+    if (rep.sortBy) items.sort((a, b) => String(a[rep.sortBy!] ?? '').localeCompare(String(b[rep.sortBy!] ?? '')));
     if (items.length > rep.max) errors.push(`No more than ${rep.max} ${rep.label.toLowerCase()} per form`);
     data[rep.name] = items;
   }
 
   for (const c of def.computed ?? []) data[c.name] = c.compute(data);
+  if (def.check) errors.push(...def.check(data));
   return { data, errors };
 }
 
@@ -120,9 +123,14 @@ export function mergeEdits(def: FormDef, current: FormData, edits: unknown): { d
     if (f.type === 'signature') merged[f.name] = current[f.name];
     else merged[f.name] = f.name in raw ? raw[f.name] : current[f.name];
   }
-  // Repeat rows (attendees) are edited in place as prefix_<n>_<field>, n from 1; rows can't be added or removed.
-  if (def.repeat) {
-    const rep = def.repeat;
+  // Repeat rows are edited as prefix_<n>_<field>, n from 1. Attendees are edited in place (rows can't be
+  // added or removed). An editable repeat (work days) sends its rows with a `<prefix>__rows` marker and the
+  // rows sent replace the ones kept, so rows can be added and removed.
+  const rep = def.repeat;
+  if (rep?.editable && `${rep.prefix}__rows` in raw) {
+    const re = new RegExp(`^${rep.prefix}_\\d{1,4}_(${rep.fields.map((f) => f.name).join('|')})$`);
+    for (const [k, v] of Object.entries(raw)) if (re.test(k)) merged[k] = v;
+  } else if (rep) {
     ((current[rep.name] as Record<string, unknown>[]) ?? []).forEach((item, i) => {
       for (const f of rep.fields) {
         const key = `${rep.prefix}_${i + 1}_${f.name}`;
