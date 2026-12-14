@@ -33,7 +33,7 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
 - **Callout** (`/f/callout`, for clients). A client logs a fault or service request: company, contact, site, system,
   urgency (Low / Normal / Urgent, no response time promised), where on site, what's wrong and up to 6 photos (shrunk on the
   phone to 1600 px JPEG, kept in `submission_files`). It gets its reference straight away (`CO-261210-AB12`), the PDF, the
-  Excel row, and is emailed to the people set under Manager portal › Form settings. The client is never emailed (v0.1.77). Their details are
+  Excel row, and no one is emailed. Callouts send no emails at all, to the client or the team (v0.1.77). Their details are
   remembered on that device for the next callout. In the backend, the **Callouts** top tab (`/admin/callouts`) opens each one as a
   Tasks-style card: status buttons New → Acknowledged / Scheduled / In progress / Completed, progress updates, a discussion,
   optional visit details (date, time, technician) and a status history. Every office user sees every callout; subcontractors

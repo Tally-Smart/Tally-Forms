@@ -233,6 +233,7 @@ export function badge(status: string): Raw {
     awaiting_review: ['wait', 'Awaiting review'],
     draft: ['wait', 'In progress'],
     not_sent: ['warn', 'Not emailed yet'],
+    off: ['', 'No email'], // callouts send no emails (v0.1.77)
   };
   const [cls, label] = map[status] ?? ['warn', status];
   return html`<span class="pill ${cls}">${label}</span>`;

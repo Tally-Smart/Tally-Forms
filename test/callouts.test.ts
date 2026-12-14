@@ -55,6 +55,14 @@ test('callouts never email the client (Jandre, 14 Dec 2026)', () => {
   assert.ok(!fs.readFileSync('src/routes/callouts.ts', 'utf8').includes('notify_client'));
 });
 
+test('callouts send no team email either (Jandre, 14 Dec 2026: no email in the callout system for now)', () => {
+  const src = fs.readFileSync('src/callouts/model.ts', 'utf8');
+  const fn = src.slice(src.indexOf('export async function processCallout'), src.indexOf('export const statusSchema'));
+  assert.ok(!/emailSubmission|processSubmission|sendMail/.test(fn));
+  assert.ok(fn.includes(`email_status = 'off'`));
+  assert.ok(fs.readFileSync('src/routes/admin-api.ts', 'utf8').includes(`'Callouts are not emailed.'`));
+});
+
 test('visit details are optional and their changes are written in words', () => {
   const none = { scheduled_date: null, scheduled_time: '', technician: '' };
   assert.deepEqual(detailChanges(none, detailsSchema.parse({})), []);

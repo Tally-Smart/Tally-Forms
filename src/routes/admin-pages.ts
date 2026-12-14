@@ -345,7 +345,7 @@ export default async function adminPages(app: FastifyInstance) {
             ? html`<a class="btn btn-primary" href="/admin/site-reports/${sub.id}">Review, edit &amp; submit</a>`
             : draft
             ? html`<a class="btn btn-primary" href="${def.kind === 'site-report' ? `/admin/site-reports/${sub.id}` : `/admin/submissions/${sub.id}/edit`}">Review, edit &amp; submit</a>`
-            : html`${def.kind === 'callout' ? html`<a class="btn btn-primary" href="/admin/callouts/${sub.id}">Open in Callout tracker</a>` : ''}${emailBtn}
+            : html`${def.kind === 'callout' ? html`<a class="btn btn-primary" href="/admin/callouts/${sub.id}">Open callout</a>` : emailBtn}
         <a class="btn btn-dark" href="/admin/submissions/${sub.id}/pdf" target="_blank" rel="noopener">Open PDF</a>
         <a class="btn btn-ghost" href="/admin/submissions/${sub.id}/pdf?download=1">Download</a>`
         }
@@ -518,7 +518,7 @@ export default async function adminPages(app: FastifyInstance) {
                   <a class="btn btn-ghost sm pf-wa" target="_blank" rel="noopener">WhatsApp</a><a class="btn btn-ghost sm pf-mail">Email</a></div>
               </div>
             </div>`}
-            <div>
+            ${def.kind === 'callout' ? html`<div><h3>No emails</h3><p class="hint">Callouts are not emailed to anyone. The team works on them under the Callouts tab.</p></div>` : html`<div>
               <h3>Email submissions to</h3>
               <p class="hint">Every ${def.title} that is submitted is emailed as a PDF to these people (usually the project managers). One address per line.</p>
               <form data-api="/api/admin/forms/${def.slug}/recipients" data-ok="Recipients saved" data-done="reload">
@@ -527,7 +527,7 @@ export default async function adminPages(app: FastifyInstance) {
                 <button class="btn btn-primary sm" type="submit">Save recipients</button>
               </form>
               ${!recipients.length ? html`<p class="warn-text">No one is set yet: submissions are saved but not emailed.</p>` : ''}
-            </div>
+            </div>`}
           </div>
         </section>`;
       }),
