@@ -828,3 +828,4 @@ a.shot{display:block;text-decoration:none;color:inherit}
 .co-jobs li.muted{border:0;padding:4px 0}
 .co-jobs .grow{flex:1 1 220px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .co-results:empty{display:none}
+.co-last{margin-top:16px}
