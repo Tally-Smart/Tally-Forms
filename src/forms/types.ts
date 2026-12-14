@@ -34,6 +34,14 @@ export interface RepeatDef {
   section: string;
   max: number;
   fields: Omit<FieldDef, 'section' | 'panel'>[];
+  /** Worked out for each row and kept on it, e.g. a work day's hours from its time in and out. */
+  computed?: { name: string; label: string; compute: (item: Record<string, unknown>) => string | null }[];
+  /** A project manager can add and remove rows when reviewing (attendees can only be edited in place). */
+  editable?: boolean;
+  /** Rows are kept in order of this field (e.g. work days by date). */
+  sortBy?: string;
+  /** Text for the button that adds rows, e.g. "Add work day". */
+  addLabel?: string;
 }
 
 export interface ComputedDef {
@@ -79,6 +87,8 @@ export interface FormDef {
   fields: FieldDef[];
   repeat?: RepeatDef;
   computed?: ComputedDef[];
+  /** Checks across fields after each field is checked, e.g. no work day twice. Returns error messages. */
+  check?: (data: FormData) => string[];
   /** Field names shown as columns in the backend list (repeat name = item count). */
   listColumns: string[];
   /** Field used as the one-line description in lists and email subjects. */

@@ -68,6 +68,9 @@ function columns(def: FormDef): Col[] {
     for (const f of rep.fields.filter((x) => x.type !== 'signature')) {
       cols.push({ header: `${rep.label}: ${f.label}`, width: 40, value: (r) => items(r).map((it) => displayValue(f.type, it[f.name]) || '—').join('; ') });
     }
+    for (const c of rep.computed ?? []) {
+      cols.push({ header: `${rep.label}: ${c.label}`, width: 30, value: (r) => items(r).map((it) => displayValue('computed', it[c.name]) || '—').join('; ') });
+    }
   }
   if (def.kind === 'callout') {
     cols.push(

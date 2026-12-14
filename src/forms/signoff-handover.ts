@@ -9,13 +9,49 @@ function minutes(t: unknown): number | null {
   return h * 60 + m;
 }
 
-export function hoursOnSite(arrival: unknown, departure: unknown): string | null {
+/** Minutes between time in and time out (past midnight counts on), or null if either is missing. */
+function minutesOnSite(arrival: unknown, departure: unknown): number | null {
   const a = minutes(arrival);
   const d = minutes(departure);
   if (a === null || d === null) return null;
   let diff = d - a;
   if (diff < 0) diff += 1440; // past midnight
-  return `${Math.floor(diff / 60)}h ${String(diff % 60).padStart(2, '0')}m`;
+  return diff;
+}
+
+const hm = (m: number) => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+
+export function hoursOnSite(arrival: unknown, departure: unknown): string | null {
+  const m = minutesOnSite(arrival, departure);
+  return m === null ? null : hm(m);
+}
+
+type WorkDay = { work_date?: unknown; time_in?: unknown; time_out?: unknown };
+
+/**
+ * Hours on site for the whole job: the handover day (time in / time out) plus every extra work day.
+ * With no extra work days this is the same as before: the handover day's hours.
+ */
+export function totalHoursOnSite(d: Record<string, unknown>): string | null {
+  const days = (d.work_days as WorkDay[] | undefined) ?? [];
+  const all = [minutesOnSite(d.time_arrival, d.time_departure), ...days.map((w) => minutesOnSite(w.time_in, w.time_out))];
+  const known = all.filter((m): m is number => m !== null);
+  return known.length ? hm(known.reduce((a, b) => a + b, 0)) : null;
+}
+
+/** Each extra work day once, and not the handover date (its times are the Time in / Time out row). */
+function checkWorkDays(d: Record<string, unknown>): string[] {
+  const days = (d.work_days as WorkDay[] | undefined) ?? [];
+  const errors: string[] = [];
+  const seen = new Set<string>();
+  days.forEach((w, i) => {
+    const date = typeof w.work_date === 'string' ? w.work_date : '';
+    if (!date) return;
+    if (date === d.handover_date) errors.push(`Work day ${i + 1} is the handover action date. Put that day's times in Time in and Time out instead.`);
+    else if (seen.has(date)) errors.push(`Work day ${i + 1}: that date is already listed.`);
+    seen.add(date);
+  });
+  return errors;
 }
 
 export const signoffHandover: FormDef = {
@@ -78,7 +114,28 @@ export const signoffHandover: FormDef = {
     { name: 'client_phone', label: 'Client phone number', panelLabel: 'Phone number', type: 'tel', section: 'signoff', panel: 'client', required: true },
     { name: 'client_signature', label: 'Client signature', panelLabel: 'Signature', type: 'signature', section: 'signoff', panel: 'client', required: true },
   ],
+  // More days on the same job: the technician picks them on a calendar ("Add work days") and fills in
+  // time in and time out for each. Time in / Time out above stay the handover day's.
+  repeat: {
+    name: 'work_days',
+    prefix: 'wd',
+    label: 'Extra work days',
+    itemLabel: 'Work day',
+    section: 'travel',
+    max: 31,
+    editable: true,
+    sortBy: 'work_date',
+    addLabel: 'Add work day',
+    fields: [
+      { name: 'work_date', label: 'Date', type: 'date', required: true },
+      { name: 'time_in', label: 'Time in', type: 'time', required: true },
+      { name: 'time_out', label: 'Time out', type: 'time', required: true },
+    ],
+    computed: [{ name: 'hours', label: 'Hours', compute: (w) => hoursOnSite(w.time_in, w.time_out) }],
+  },
+  check: checkWorkDays,
   computed: [
-    { name: 'hours_on_site', label: 'Hours on site', section: 'travel', compute: (d) => hoursOnSite(d.time_arrival, d.time_departure) },
+    // All days together (the handover day alone when there are no extra work days).
+    { name: 'hours_on_site', label: 'Hours on site', section: 'travel', compute: totalHoursOnSite },
   ],
 };

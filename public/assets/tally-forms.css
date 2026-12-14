@@ -271,3 +271,45 @@ select.input{cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmln
 .co-head{display:flex;align-items:center;gap:14px;margin:4px 0 10px;flex-wrap:wrap}
 .co-head img{width:56px;height:56px;border-radius:50%}
 .co-head h1,.co-head h2{margin:0;font:800 22px var(--font-head,"Manrope",Arial,sans-serif)}
+
+/* ---------- Extra work days (Sign-off & Handover) ---------- */
+.wd-add{margin-top:14px;padding:10px 16px;font-size:13.5px}
+.workdays{margin-top:16px;border:1px solid var(--line);border-radius:var(--radius-sm);overflow:hidden}
+.workdays[hidden]{display:none}
+.wd-title{background:var(--field);border-bottom:1px solid var(--line);border-left:4px solid var(--red);padding:8px 12px;font:800 11px/1.2 var(--font-head);letter-spacing:.06em;text-transform:uppercase;color:var(--grey-text)}
+.wd-row{display:grid;grid-template-columns:150px repeat(3,minmax(0,1fr)) 36px;gap:12px 14px;align-items:end;padding:12px}
+.wd-row+.wd-row{border-top:1px solid var(--line-2)}
+.wd-date{align-self:center;display:flex;flex-direction:column}
+.wd-date b{font:800 15px var(--font-head)}
+.wd-date small{color:var(--label);font-size:12px}
+.wd-hours .out{background:var(--ink);color:#fff;border-radius:var(--radius-sm);padding:10px 12px;font:800 15px var(--font-head);line-height:1.4}
+.wd-hours .out.empty{background:var(--field);color:var(--ph);font-weight:500;border:1px solid var(--field-line)}
+.wd-del{border:0;background:var(--grey);color:var(--grey-text);border-radius:6px;width:36px;height:44px;cursor:pointer;font-size:14px}
+.wd-del:hover{background:var(--red);color:#fff}
+.wd-total{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:10px 12px;border-top:1px solid var(--line);background:var(--field);font:800 12px var(--font-head);letter-spacing:.06em;text-transform:uppercase;color:var(--grey-text)}
+.wd-total b{font-size:16px;letter-spacing:0;text-transform:none;color:var(--text)}
+.wd-total span{font:500 12.5px var(--font-body);letter-spacing:0;text-transform:none;color:var(--label)}
+.cal-box{max-width:400px}
+.cal-nav{display:flex;align-items:center;justify-content:space-between;margin:6px 0 8px}
+.cal-nav b{font:800 15px var(--font-head)}
+.cal-nav .icon-btn{width:34px;height:34px;font-size:18px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal-wd{text-align:center;font:800 11px var(--font-head);color:var(--label);padding:4px 0}
+.cal-day{aspect-ratio:1;border:1px solid var(--line);background:var(--card);border-radius:8px;font:700 14px var(--font-head);color:var(--text);cursor:pointer}
+.cal-day:hover:not(:disabled){border-color:var(--red)}
+.cal-day.today{box-shadow:inset 0 0 0 2px var(--grey-hover)}
+.cal-day.on{background:var(--red);border-color:var(--red);color:#fff}
+.cal-day.hand{background:var(--ink);border-color:var(--ink);color:#fff;opacity:1;cursor:not-allowed}
+.cal-day:disabled:not(.hand){color:var(--ph);background:var(--field);cursor:not-allowed}
+.cal-legend{display:flex;gap:16px;font-size:12px;color:var(--label);margin:10px 0 14px}
+.cal-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.cal-legend .k-pick{background:var(--red)}
+.cal-legend .k-hand{background:var(--ink)}
+.cal-actions{justify-content:flex-end}
+@media (max-width:640px){
+  .wd-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:12px 10px}
+  .wd-date{grid-column:1;grid-row:1}
+  .wd-del{grid-column:2;grid-row:1;justify-self:end;height:36px}
+  .wd-hours{grid-column:1/-1}
+  .wd-add{width:100%}
+}
