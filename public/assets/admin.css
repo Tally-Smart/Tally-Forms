@@ -54,6 +54,9 @@ code{background:var(--grey);padding:1px 6px;border-radius:5px;font-size:12.5px}
 .nav a.ico-only{padding:9px 10px}
 .nav a.ico-only .ico{width:20px;height:20px}
 .nav a:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.nav a.refresh.spin .ico{animation:nav-spin .7s linear infinite}
+@keyframes nav-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.nav a.refresh.spin .ico{animation:none}}
 .me{margin-left:auto;display:flex;gap:12px;align-items:center;font-size:13px}
 .who{display:inline-flex;align-items:center;gap:8px;color:#fff;text-decoration:none;font-weight:600}
 .who .av{width:28px;height:28px;border-radius:50%;background:var(--bar-2);border:1px solid #3A3A40;display:grid;place-items:center;font:800 12px var(--font-head)}

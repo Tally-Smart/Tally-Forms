@@ -168,6 +168,10 @@
     catch { const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); }
     toast('Link copied', true);
   }
+  // Refresh button on the top bar: reloads the page (the installed app has no browser reload button).
+  $$('[data-refresh]').forEach(b => b.addEventListener('click', e => {
+    e.preventDefault(); b.classList.add('spin'); location.reload();
+  }));
   $$('[data-copy]').forEach(b => b.addEventListener('click', () => copy(b.dataset.copy)));
 
   // Pre-filled link builder on Forms & Links
