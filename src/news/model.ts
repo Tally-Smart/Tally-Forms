@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { one, query } from '../db.js';
 
-// News of the week: general announcements from management to every Tally employee. Only the manager (and the
+// News: general announcements from management to every Tally employee. Only the manager (and the
 // developer while they have manager rights) posts, edits and deletes them. Employees read them in the Employee
-// portal: the "News of the week" card shows what was posted in the last 7 days (or, when nothing was, the latest
+// portal: the "News" card shows what was posted in the last 7 days (or, when nothing was, the latest
 // post), and "All news" lists every post. Subcontractors don't see news. No emails.
 
 export const WEEK_DAYS = 7;

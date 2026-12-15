@@ -7,7 +7,7 @@ import { sendPage, staffPageUser } from '../lib/pages.js';
 import { adminPage, icon } from '../views/layout.js';
 import { IMAGE_STYLES, cardNews, createNews, deleteNews, fmtPosted, getNews, getNewsImage, imageChange, isThisWeek, listNews, newsSchema, updateNews, type ImageStyle, type NewsRow } from '../news/model.js';
 
-// News of the week: the manager posts announcements for all employees from the Manager portal (/admin/news);
+// News: the manager posts announcements for all employees from the Manager portal (/admin/news);
 // employees read them on the Employee portal card and under All news (/admin/portal/news). No emails.
 
 const notFound = (reply: FastifyReply) => reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/portal">Employee portal</a></p>');
@@ -31,12 +31,12 @@ const newsImage = (p: NewsRow, where: ImageStyle) =>
 const byline = (p: NewsRow) =>
   html`<span class="news-by">${fmtPosted(p.created_at)} · ${p.posted_by_name || 'Management'}${p.edited_by_name ? html` <span class="muted">(edited)</span>` : ''}</span>`;
 
-/** The "News of the week" card on the Employee portal (beside Upcoming birthdays). */
+/** The "News" card on the Employee portal (beside Upcoming birthdays). */
 export async function newsCard(isManager: boolean): Promise<Raw> {
   const rows = await listNews(CARD_LOOKUP);
   const { posts, thisWeek } = cardNews(rows);
   return html`<section class="card news-card">
-    <div class="card-h"><h2>${icon('news')} News of the week</h2>${rows.length ? html`<a class="right" href="/admin/portal/news">All news</a>` : ''}</div>
+    <div class="card-h"><h2>${icon('news')} News</h2>${rows.length ? html`<a class="right" href="/admin/portal/news">All news</a>` : ''}</div>
     ${
       posts.length
         ? html`${thisWeek ? '' : html`<p class="muted news-none">Nothing new this week. The latest news:</p>`}
@@ -78,7 +78,7 @@ export default async function newsRoutes(app: FastifyInstance) {
             )
           : html`<section class="card"><p class="muted">No news yet.</p></section>`
       }`;
-    return sendPage(reply, adminPage({ title: 'News of the week', kicker: 'Employee portal', active: 'portal', user, body }));
+    return sendPage(reply, adminPage({ title: 'News', kicker: 'Employee portal', active: 'portal', user, body }));
   });
 
   // The picture of a post: every Tally employee who can read news can see it (subcontractors can't).
@@ -98,7 +98,7 @@ export default async function newsRoutes(app: FastifyInstance) {
   const form = (p: NewsRow | null) => html`
     <form class="card" data-api="${p ? `/api/admin/news/${p.id}` : '/api/admin/news'}" ${p ? html`data-method="PUT"` : ''} data-done="/admin/news" data-ok="${p ? 'News updated' : 'News posted'}">
       <h2>${p ? 'Edit news' : 'Post news'}</h2>
-      <p class="hint">Every Tally employee sees it in their Employee portal under News of the week. Subcontractors don't. Nobody is emailed.</p>
+      <p class="hint">Every Tally employee sees it in their Employee portal under News. Subcontractors don't. Nobody is emailed.</p>
       <div class="stack-form wide">
         <label class="fld"><span>Title</span><input name="title" required maxlength="150" value="${p?.title ?? ''}" placeholder="e.g. Office closed on 16 December"></label>
         <label class="fld"><span>News</span><textarea name="body" rows="8" maxlength="5000" required placeholder="What everyone should know">${p?.body ?? ''}</textarea></label>
@@ -146,7 +146,7 @@ export default async function newsRoutes(app: FastifyInstance) {
             : html`<p class="muted">Nothing posted yet.</p>`
         }
       </section>`;
-    return sendPage(reply, adminPage({ title: 'News of the week', kicker: 'Manager portal', active: 'manager', user, body, scripts: ['/assets/news.js'] }));
+    return sendPage(reply, adminPage({ title: 'News', kicker: 'Manager portal', active: 'manager', user, body, scripts: ['/assets/news.js'] }));
   });
 
   app.get<{ Params: { id: string } }>('/admin/news/:id/edit', async (req, reply) => {
@@ -155,7 +155,7 @@ export default async function newsRoutes(app: FastifyInstance) {
     if (!can(user, 'news')) return reply.redirect('/admin/portal/news');
     const p = await getNews(req.params.id);
     if (!p) return notFound(reply);
-    const body = html`<div class="toolbar"><a class="btn btn-ghost" href="/admin/news">← News of the week</a></div>${form(p)}`;
+    const body = html`<div class="toolbar"><a class="btn btn-ghost" href="/admin/news">← News</a></div>${form(p)}`;
     return sendPage(reply, adminPage({ title: 'Edit news', kicker: 'Manager portal', active: 'manager', user, body, scripts: ['/assets/news.js'] }));
   });
 

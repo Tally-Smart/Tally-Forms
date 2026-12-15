@@ -13,7 +13,7 @@ export const MANAGER_CARDS = [
   { id: 'credit_cards', label: 'Credit cards' },
   { id: 'claims', label: 'Personal claims' },
   { id: 'suggestion_box', label: 'Suggestion box' },
-  { id: 'news', label: 'News of the week' },
+  { id: 'news', label: 'News' },
   { id: 'form_settings', label: 'Form settings' },
   { id: 'users', label: 'Users' },
   { id: 'audit', label: 'Audit log' },
