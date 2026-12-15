@@ -8,7 +8,7 @@ const row = (o: Partial<Parameters<typeof roleFlags>[0]>) => ({ is_developer: fa
 test('the rights table lists the 12 Manager portal cards in portal order', () => {
   assert.deepEqual(MANAGER_CARDS.map((c) => c.label), [
     'Projects & small jobs', 'Employees', 'Subcontractors', 'Leave requests', 'Overtime requests', 'Credit cards',
-    'Personal claims', 'Suggestion box', 'News of the week', 'Form settings', 'Users', 'Audit log',
+    'Personal claims', 'Suggestion box', 'News', 'Form settings', 'Users', 'Audit log',
   ]);
 });
 

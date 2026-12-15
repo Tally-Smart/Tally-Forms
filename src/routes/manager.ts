@@ -121,7 +121,7 @@ export default async function managerRoutes(app: FastifyInstance) {
         </a>` : ''}
         ${show('news') ? html`<a class="pcard" href="/admin/news">
           <span class="pcard-ico">${icon('news')}</span>
-          <span><b>News of the week</b><small>Post announcements for every employee. They show in the Employee portal; nobody is emailed.
+          <span><b>News</b><small>Post announcements for every employee. They show in the Employee portal; nobody is emailed.
             ${news.total ? html`<span class="pill">${news.week} this week</span> <span class="pill">Last posted ${fmtPosted(news.latest!)}</span>` : html`<span class="pill">Nothing posted yet</span>`}</small></span>
           <span class="btn btn-ghost">Open</span>
         </a>` : ''}

@@ -17,7 +17,7 @@ import { newsCard } from './news.js';
 
 // Employee portal: each signed-in employee's own forms (leave, overtime, suggestion box, personal information).
 // Everything here is the signed-in person's own: nobody else's requests are listed. The one shared card is
-// Upcoming birthdays: colleagues' names and day/month only (never the year or age). Beside it, News of the week:
+// Upcoming birthdays: colleagues' names and day/month only (never the year or age). Beside it, News:
 // announcements the manager posts for everyone (routes/news.ts).
 
 /** One birthday tile: day/month + weekday, name, and how soon. Never the year or age. */
