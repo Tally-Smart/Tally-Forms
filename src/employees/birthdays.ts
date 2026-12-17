@@ -1,6 +1,6 @@
 import { query } from '../db.js';
 
-// Upcoming birthdays for the Employee portal: employees and subcontractors (technicians) whose date of birth,
+// Upcoming birthdays for the Employee portal: employees and service providers (technicians) whose date of birth,
 // as they entered it in their own portal, falls in the next 30 days. Only the name and day/month are shown:
 // never the year or age.
 

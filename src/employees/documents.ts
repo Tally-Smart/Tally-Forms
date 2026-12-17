@@ -2,12 +2,12 @@ import { one, query } from '../db.js';
 import { validIsoDate } from '../leave/model.js';
 
 // Employee documents: the employee's CV (they upload it), the employment contract and official warnings
-// (the manager adds them), passport copies (for booking flights) and medicals. Employees and subcontractors upload
+// (the manager adds them), passport copies (for booking flights) and medicals. Employees and service providers upload
 // their own passport copies and medicals. Only the person and the manager see them.
 
 export type DocKind = 'cv' | 'contract' | 'warning' | 'passport' | 'medical';
 
-/** The documents a person uploads for themselves, whether employee or subcontractor. */
+/** The documents a person uploads for themselves, whether employee or service provider. */
 export type OwnKind = 'passport' | 'medical';
 
 export const WARNING_LEVELS = {

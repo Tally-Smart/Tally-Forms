@@ -4,7 +4,7 @@ import { one, query } from '../db.js';
 // News: general announcements from management to every Tally employee. Only the manager (and the
 // developer while they have manager rights) posts, edits and deletes them. Employees read them in the Employee
 // portal: the "News" card shows what was posted in the last 7 days (or, when nothing was, the latest
-// post), and "All news" lists every post. Subcontractors don't see news. No emails.
+// post), and "All news" lists every post. Service Providers don't see news. No emails.
 
 export const WEEK_DAYS = 7;
 /** At most this many posts on the Employee portal card; the rest are under All news. */

@@ -44,7 +44,7 @@ test('while the password is due, only the change page, the change itself, stayin
   assert.ok(!allowedWhileDue('POST', '/api/auth/view-as'));
 });
 
-test('subcontractors can open the change-password page', () => {
+test('service providers can open the change-password page', () => {
   assert.ok(technicianMay('GET', '/admin/change-password'));
 });
 

@@ -19,7 +19,7 @@ export function pageUser(req: FastifyRequest, reply: FastifyReply): SessionUser 
   return null;
 }
 
-/** Tally employees only: subcontractors (technicians) are sent to their site reports, and nobody signed in to the sign-in page. */
+/** Tally employees only: service providers (technicians) are sent to their site reports, and nobody signed in to the sign-in page. */
 export function staffPageUser(req: FastifyRequest, reply: FastifyReply): SessionUser | null {
   if (req.user && !req.user.isTechnician) return req.user;
   if (req.user) {

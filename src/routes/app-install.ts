@@ -31,7 +31,7 @@ export const MANIFEST = {
   id: '/',
   name: 'Tally Smart Portal',
   short_name: 'Tally Smart Portal',
-  description: 'Tally Smart Portal: staff and subcontractor portal for the Tally Solutions group, and the field forms.',
+  description: 'Tally Smart Portal: staff and service provider portal for the Tally Solutions group, and the field forms.',
   // Opens on "Choose a form". Opening a form or Backend sign-in stays in the same app window.
   start_url: '/',
   scope: '/',

@@ -242,12 +242,12 @@ export async function members(subId: string): Promise<Member[]> {
   ).rows;
 }
 
-/** Everyone who can be added: active office users and subcontractors. */
+/** Everyone who can be added: active office users and service providers. */
 export async function people(): Promise<{ id: string; name: string; technician: boolean }[]> {
   return (await query<{ id: string; name: string; technician: boolean }>(`SELECT id, name, role = 'technician' AS technician FROM users WHERE active ORDER BY role = 'technician', lower(name)`)).rows;
 }
 
-/** Subcontractors only see callouts they were added to. */
+/** Service Providers only see callouts they were added to. */
 export async function isMember(subId: string, userId: string): Promise<boolean> {
   return !!(await one('SELECT 1 FROM callout_members WHERE submission_id = $1 AND user_id = $2', [subId, userId]));
 }
@@ -258,7 +258,7 @@ export async function addMember(subId: string, before: CalloutRow, userId: strin
     if (!u) throw new HttpError(400, 'That person can’t be added (not an active user)');
     const r = await c.query('INSERT INTO callout_members (submission_id, user_id, added_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [subId, userId, me.name]);
     if (!r.rowCount) throw new HttpError(400, `${u.name} is already on this callout`);
-    await addEvent(subId, me, 'event', before.status, `${me.name} added ${u.name}${u.technician ? ' (subcontractor)' : ''}`, c);
+    await addEvent(subId, me, 'event', before.status, `${me.name} added ${u.name}${u.technician ? ' (service provider)' : ''}`, c);
     return u.name;
   });
 }
@@ -294,7 +294,7 @@ export const unreadSql = (me: string) => `EXISTS (
        (SELECT r.read_at FROM callout_reads r WHERE r.submission_id = s.id AND r.user_id = ${me}),
        greatest((SELECT (value #>> '{}')::timestamptz FROM settings WHERE key = 'callouts.reads_since'), (SELECT created_at FROM users WHERE id = ${me}))))`;
 
-/** Callouts this person can see: office users all of them, subcontractors only the ones they are on. */
+/** Callouts this person can see: office users all of them, service providers only the ones they are on. */
 const visibleSql = (me: string, technician: boolean) =>
   technician ? `EXISTS (SELECT 1 FROM callout_members m WHERE m.submission_id = s.id AND m.user_id = ${me})` : 'true';
 

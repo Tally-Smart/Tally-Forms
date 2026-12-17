@@ -7,7 +7,7 @@ import { query, tx } from '../db.js';
 export const MANAGER_CARDS = [
   { id: 'projects', label: 'Projects & small jobs' },
   { id: 'employees', label: 'Employees' },
-  { id: 'subcontractors', label: 'Subcontractors' },
+  { id: 'subcontractors', label: 'Service Providers' },
   { id: 'leave', label: 'Leave requests' },
   { id: 'overtime', label: 'Overtime requests' },
   { id: 'credit_cards', label: 'Credit cards' },

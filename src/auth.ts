@@ -41,7 +41,7 @@ export interface SessionUser {
 
 export const VIEW_AS = ['manager', 'employee', 'subcontractor'] as const;
 export type ViewAs = (typeof VIEW_AS)[number];
-export const VIEW_AS_LABEL: Record<ViewAs | 'developer', string> = { developer: 'Developer', manager: 'Manager', employee: 'Tally Employee', subcontractor: 'Subcontractor' };
+export const VIEW_AS_LABEL: Record<ViewAs | 'developer', string> = { developer: 'Developer', manager: 'Manager', employee: 'Tally Employee', subcontractor: 'Service Provider' };
 
 /** The flags a role has, for the developer's View as preview. */
 function previewFlags(v: ViewAs): Pick<SessionUser, 'isDeveloper' | 'isManager' | 'isSuperManager' | 'cards' | 'isTechnician'> {
@@ -170,9 +170,9 @@ export function registerAuth(app: FastifyInstance): void {
       const p = req.url.split('?')[0];
       if (p.startsWith('/admin') && !technicianMay(req.method, p)) {
         if (req.method === 'GET') return reply.redirect('/admin/site-reports');
-        throw new HttpError(403, 'Subcontractors can only work on their own site reports.');
+        throw new HttpError(403, 'Service Providers can only work on their own site reports.');
       }
-      if (p.startsWith('/api/admin/') && !technicianMay(req.method, p)) throw new HttpError(403, 'Subcontractors can only work on their own site reports.');
+      if (p.startsWith('/api/admin/') && !technicianMay(req.method, p)) throw new HttpError(403, 'Service Providers can only work on their own site reports.');
     }
     // CSRF protection: state-changing requests must come from our own pages.
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
@@ -192,8 +192,8 @@ export function registerAuth(app: FastifyInstance): void {
 
 const TECH_PAGES = [
   /^\/admin\/site-reports\/?$/, /^\/admin\/site-reports\/(new|[0-9a-f-]{36})\/?$/i, /^\/admin\/account\/?$/, /^\/admin\/login\/?$/, /^\/admin\/change-password\/?$/,
-  // Subcontractor portal: their own personal information and certificates.
-  /^\/admin\/subcontractor(\/profile)?\/?$/, /^\/admin\/certificates\/[0-9a-f-]{36}\/?$/i,
+  // Service Provider portal: their own personal information and certificates.
+  /^\/admin\/(service-provider|subcontractor)(\/profile)?\/?$/, /^\/admin\/certificates\/[0-9a-f-]{36}\/?$/i,
   // Their own passport copies and medicals.
   /^\/admin\/documents\/[0-9a-f-]{36}\/?$/i,
   // Projects they are on (read-only).
@@ -222,7 +222,7 @@ export function technicianMay(method: string, path: string): boolean {
 /** Normal users (project managers): everything in the backend. */
 export function requireStaff(req: FastifyRequest): SessionUser {
   const u = requireUser(req);
-  if (u.isTechnician) throw new HttpError(403, 'Subcontractors can only work on their own site reports.');
+  if (u.isTechnician) throw new HttpError(403, 'Service Providers can only work on their own site reports.');
   return u;
 }
 

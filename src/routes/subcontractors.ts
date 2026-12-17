@@ -16,11 +16,11 @@ import { ownSection, ownUploadForm } from './employee-docs.js';
 import { infoSections, profilePage } from './employees.js';
 import { sendPage, toLogin } from '../lib/pages.js';
 
-// Subcontractor portal: technicians' own Personal information, Certification (PDF certificates), passport copies
+// Service Provider portal: technicians' own Personal information, Certification (PDF certificates), passport copies
 // and medicals (stored with the employee documents, same upload API as employees).
-// Subcontractors page (in the Manager portal): the manager sees every technician's details and certificates.
+// Service Providers page (in the Manager portal): the manager sees every technician's details and certificates.
 
-/** The subcontractor portal is for technicians. Normal users have the Employee portal instead. */
+/** The service provider portal is for technicians. Normal users have the Employee portal instead. */
 function techUser(req: FastifyRequest, reply: FastifyReply): SessionUser | null {
   if (!req.user) {
     void toLogin(req, reply);
@@ -35,7 +35,7 @@ function techUser(req: FastifyRequest, reply: FastifyReply): SessionUser | null 
 
 function requireTech(req: FastifyRequest): SessionUser {
   const u = requireUser(req);
-  if (!u.isTechnician) throw new HttpError(403, 'The Subcontractor portal is for subcontractors');
+  if (!u.isTechnician) throw new HttpError(403, 'The Service Provider portal is for service providers');
   return u;
 }
 
@@ -67,8 +67,13 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
   // Certificates arrive as the raw PDF body.
   app.addContentTypeParser('application/pdf', { parseAs: 'buffer', bodyLimit: MAX_CERT_BYTES }, (_req, body, done) => done(null, body));
 
+  // Old addresses from before the rename to "Service Provider" (v0.1.116): bookmarks and installed apps keep working.
+  app.get('/admin/subcontractor', async (_req, reply) => reply.redirect('/admin/service-provider', 301));
+  app.get('/admin/subcontractor/profile', async (_req, reply) => reply.redirect('/admin/service-provider/profile', 301));
+  app.get('/admin/subcontractors', async (_req, reply) => reply.redirect('/admin/service-providers', 301));
+
   // ------------------------------------------------------------------ the technician's portal
-  app.get('/admin/subcontractor', async (req, reply) => {
+  app.get('/admin/service-provider', async (req, reply) => {
     const user = techUser(req, reply);
     if (!user) return;
     const [p, certs, docMap] = await Promise.all([getProfile(user.id), listCerts(user.id), listDocs([user.id])]);
@@ -86,7 +91,7 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
     const soon = certs.filter((c) => expiryState(c.expires_on) === 'soon').length;
     const body = html`
       <div class="portal-forms">
-        <a class="pcard" href="/admin/subcontractor/profile">
+        <a class="pcard" href="/admin/service-provider/profile">
           <span class="pcard-ico">${icon('profile')}</span>
           <span><b>Personal information</b><small>Contact details, date of birth, medical aid and next of kin.
             ${done ? html`<span class="pill ${done.filled === done.total ? 'ok' : 'warn'}">${done.filled === done.total ? 'Complete' : `${done.filled} of ${done.total} filled in`}</span>` : html`<span class="pill bad">Not filled in yet</span>`}</small></span>
@@ -134,13 +139,13 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
         ${ownUploadForm('medical', own('medical').length)}
         ${ownSection('medical', user.id, first, docs, { manage: false, own: true, where: '' })}
       </section>`;
-    return sendPage(reply, adminPage({ title: 'Subcontractor portal', active: 'subcontractor', user, body, scripts: ['/assets/subcontractor.js', '/assets/employee-docs.js'] }));
+    return sendPage(reply, adminPage({ title: 'Service Provider portal', active: 'subcontractor', user, body, scripts: ['/assets/subcontractor.js', '/assets/employee-docs.js'] }));
   });
 
-  app.get('/admin/subcontractor/profile', async (req, reply) => {
+  app.get('/admin/service-provider/profile', async (req, reply) => {
     const user = techUser(req, reply);
     if (!user) return;
-    return sendPage(reply, await profilePage(user, { portal: 'Subcontractor portal', href: '/admin/subcontractor', api: '/api/admin/subcontractor/profile', active: 'subcontractor' }));
+    return sendPage(reply, await profilePage(user, { portal: 'Service Provider portal', href: '/admin/service-provider', api: '/api/admin/subcontractor/profile', active: 'subcontractor' }));
   });
 
   app.post('/api/admin/subcontractor/profile', async (req) => {
@@ -190,7 +195,7 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
   });
 
   // ------------------------------------------------------------------ manager: every technician
-  app.get('/admin/subcontractors', async (req, reply) => {
+  app.get('/admin/service-providers', async (req, reply) => {
     const user = req.user;
     if (!user) return toLogin(req, reply);
     if (user.isTechnician) return reply.redirect('/admin/site-reports');
@@ -227,7 +232,7 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
       return html`<details class="card emp" data-name="${t.name.toLowerCase()} ${t.email}">
         <summary class="emp-h">
           <span class="av big">${t.name.trim().charAt(0).toUpperCase()}</span>
-          <span class="emp-who"><b>${t.name}</b> <span class="pill tech">Subcontractor</span>
+          <span class="emp-who"><b>${t.name}</b> <span class="pill tech">Service Provider</span>
             <small class="muted">${t.email}${info.cell ? html` · ${info.cell}` : ''}</small></span>
           <span class="emp-days" title="Certificates"><b>${certs.length}</b><small>certificate${certs.length === 1 ? '' : 's'}</small></span>
           ${passports.length ? (passOk ? '' : html`<span class="pill bad" title="Passport copy">Passport expired</span>`) : html`<span class="pill" title="Passport copy">No passport</span>`}
@@ -238,12 +243,12 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
         <div class="emp-body">
           <section class="emp-sec emp-certs"><h3>Certification</h3>${certTable(certs, false, `${first} hasn't uploaded any certificates yet.`)}</section>
           <div class="docs">
-            ${ownSection('passport', t.id, first, docs, { manage: true, own: false, where: 'Subcontractor portal' })}
-            ${ownSection('medical', t.id, first, docs, { manage: true, own: false, where: 'Subcontractor portal' })}
+            ${ownSection('passport', t.id, first, docs, { manage: true, own: false, where: 'Service Provider portal' })}
+            ${ownSection('medical', t.id, first, docs, { manage: true, own: false, where: 'Service Provider portal' })}
           </div>
           ${t.info_updated_at
             ? html`${infoSections(info)}<p class="muted emp-upd">Updated by ${first} on ${fmtDateTime(t.info_updated_at)}</p>`
-            : html`<p class="muted">${first} hasn't filled in their personal information yet. They do this under Subcontractor portal &gt; Personal information.</p>`}
+            : html`<p class="muted">${first} hasn't filled in their personal information yet. They do this under Service Provider portal &gt; Personal information.</p>`}
         </div>
       </details>`;
     };
@@ -253,18 +258,18 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
     const soonAll = allCerts.filter((x) => expiryState(x.expires_on) === 'soon').length;
     const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/manager">← Manager portal</a></div>
-      <p class="hint">Every subcontractor login. Each one fills in their personal information and uploads their certificates, passport and medicals in the Subcontractor portal; only managers see them here.
+      <p class="hint">Every service provider login. Each one fills in their personal information and uploads their certificates, passport and medicals in the Service Provider portal; only managers see them here.
         Certificates are flagged when they have expired or expire within ${EXPIRY_WARN_DAYS} days.</p>
       <div class="filters emp-tools">
-        <label class="fld grow"><span>Find a subcontractor</span><input type="search" class="emp-find" placeholder="Name or email"></label>
-        <span class="muted">${rows.length} subcontractor${rows.length === 1 ? '' : 's'} · ${allCerts.length} certificate${allCerts.length === 1 ? '' : 's'}${expiredAll ? ` · ${expiredAll} expired` : ''}${soonAll ? ` · ${soonAll} expiring soon` : ''}</span>
+        <label class="fld grow"><span>Find a service provider</span><input type="search" class="emp-find" placeholder="Name or email"></label>
+        <span class="muted">${rows.length} service provider${rows.length === 1 ? '' : 's'} · ${allCerts.length} certificate${allCerts.length === 1 ? '' : 's'}${expiredAll ? ` · ${expiredAll} expired` : ''}${soonAll ? ` · ${soonAll} expiring soon` : ''}</span>
         <button type="button" class="btn btn-ghost emp-all" data-open="1">Open all</button>
       </div>
-      <div class="emp-list">${rows.length ? rows.map(card) : html`<p class="muted">No subcontractor logins yet. Add one under Users.</p>`}</div>
+      <div class="emp-list">${rows.length ? rows.map(card) : html`<p class="muted">No service provider logins yet. Add one under Users.</p>`}</div>
       <script>${raw(`(function(){var i=document.querySelector('.emp-find'),b=document.querySelector('.emp-all');if(!i)return;
 i.addEventListener('input',function(){var q=i.value.trim().toLowerCase();document.querySelectorAll('.emp').forEach(function(c){c.hidden=q&&c.dataset.name.indexOf(q)<0})});
 b.addEventListener('click',function(){var o=b.dataset.open==='1';document.querySelectorAll('.emp').forEach(function(c){c.open=o});b.dataset.open=o?'0':'1';b.textContent=o?'Close all':'Open all'})})()`)}</script>`;
-    return sendPage(reply, adminPage({ title: 'Subcontractors', kicker: 'Manager portal', active: 'manager', user, body }));
+    return sendPage(reply, adminPage({ title: 'Service Providers', kicker: 'Manager portal', active: 'manager', user, body }));
   });
 }
 

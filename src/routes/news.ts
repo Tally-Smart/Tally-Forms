@@ -96,7 +96,7 @@ export default async function newsRoutes(app: FastifyInstance) {
     return sendPage(reply, adminPage({ title: 'News', kicker: 'Employee portal', active: 'portal', user, body }));
   });
 
-  // The picture of a post: every Tally employee who can read news can see it (subcontractors can't).
+  // The picture of a post: every Tally employee who can read news can see it (service providers can't).
   app.get<{ Params: { id: string } }>('/admin/portal/news/:id/image', async (req, reply) => {
     const user = staffPageUser(req, reply);
     if (!user) return;
@@ -121,7 +121,7 @@ export default async function newsRoutes(app: FastifyInstance) {
   const form = (p: NewsRow | null) => html`
     <form class="card" data-api="${p ? `/api/admin/news/${p.id}` : '/api/admin/news'}" ${p ? html`data-method="PUT"` : ''} data-done="/admin/news" data-ok="${p ? 'News updated' : 'News posted'}">
       <h2>${p ? 'Edit news' : 'Post news'}</h2>
-      <p class="hint">Every Tally employee sees it in their Employee portal under News. Subcontractors don't. Nobody is emailed.</p>
+      <p class="hint">Every Tally employee sees it in their Employee portal under News. Service Providers don't. Nobody is emailed.</p>
       <div class="stack-form wide">
         <label class="fld"><span>Title</span><input name="title" required maxlength="150" value="${p?.title ?? ''}" placeholder="e.g. Office closed on 16 December"></label>
         <label class="fld"><span>News</span><textarea name="body" rows="8" maxlength="5000" required placeholder="What everyone should know">${p?.body ?? ''}</textarea></label>

@@ -54,7 +54,7 @@ test('technicians cannot reach employee documents, only their own passport copie
   assert.equal(technicianMay('GET', '/admin/portal/documents'), false);
   assert.equal(technicianMay('POST', '/api/admin/portal/cv'), false);
   assert.equal(technicianMay('POST', '/api/admin/employees/0f8fad5b-d9cb-469f-a165-70867728950e/contract'), false);
-  // The file route itself only serves a subcontractor their own passport copies and medicals.
+  // The file route itself only serves a service provider their own passport copies and medicals.
   assert.equal(technicianMay('GET', '/admin/documents/0f8fad5b-d9cb-469f-a165-70867728950e'), true);
   assert.equal(technicianMay('POST', '/api/admin/portal/passports'), true);
   assert.equal(technicianMay('DELETE', '/api/admin/portal/medicals/0f8fad5b-d9cb-469f-a165-70867728950e'), true);

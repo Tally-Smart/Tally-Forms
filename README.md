@@ -36,7 +36,7 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
   Excel row, and no one is emailed. Callouts send no emails at all, to the client or the team (v0.1.77). Their details are
   remembered on that device for the next callout. In the backend, the **Callouts** top tab (`/admin/callouts`) opens each one as a
   Tasks-style card: status buttons New → Acknowledged / Scheduled / In progress / Completed, progress updates, a discussion,
-  optional visit details (date, time, technician) and a status history. Every office user sees every callout; subcontractors
+  optional visit details (date, time, technician) and a status history. Every office user sees every callout; service providers
   see only the callouts they are added to (their own Callouts tab) and can change the status, add updates and send messages.
   Office users can link one or more submitted Sign-off & Handover forms (job cards) to a callout by searching their reference
   (v0.1.78); the callout then shows each job card with its PDF.
@@ -75,7 +75,7 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
     with its expiry date, so management can book flights. The manager sees them on the Employees page (expiry flagged
     6 months ahead; "No passport" pill). Only the employee and the manager/developer can open them.
     Medicals: employees upload theirs under Personal information (`/admin/portal/profile`), shown to the manager on the
-    Employees page. In the backend the role names are **Tally Employee** (internal role `user`) and **Subcontractor**
+    Employees page. In the backend the role names are **Tally Employee** (internal role `user`) and **Service Provider**
     (internal role `technician`), and the staff side is branded **Tally Smart Portal** (v0.1.59, Tally Smart logo; client forms, their PDFs and emails keep the company branding).
   - Users: only the manager and the developer add users or change access. Each user has an **Edit** page (`/admin/users/<id>/edit`):
     name, email (login), job title, hard password reset (no old password needed), access, disable and delete. Users change
@@ -91,13 +91,13 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
   - Upcoming birthdays (Employee portal card): employees and technicians with a birthday in the next 30 days, from the
     date of birth they entered under Personal information. Name and day/month only, never the year or age.
   - Manager portal (`/admin/manager`, the Manager, Portal Admins (cards ticked under Manager Portal Rights) and the developer, who always has every right) – cards
-    for **Employees**, **Subcontractors**, **Leave requests**, **Overtime requests** and **Suggestion box**, with how many are waiting.
-  - Subcontractor portal (`/admin/subcontractor`, technicians only, instead of the Employee portal: no leave or overtime) –
+    for **Employees**, **Service Providers**, **Leave requests**, **Overtime requests** and **Suggestion box**, with how many are waiting.
+  - Service Provider portal (`/admin/service-provider`, technicians only, instead of the Employee portal: no leave or overtime) –
     **Personal information** (same card as employees) and **Certification**: upload PDF certificates (10 MB each, up to 50)
-    with an optional expiry date. Only the technician and the manager see them; the manager's **Subcontractors** page lists
+    with an optional expiry date. Only the technician and the manager see them; the manager's **Service Providers** page lists
     every technician with their details and certificates, flagging expired ones and those expiring within 30 days.
-    Subcontractors also upload **Passport** copies (same as employees) and **Medicals** (separate card: PDF, JPG or PNG,
-    optional valid-until date flagged 30 days ahead, up to 10); the manager sees both on the Subcontractors page.
+    Service Providers also upload **Passport** copies (same as employees) and **Medicals** (separate card: PDF, JPG or PNG,
+    optional valid-until date flagged 30 days ahead, up to 10); the manager sees both on the Service Providers page.
   - **Tasks** add-on (`/admin/tasks`, office users only, its own tab after Employee portal): private to-dos that nobody
     else sees (not the manager or developer either) with optional deadline, priority, TALQ ref, original instruction,
     updates, files and resolution (how and when). Assigning one to a colleague adds a discussion on the card; the creator

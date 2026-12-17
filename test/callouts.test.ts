@@ -79,7 +79,7 @@ test('visit details are optional and their changes are written in words', () => 
   assert.equal(entrySchema.parse({ kind: 'message', body: 'On my way' }).kind, 'message');
 });
 
-test('subcontractors may open callouts and post status/updates/messages, but not visit details or people', () => {
+test('service providers may open callouts and post status/updates/messages, but not visit details or people', () => {
   const id = '0b7c1c2e-1111-4222-8333-444455556666';
   assert.ok(technicianMay('GET', '/admin/callouts'));
   assert.ok(technicianMay('GET', `/admin/callouts/${id}`));
@@ -91,7 +91,7 @@ test('subcontractors may open callouts and post status/updates/messages, but not
   assert.ok(!technicianMay('GET', `/admin/submissions/${id}/pdf`));
 });
 
-test('job cards: search words are escaped, and subcontractors may open a linked PDF but not search or link (v0.1.78)', async () => {
+test('job cards: search words are escaped, and service providers may open a linked PDF but not search or link (v0.1.78)', async () => {
   const { searchWords, JOBCARD_FORM } = await import('../src/callouts/jobcards.js');
   assert.equal(JOBCARD_FORM, 'signoff-handover');
   assert.deepEqual(searchWords('  SO-TALQ8250  100%_ '), ['%so-talq8250%', '%100\\%\\_%']);

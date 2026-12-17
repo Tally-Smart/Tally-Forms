@@ -156,7 +156,7 @@ function reviewFields(def: FormDef, data: FormData) {
 }
 
 export default async function adminPages(app: FastifyInstance) {
-  // Home is the first tab, the Employee portal (subcontractors are sent on to their site reports from there).
+  // Home is the first tab, the Employee portal (service providers are sent on to their site reports from there).
   app.get('/admin', async (req, reply) => reply.redirect('/admin/portal'));
 
   app.get<{ Querystring: { next?: string; idle?: string } }>('/admin/login', async (req, reply) => {
@@ -388,7 +388,7 @@ export default async function adminPages(app: FastifyInstance) {
       }
       <div class="info">
         <div><span>${draft || inProgress ? 'Provisional reference' : 'Reference'}</span><b>${sub.reference}</b></div>
-        <div><span>${def.kind === 'site-report' ? 'Started' : 'Submitted'}</span><b>${fmtDateTime(sub.created_at)}</b>${owner ? html`<small>by ${owner.name}${owner.technician ? ' (subcontractor)' : ''}</small>` : ''}</div>
+        <div><span>${def.kind === 'site-report' ? 'Started' : 'Submitted'}</span><b>${fmtDateTime(sub.created_at)}</b>${owner ? html`<small>by ${owner.name}${owner.technician ? ' (service provider)' : ''}</small>` : ''}</div>
         ${sub.finalised_at ? html`<div><span>Final submit</span><b>${fmtDateTime(sub.finalised_at)}</b><small>by ${sub.finalised_by ?? ''}</small></div>` : ''}
         <div><span>Email</span>${badge(sub.email_status)}${sub.email_status === 'sent' ? html`<small>to ${(sub.emailed_to ?? []).join(', ')} · ${fmtDateTime(sub.emailed_at)}</small>` : ''}${sub.email_error ? html`<small class="err-text">${sub.email_error}</small>` : ''}</div>
         ${techBox}
@@ -520,7 +520,7 @@ export default async function adminPages(app: FastifyInstance) {
           <div class="cols">
             ${def.kind === 'site-report' ? html`<div>
               <h3>Sign-in needed</h3>
-              <p class="hint">Site reports have no public link. Subcontractors sign in to the backend with their own account (add them under <a href="/admin/users">Users</a>) and only see the reports they started. Project managers start one with <b>New site report</b> under Submissions.</p>
+              <p class="hint">Site reports have no public link. Service Providers sign in to the backend with their own account (add them under <a href="/admin/users">Users</a>) and only see the reports they started. Project managers start one with <b>New site report</b> under Submissions.</p>
               <div class="copyrow"><input readonly value="${config.publicUrl}/admin/site-reports"><button class="btn btn-dark sm" data-copy="${config.publicUrl}/admin/site-reports">Copy</button><a class="btn btn-ghost sm" href="/admin/site-reports/new">New site report</a></div>
             </div>` : html`<div>
               <h3>Public link</h3>
@@ -574,7 +574,7 @@ export default async function adminPages(app: FastifyInstance) {
     const techs = users.filter((u) => u.role === 'technician');
     const rolePills = (u: (typeof users)[number]) =>
       u.role === 'technician'
-        ? html`<span class="pill tech">Subcontractor</span>`
+        ? html`<span class="pill tech">Service Provider</span>`
         : u.is_developer || u.is_manager || u.is_super_manager
           ? html`${u.is_super_manager ? html`<span class="pill mgr">Manager</span>` : ''}${u.is_manager ? html`<span class="pill mgr">Portal Admin</span>` : ''}${u.is_developer ? html`<span class="pill dev">Developer</span>` : ''}`
           : html`<span class="pill">Tally Employee</span>`;
@@ -595,11 +595,11 @@ export default async function adminPages(app: FastifyInstance) {
           <tbody>${staff.length ? staff.map(row) : html`<tr><td colspan="6" class="empty">No Tally Employees yet.</td></tr>`}</tbody></table></div>
       </section>
       <section class="card user-box">
-        <div class="card-h"><h2>Subcontractors</h2><span class="pill tech">${techs.length}</span></div>
-        <p class="hint">Subcontractors see their own Site Reports, their Subcontractor portal and the projects they are on: they save reports as they go, Submit when done, and a Tally Employee makes the final submit.</p>
+        <div class="card-h"><h2>Service Providers</h2><span class="pill tech">${techs.length}</span></div>
+        <p class="hint">Service Providers see their own Site Reports, their Service Provider portal and the projects they are on: they save reports as they go, Submit when done, and a Tally Employee makes the final submit.</p>
         <div class="table-wrap"><table class="grid">
           <thead><tr><th>Name</th><th class="hide-sm">Email</th><th class="hide-sm">Access</th><th class="hide-sm">Status</th><th class="hide-sm">Last sign-in</th><th></th></tr></thead>
-          <tbody>${techs.length ? techs.map(row) : html`<tr><td colspan="6" class="empty">No subcontractors yet. Add one below and choose Subcontractor.</td></tr>`}</tbody></table></div>
+          <tbody>${techs.length ? techs.map(row) : html`<tr><td colspan="6" class="empty">No service providers yet. Add one below and choose Service Provider.</td></tr>`}</tbody></table></div>
       </section>
       ${admin ? html`<section class="card narrow">
         <h2>Add a user</h2>
@@ -609,7 +609,7 @@ export default async function adminPages(app: FastifyInstance) {
           <label class="fld"><span>Job title <small class="muted">(optional)</small></span><input name="job_title" maxlength="100" placeholder="e.g. Project manager"></label>
           <label class="fld"><span>Access</span><select name="role">
             <option value="user">Tally Employee: everything in the backend</option>
-            <option value="technician">Subcontractor: only their own site reports and the Subcontractor portal</option></select></label>
+            <option value="technician">Service Provider: only their own site reports and the Service Provider portal</option></select></label>
           <label class="fld"><span>Temporary password</span><input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
           <label class="fld"><span>Confirm temporary password</span><input type="password" data-match="password" required autocomplete="new-password"></label>
           <p class="hint">Give them this password; they can change it under their name at the top right.</p>
@@ -660,7 +660,7 @@ export default async function adminPages(app: FastifyInstance) {
       : u.is_super_manager
         ? html`<div class="mgr-role"><p class="hint">${me ? 'You are' : `${first} is`} the <b>Manager</b>: every Manager portal card, and sets Manager Portal Rights.</p>${user.isDeveloper ? html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/super-manager" data-body='${raw(JSON.stringify({ on: false }))}' data-confirm="Remove ${me ? 'yourself' : u.name.replace(/"/g, '')} as Manager? Nobody will be Manager until you choose someone." data-done="reload" data-ok="Manager removed">Remove Manager role</button>` : ''}</div>`
         : html`<div class="mgr-role"><p class="hint">Manager: <b>${sup ? (sup.id === user.id ? 'you' : sup.name) : 'nobody yet'}</b>.</p><button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/super-manager" data-body='${raw(JSON.stringify({ on: true }))}' data-confirm="Make ${u.name.replace(/"/g, '')} the Manager? ${sup ? `${sup.id === user.id ? 'You' : sup.name.replace(/"/g, '')} will no longer be Manager. ` : ''}${u.is_manager ? `${first} leaves their Portal Admin slot. ` : ''}The Manager has every right and chooses each Portal Admin's cards." data-done="reload" data-ok="Manager changed">Make Manager</button></div>`;
-    const roleText = u.role === 'technician' ? 'Subcontractor: only their own site reports, the Subcontractor portal and their projects.' : 'Tally Employee: everything in the backend, and the Employee portal.';
+    const roleText = u.role === 'technician' ? 'Service Provider: only their own site reports, the Service Provider portal and their projects.' : 'Tally Employee: everything in the backend, and the Employee portal.';
     const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/users">← Users</a></div>
       <div class="edit-user">
@@ -691,7 +691,7 @@ export default async function adminPages(app: FastifyInstance) {
 
         <section class="card">
           <h2>${icon('manager')} Access</h2>
-          <p><b>${u.role === 'technician' ? 'Subcontractor' : 'Tally Employee'}</b>${u.is_super_manager ? html` <span class="pill mgr">Manager</span>` : ''}${u.is_manager ? html` <span class="pill mgr">Portal Admin</span>` : ''}${u.is_developer ? html` <span class="pill dev">Developer</span>` : ''} ${u.active ? html`<span class="pill ok">Active</span>` : html`<span class="pill">Disabled</span>`}</p>
+          <p><b>${u.role === 'technician' ? 'Service Provider' : 'Tally Employee'}</b>${u.is_super_manager ? html` <span class="pill mgr">Manager</span>` : ''}${u.is_manager ? html` <span class="pill mgr">Portal Admin</span>` : ''}${u.is_developer ? html` <span class="pill dev">Developer</span>` : ''} ${u.active ? html`<span class="pill ok">Active</span>` : html`<span class="pill">Disabled</span>`}</p>
           <p class="hint">${roleText} Last sign-in: ${fmtDateTime(u.last_login_at) || 'never'}. Added ${fmtDateTime(u.created_at)}.</p>
           ${superControl}
           ${managerControl}
@@ -700,11 +700,11 @@ export default async function adminPages(app: FastifyInstance) {
             : html`<div class="btn-row">
                 ${special ? '' : u.role === 'technician'
                   ? html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/role" data-body='${raw(JSON.stringify({ role: 'user' }))}' data-confirm="Make ${u.name} a Tally Employee? They will see everything in the backend." data-done="reload" data-ok="Access changed">Make Tally Employee</button>`
-                  : html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/role" data-body='${raw(JSON.stringify({ role: 'technician' }))}' data-confirm="Make ${u.name} a subcontractor? They will only see the site reports they started, the Subcontractor portal and their projects." data-done="reload" data-ok="Access changed">Make subcontractor</button>`}
+                  : html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/role" data-body='${raw(JSON.stringify({ role: 'technician' }))}' data-confirm="Make ${u.name} a service provider? They will only see the site reports they started, the Service Provider portal and their projects." data-done="reload" data-ok="Access changed">Make service provider</button>`}
                 ${user.isDeveloper && u.active && u.role !== 'technician' && !u.is_developer ? html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/developer" data-confirm="Make ${u.name} the developer? You will no longer be able to update the status of development suggestions." data-done="reload" data-ok="Developer changed">Make developer</button>` : ''}
                 ${special && u.active ? '' : html`<button class="btn ${u.active ? 'btn-danger' : 'btn-ghost'}" data-api="/api/admin/users/${u.id}" data-body='${raw(JSON.stringify({ active: !u.active }))}' data-done="reload" data-ok="${u.active ? 'User disabled' : 'User enabled'}" ${u.active ? raw(`data-confirm="Disable ${u.name.replace(/"/g, '')}? They are signed out straight away and can't sign in until you enable them again."`) : ''}>${u.active ? 'Disable' : 'Enable'}</button>`}
               </div>
-              ${special ? html`<p class="hint">${first} is ${joinNames([u.is_super_manager ? 'the Manager' : '', u.is_manager ? 'a Portal Admin' : '', u.is_developer ? 'the developer' : ''].filter(Boolean), '')}. ${joinNames([u.is_super_manager ? 'Hand the Manager role to someone else' : '', u.is_developer ? 'hand the developer role to someone else' : '', u.is_manager ? 'remove the Portal Admin role' : ''].filter(Boolean), '').replace(/^h/, 'H').replace(/^r/, 'R')} before you can disable, delete or make them a subcontractor.</p>` : ''}`}
+              ${special ? html`<p class="hint">${first} is ${joinNames([u.is_super_manager ? 'the Manager' : '', u.is_manager ? 'a Portal Admin' : '', u.is_developer ? 'the developer' : ''].filter(Boolean), '')}. ${joinNames([u.is_super_manager ? 'Hand the Manager role to someone else' : '', u.is_developer ? 'hand the developer role to someone else' : '', u.is_manager ? 'remove the Portal Admin role' : ''].filter(Boolean), '').replace(/^h/, 'H').replace(/^r/, 'R')} before you can disable, delete or make them a service provider.</p>` : ''}`}
         </section>
 
         ${me || special

@@ -21,7 +21,7 @@ import { mySuggestionsBox } from './suggestion-box.js';
 /** One birthday tile: day/month + weekday, name, and how soon. Never the year or age. */
 const bdayItem = (b: Birthday, meId: string) => html`<li class="${b.inDays === 0 ? 'today' : ''}">
   <span class="bday-date"><b>${dayMonth(b.date)}</b><small>${weekday(b.date)}</small></span>
-  <span class="bday-name"><b>${b.name}</b>${b.userId === meId ? html` <span class="pill">You</span>` : ''}${b.technician ? html` <span class="pill">Subcontractor</span>` : ''}</span>
+  <span class="bday-name"><b>${b.name}</b>${b.userId === meId ? html` <span class="pill">You</span>` : ''}${b.technician ? html` <span class="pill">Service Provider</span>` : ''}</span>
   <span class="pill ${b.inDays === 0 ? 'ok' : b.inDays <= 7 ? 'wait' : ''}">${whenText(b.inDays)}</span></li>`;
 
 export default async function portalRoutes(app: FastifyInstance) {
