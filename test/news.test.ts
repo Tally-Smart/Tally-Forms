@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { technicianMay } from '../src/auth.js';
-import { CARD_MAX, MAX_IMAGE_BYTES, cardNews, imageChange, isThisWeek, newsSchema, type NewsRow } from '../src/news/model.js';
+import { CARD_MAX, MAX_IMAGE_BYTES, cardNews, imageChange, isNewFor, isThisWeek, newsSchema, type NewsRow } from '../src/news/model.js';
 
 const now = new Date('2026-12-11T08:00:00Z');
 const post = (daysAgo: number, title = `p${daysAgo}`): NewsRow => {
@@ -50,4 +50,15 @@ test('news picture: JPG/PNG data URLs only, checked by their bytes, size-capped;
   assert.ok('error' in imageChange({ image: `data:image/jpeg;base64,${big.toString('base64')}` }));
   assert.deepEqual(imageChange({ image: '', image_remove: '1' }), { kind: 'remove' });
   assert.deepEqual(imageChange({ title: 'x' }), { kind: 'keep' });
+});
+
+test('news "New": only this week\'s posts the person has not seen yet', () => {
+  const fresh = post(1, '11111111-1111-1111-1111-111111111111'), old = post(10, '22222222-2222-2222-2222-222222222222');
+  assert.equal(isNewFor(fresh, new Set(), now), true);
+  assert.equal(isNewFor(fresh, new Set([fresh.id]), now), false, 'read by this person');
+  assert.equal(isNewFor(old, new Set(), now), false, 'older than a week is never New');
+});
+
+test('subcontractors cannot mark news read', () => {
+  assert.equal(technicianMay('POST', '/api/admin/portal/news/read'), false);
 });

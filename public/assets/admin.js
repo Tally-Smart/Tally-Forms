@@ -56,6 +56,20 @@
   $$('select[data-view-as]').forEach(s => s.addEventListener('change', () => switchView(s.value)));
   $$('[data-view-as-back]').forEach(b => b.addEventListener('click', () => switchView('developer')));
 
+  /* ---------- News: opening the dropdown marks the posts shown in it as read for this person ---------- */
+  $$('details[data-news-read]').forEach(d => {
+    const send = () => {
+      if (!d.open || d.dataset.newsSent === '1') return;
+      d.dataset.newsSent = '1';
+      const ids = d.dataset.newsRead.split(',').filter(Boolean);
+      // Quietly: the "New" pills stay for this visit and are gone next time. Refused while previewing (View as).
+      fetch('/api/admin/portal/news/read', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids }) })
+        .catch(() => { d.dataset.newsSent = ''; });
+    };
+    d.addEventListener('toggle', send);
+    send();
+  });
+
   /* ---------- Passwords: an eye button to show what was typed, and "confirm" boxes that must match ---------- */
   const EYE = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
     '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M4 4l16 16"/></svg>';

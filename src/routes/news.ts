@@ -1,11 +1,11 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { can, requireCard } from '../auth.js';
+import { can, requireCard, requireStaff, type SessionUser } from '../auth.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
 import { html, type Raw } from '../lib/html.js';
 import { sendPage, staffPageUser } from '../lib/pages.js';
 import { adminPage, icon } from '../views/layout.js';
-import { IMAGE_STYLES, cardNews, createNews, deleteNews, fmtPosted, getNews, getNewsImage, imageChange, isThisWeek, listNews, newsSchema, updateNews, type ImageStyle, type NewsRow } from '../news/model.js';
+import { IMAGE_STYLES, cardNews, createNews, deleteNews, fmtPosted, getNews, getNewsImage, imageChange, isNewFor, isThisWeek, listNews, markRead, newsSchema, readIds, updateNews, type ImageStyle, type NewsRow } from '../news/model.js';
 
 // News: the manager posts announcements for all employees from the Manager portal (/admin/news);
 // employees read them on the Employee portal card and under All news (/admin/portal/news). No emails.
@@ -31,12 +31,19 @@ const newsImage = (p: NewsRow, where: ImageStyle) =>
 const byline = (p: NewsRow) =>
   html`<span class="news-by">${fmtPosted(p.created_at)} · ${p.posted_by_name || 'Management'}${p.edited_by_name ? html` <span class="muted">(edited)</span>` : ''}</span>`;
 
-/** The "News" dropdown on the Employee portal (closed until tapped, under the small Upcoming birthdays box). */
-export async function newsCard(isManager: boolean): Promise<Raw> {
+/**
+ * The "News" dropdown on the Employee portal (closed until tapped, under the small Upcoming birthdays box).
+ * "New" shows only on this week's posts this person hasn't seen yet. Opening the dropdown marks the posts shown
+ * in it as seen (admin.js posts their ids), so the pills are gone the next time the page loads.
+ */
+export async function newsCard(user: SessionUser): Promise<Raw> {
+  const isManager = can(user, 'news');
   const rows = await listNews(CARD_LOOKUP);
   const { posts, thisWeek } = cardNews(rows);
-  const fresh = posts.filter((p) => isThisWeek(p)).length;
-  return html`<details class="card news-card pdrop">
+  const read = await readIds(user.id, rows.map((p) => p.id));
+  const fresh = rows.filter((p) => isNewFor(p, read)).length;
+  const unseen = posts.filter((p) => isNewFor(p, read)).map((p) => p.id);
+  return html`<details class="card news-card pdrop"${unseen.length ? html` data-news-read="${unseen.join(',')}"` : ''}>
     <summary class="card-h pdrop-h"><h2>${icon('news')} News</h2>${fresh ? html`<span class="pill ok">${fresh} new</span>` : ''}${rows.length ? html`<a class="right" href="/admin/portal/news">All news</a>` : html`<span class="right"></span>`}<span class="pdrop-chev" aria-hidden="true"></span></summary>
     <div class="pdrop-b">
     ${
@@ -45,7 +52,7 @@ export async function newsCard(isManager: boolean): Promise<Raw> {
           <ul class="news-list">${posts.map(
             (p) => html`<li>
               ${newsImage(p, 'banner')}
-              <a class="news-t" href="/admin/portal/news#n-${p.id}"><b>${p.title}</b>${isThisWeek(p) ? html` <span class="pill ok">New</span>` : ''}</a>
+              <a class="news-t" href="/admin/portal/news#n-${p.id}"><b>${p.title}</b>${isNewFor(p, read) ? html` <span class="pill ok">New</span>` : ''}</a>
               ${byline(p)}
               <p class="pre news-body">${p.body}</p>
               ${newsImage(p, 'picture')}</li>`,
@@ -65,6 +72,11 @@ export default async function newsRoutes(app: FastifyInstance) {
     const user = staffPageUser(req, reply);
     if (!user) return;
     const rows = await listNews();
+    // Opening All news counts as reading every post on it. The "New" pills still show on this visit (worked out
+    // before marking) so the person can see what was new; they are gone next time. A developer previewing
+    // another role ("View as") changes nothing.
+    const read = await readIds(user.id, rows.map((p) => p.id));
+    if (!user.viewAs) await markRead(user.id, rows.filter((p) => !read.has(p.id)).map((p) => p.id));
     const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/portal">← Employee portal</a>${can(user, 'news') ? html`<a class="btn btn-primary" href="/admin/news">${icon('plus')}Post news</a>` : ''}</div>
       <p class="hint">Announcements from management to everyone at Tally, newest first.</p>
@@ -73,7 +85,7 @@ export default async function newsRoutes(app: FastifyInstance) {
           ? rows.map(
               (p) => html`<article class="card news-post" id="n-${p.id}">
                 ${newsImage(p, 'banner')}
-                <div class="card-h"><h2>${p.title}</h2>${isThisWeek(p) ? html`<span class="right pill ok">New</span>` : ''}</div>
+                <div class="card-h"><h2>${p.title}</h2>${isNewFor(p, read) ? html`<span class="right pill ok">New</span>` : ''}</div>
                 ${byline(p)}
                 <p class="pre">${p.body}</p>
                 ${newsImage(p, 'picture')}
@@ -95,6 +107,14 @@ export default async function newsRoutes(app: FastifyInstance) {
       .header('cache-control', 'private, max-age=86400')
       .header('content-security-policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox")
       .send(f.image);
+  });
+
+  // Seen: the Employee portal posts the ids shown in the News dropdown when it is opened.
+  app.post('/api/admin/portal/news/read', async (req) => {
+    const user = requireStaff(req);
+    const ids = (req.body as { ids?: unknown } | null)?.ids;
+    if (!Array.isArray(ids) || !ids.every((x) => typeof x === 'string')) throw new HttpError(400, 'ids must be a list');
+    return { ok: true, marked: await markRead(user.id, ids as string[]) };
   });
 
   // ------------------------------------------------------------------ Manager portal: post, edit, delete
