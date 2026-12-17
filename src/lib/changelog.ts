@@ -95,6 +95,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.84': 'Back button when a PDF or picture opens in the installed app (in-app viewer)',
   'v0.1.85': 'Tasks: "Remind me" on a task; when it goes off everyone on it is notified and it gets a red dot again',
   'v0.1.86': 'Tasks: Quick add box narrower with Add underneath; Tasks page no longer scrolls sideways on phones',
+  'v0.1.87': 'Employee name box removed from the credit card slip and claim forms (name still saved from the login)',
 };
 
 /** The changelog line for one release, or '' when none was written. */
