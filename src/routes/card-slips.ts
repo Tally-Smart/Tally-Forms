@@ -133,8 +133,9 @@ export async function portalBoxes(user: SessionUser, holder: boolean): Promise<R
   return html`
     ${
       showCards
-        ? html`<section class="card">
-        <div class="card-h"><h2>My credit card slips</h2><span class="right">${holder ? html`<a class="btn btn-ghost btn-sm" href="${TYPES.card.newPath}">${icon('plus')}Add a slip</a>` : ''}</span></div>
+        ? html`<details class="card pdrop">
+        <summary class="card-h pdrop-h"><h2>My credit card slips</h2><span class="right">${holder ? html`<a class="btn btn-ghost btn-sm" href="${TYPES.card.newPath}">${icon('plus')}Add a slip</a>` : ''}</span><span class="pdrop-chev" aria-hidden="true"></span></summary>
+        <div class="pdrop-b">
         <div class="stats">
           ${statCard({ value: c.card_month, label: 'Slips', sub: `transactions in ${monthNameOf(month)}`, part: c.card_month, whole: Math.max(c.card_month, 1), tone: c.card_month ? 'green' : 'grey' })}
           ${statCard({ value: randShort(Number(c.card_month_sum)), label: 'Spent', sub: `on the company card in ${monthNameOf(month)}`, part: 1, whole: 1, tone: 'grey' })}
@@ -143,11 +144,13 @@ export async function portalBoxes(user: SessionUser, holder: boolean): Promise<R
         ${slipTable('card', cards, { showEmployee: false, empty: holder ? html`No slips yet. <a href="${TYPES.card.newPath}">Add a slip</a>` : 'No slips.' })}
         ${more(c.cards, cards.length, TYPES.card.own)}
         <p class="muted">Open a slip to see its photos, or to edit or delete it until the manager has checked it.</p>
-      </section>`
+      </div>
+      </details>`
         : ''
     }
-    <section class="card">
-      <div class="card-h"><h2>My claims</h2><span class="right"><a class="btn btn-ghost btn-sm" href="${TYPES.claim.newPath}">${icon('plus')}New claim</a></span></div>
+    <details class="card pdrop">
+        <summary class="card-h pdrop-h"><h2>My claims</h2><span class="right"><a class="btn btn-ghost btn-sm" href="${TYPES.claim.newPath}">${icon('plus')}New claim</a></span><span class="pdrop-chev" aria-hidden="true"></span></summary>
+        <div class="pdrop-b">
       <div class="stats">
         ${statCard({ value: c.review, label: 'In review', sub: c.review ? `${fmtRand(Number(c.review_sum))} waiting for the manager` : 'nothing waiting', part: c.review, whole: Math.max(c.review, 1), tone: c.review ? 'amber' : 'grey' })}
         ${statCard({ value: c.to_pay, label: 'To be paid', sub: c.to_pay ? `${fmtRand(Number(c.to_pay_sum))} approved, not paid yet` : 'nothing owed to you', part: c.to_pay, whole: Math.max(c.to_pay, 1), tone: c.to_pay ? 'green' : 'grey' })}
@@ -156,7 +159,8 @@ export async function portalBoxes(user: SessionUser, holder: boolean): Promise<R
       ${slipTable('claim', claims, { showEmployee: false, empty: html`No claims yet. <a href="${TYPES.claim.newPath}">Claim back money you spent</a>` })}
       ${more(c.claims, claims.length, TYPES.claim.own)}
       <p class="muted">Open a claim to see the decision, or to edit or cancel it while it is still in review.</p>
-    </section>`;
+    </div>
+      </details>`;
 }
 
 export default async function cardSlipRoutes(app: FastifyInstance) {
