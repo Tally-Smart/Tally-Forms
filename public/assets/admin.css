@@ -49,7 +49,7 @@ code{background:var(--grey);padding:1px 6px;border-radius:5px;font-size:12.5px}
 .nav{display:flex;gap:8px;flex-wrap:wrap}
 /* Tabs are square tiles like the FNB app (v0.1.96, option A): icon on top, name underneath, flat dark grey;
    only the open tab is filled red. The Settings gear is a tile too, with its name from aria-label. */
-.nav a{display:inline-flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:7px;width:90px;height:84px;padding:12px 6px 10px;text-align:center;line-height:1.15;color:#F2F2F4;text-decoration:none;font:600 12.5px var(--font-body);border-radius:14px;border:0;background:#2B2B30;transition:background .15s,box-shadow .15s}
+.nav a{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;width:90px;height:84px;padding:8px 6px;text-align:center;line-height:1.15;color:#F2F2F4;text-decoration:none;font:600 12.5px var(--font-body);border-radius:14px;border:0;background:#2B2B30;transition:background .15s,box-shadow .15s}
 .nav a:hover{background:#36363C;color:#fff}
 .nav a.on{background:linear-gradient(180deg,#E01010,#C40000);color:#fff;box-shadow:0 4px 14px rgba(214,0,0,.35)}
 .nav a .ico{width:26px;height:26px;stroke-width:1.6}
@@ -232,7 +232,7 @@ textarea{width:100%;resize:vertical;line-height:1.5}
   .view-as span{display:none}
   .view-as select{min-width:0;max-width:104px;padding:4px 6px;font-size:12px}
   .nav{order:3;display:grid;grid-template-columns:repeat(4,1fr);gap:5px;width:100%}
-  .nav a,.nav a.ico-only{width:auto;min-height:47px;height:auto;padding:7px 2px 5px;justify-content:flex-start;gap:3px;font-size:10px;line-height:1.1;letter-spacing:-.1px;border-radius:10px}
+  .nav a,.nav a.ico-only{width:auto;min-height:47px;height:auto;padding:5px 2px;justify-content:center;gap:3px;font-size:10px;line-height:1.1;letter-spacing:-.1px;border-radius:10px}
   .nav a .ico,.nav a.ico-only .ico{width:18px;height:18px}
   .main{padding:18px 12px 50px}
 }
@@ -903,25 +903,26 @@ html.fv-open-page,html.fv-open-page body{overflow:hidden}
    Square tile, icon on top, name underneath. Tapping a form tile opens a new form straight away; past
    submissions are in the dropdowns further down the page. */
 .ptiles{display:grid;grid-template-columns:repeat(auto-fill,112px);gap:10px;margin-bottom:18px}
-.ptile{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:9px;width:112px;height:112px;padding:18px 8px 10px;text-align:center;line-height:1.15;color:var(--text);text-decoration:none;font:600 12.5px var(--font-body);border-radius:14px;background:var(--grey);transition:background .15s,box-shadow .15s,transform .1s}
+.ptile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;width:112px;height:112px;padding:10px 8px;text-align:center;line-height:1.15;color:var(--text);text-decoration:none;font:600 12.5px var(--font-body);border-radius:14px;background:var(--grey);transition:background .15s,box-shadow .15s,transform .1s}
 .ptile:hover{background:var(--grey-hover)}
 .ptile .ico{color:var(--red)}
 .ptile:active{transform:scale(.97)}
 .ptile:focus-visible{outline:2px solid var(--red);outline-offset:2px}
 .ptile .ico{width:30px;height:30px;stroke-width:1.6;flex:none}
 @media (max-width:700px){
-  .ptiles{grid-template-columns:repeat(4,1fr);gap:8px}
-  .ptile{width:auto;height:auto;aspect-ratio:1;padding:12px 3px 6px;gap:6px;font-size:10.5px;border-radius:12px}
+  .ptiles{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  .ptile{width:auto;height:auto;aspect-ratio:1;padding:6px 3px;gap:6px;font-size:10.5px;border-radius:12px}
   .ptile .ico{width:24px;height:24px}
 }
 /* Employee portal tiles on phones (v0.1.110, Jandre): 3 per row, bigger icon and bolder, bigger text so
    the names read easily. Manager portal tiles keep 4 per row. */
 @media (max-width:700px){
-  .ptiles:not(.mgr-tiles){grid-template-columns:repeat(3,1fr);gap:10px}
-  .ptiles:not(.mgr-tiles) .ptile{padding:18px 6px 8px;gap:9px;font-size:13.5px;font-weight:700;line-height:1.2;border-radius:16px}
+  .ptiles:not(.mgr-tiles){grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .ptiles:not(.mgr-tiles) .ptile{padding:8px 6px;gap:9px;font-size:13.5px;font-weight:700;line-height:1.2;border-radius:16px}
   .ptiles:not(.mgr-tiles) .ptile .ico{width:32px;height:32px}
 }
 /* Manager portal tiles: small red number for what needs a manager. */
+/* v0.1.112 (Jandre): icon + name centred both ways in every tile (top tabs and portal tiles). */
 .ptile{position:relative}
 .ptile-badge{position:absolute;top:7px;right:7px;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--red);color:#fff;font:800 11px/20px var(--font-head);font-style:normal;text-align:center}
 /* Manager portal tiles (v0.1.101): only a tile with something waiting gets a red outline, plus the number
