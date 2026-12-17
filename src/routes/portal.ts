@@ -134,25 +134,25 @@ export default async function portalRoutes(app: FastifyInstance) {
         </a>
         <a class="pcard" href="/admin/portal/suggestion-box">
           <span class="pcard-ico">${icon('box')}</span>
-          <span><b>Suggestion box</b><small>An idea or a concern? Only ${boxNames} ${boxManagers.length > 1 ? 'read' : 'reads'} it, and you can send it anonymously.
+          <span><b>Suggestion Box</b><small>An idea or a concern? Only ${boxNames} ${boxManagers.length > 1 ? 'read' : 'reads'} it, and you can send it anonymously.
             ${myBox.n ? html`<span class="pill">${myBox.n} sent</span>` : ''}${myBox.replies ? html` <span class="pill wait">${myBox.replies} comment${myBox.replies === 1 ? '' : 's'} back</span>` : ''}</small></span>
           <span class="btn btn-primary">${icon('plus')}Suggest</span>
         </a>
         <a class="pcard" href="/admin/suggestions">
           <span class="pcard-ico">${icon('suggestions')}</span>
-          <span><b>Development suggestions</b><small>Ideas, changes or problems with Tally Smart Portal and the forms. The developer tracks each one; everyone can see them.
+          <span><b>Development Suggestions</b><small>Ideas, changes or problems with Tally Smart Portal and the forms. The developer tracks each one; everyone can see them.
             ${devSugg.open ? html`<span class="pill">${devSugg.open} open</span>` : html`<span class="pill ok">Nothing open</span>`}${devSugg.mine ? html` <span class="pill wait">${devSugg.mine} of yours open</span>` : ''}</small></span>
           <span class="btn btn-ghost">Open</span>
         </a>
         <a class="pcard" href="/admin/portal/documents">
           <span class="pcard-ico">${icon('docs')}</span>
-          <span><b>My documents</b><small>Upload your CV and passport. See your employment contract and any official warnings.
+          <span><b>My Documents</b><small>Upload your CV and passport. See your employment contract and any official warnings.
             ${docCount.cv ? html`<span class="pill ok">CV uploaded</span>` : html`<span class="pill bad">No CV yet</span>`}${docCount.passport ? html` <span class="pill ok">Passport uploaded</span>` : html` <span class="pill bad">No passport yet</span>`}${docCount.warning ? html` <span class="pill warn">${docCount.warning} warning${docCount.warning === 1 ? '' : 's'}</span>` : ''}</small></span>
           <span class="btn btn-ghost">Open</span>
         </a>
         <a class="pcard" href="/admin/portal/profile">
           <span class="pcard-ico">${icon('profile')}</span>
-          <span><b>Personal information</b><small>Contact details, date of birth, medical aid, next of kin and your medicals.
+          <span><b>Personal Information</b><small>Contact details, date of birth, medical aid, next of kin and your medicals.
             ${done ? html`<span class="pill ${done.filled === done.total ? 'ok' : 'warn'}">${done.filled === done.total ? 'Complete' : `${done.filled} of ${done.total} filled in`}</span>` : html`<span class="pill bad">Not filled in yet</span>`}${profile && done && !savedBy(profile, user.name).self ? html` <span class="pill">Last saved by ${savedBy(profile, user.name).name}</span>` : ''}</small></span>
           <span class="btn btn-ghost">${done ? 'Update' : 'Fill in'}</span>
         </a>
