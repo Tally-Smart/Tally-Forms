@@ -4,7 +4,7 @@ import { query } from '../db.js';
 import type { CardId } from '../managers/rights.js';
 import { superManager } from '../managers/rights.js';
 import { html } from '../lib/html.js';
-import { listManagers, joinNames } from '../leave/model.js';
+import { listManagers } from '../leave/model.js';
 import { fmtHours } from '../overtime/model.js';
 import { adminPage, icon } from '../views/layout.js';
 import { subcontractorCounts } from './subcontractors.js';
@@ -46,12 +46,10 @@ export default async function managerRoutes(app: FastifyInstance) {
     ).rows[0];
     const mgrs = await listManagers();
     const sup = await superManager();
-    const others = mgrs.filter((m) => m.id !== user.id);
     // Manager Portal Rights: each manager sees only the cards the Super Manager ticked for them.
     const show = (c: CardId) => can(user, c);
     const mainCards: CardId[] = ['projects', 'employees', 'subcontractors', 'leave', 'overtime', 'credit_cards', 'claims', 'suggestion_box', 'news'];
     const adminCards: CardId[] = ['form_settings', 'users', 'audit'];
-    const supText = sup ? (sup.id === user.id ? html`You are the <b>Manager</b> and see every card. ` : html`<b>${sup.name}</b> is the Manager. `) : '';
     const rightsCard = canSetRights(user)
       ? html`<a class="pcard pcard-super" href="/admin/manager-rights">
           <span class="pcard-ico">${icon('manager')}</span>
@@ -68,7 +66,6 @@ export default async function managerRoutes(app: FastifyInstance) {
     const waiting = (n: number) => (n ? html`<span class="pill wait">${n} waiting for you</span>` : html`<span class="pill ok">Nothing waiting</span>`);
 
     const body = html`
-      <p class="hint">${user.isSuperManager ? html`You are the <b>Manager</b> and see every card. Portal Admins: <b>${joinNames(mgrs.map((m) => m.name), 'none yet')}</b>; each sees only the cards you tick under Manager Portal Rights.` : mgrs.some((m) => m.id === user.id) ? html`Only the Portal Admins (${others.length ? html`you and <b>${joinNames(others.map((m) => m.name))}</b>` : 'you'})${sup ? html` and the Manager (<b>${sup.name}</b>)` : ''} see this. You see the cards ${sup ? 'the Manager' : 'the developer'} ticked for you.` : html`${supText}Only ${mgrs.length > 1 ? 'the Portal Admins' : 'the Portal Admin'}${mgrs.length ? html` (<b>${joinNames(mgrs.map((m) => m.name))}</b>)` : ''}${sup ? ', the Manager' : ''} and you (developer, with manager rights) see this.`} Open a card to review requests, read suggestions, see your employees and subcontractors, or manage form settings, users and the audit log.</p>
       ${mainCards.some(show) || rightsCard ? '' : html`<p class="empty">No Manager portal cards are ticked for you yet. Ask the Manager${sup ? ` (${sup.name})` : ''} to give you rights under Manager Portal Rights.</p>`}
       <div class="portal-forms mgr-cards">
         ${show('projects') ? html`<a class="pcard" href="/admin/projects">

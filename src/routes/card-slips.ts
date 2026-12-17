@@ -134,7 +134,7 @@ export async function portalBoxes(user: SessionUser, holder: boolean): Promise<R
     ${
       showCards
         ? html`<details class="card pdrop">
-        <summary class="card-h pdrop-h"><h2>My credit card slips</h2><span class="right">${holder ? html`<a class="btn btn-ghost btn-sm" href="${TYPES.card.newPath}">${icon('plus')}Add a slip</a>` : ''}</span><span class="pdrop-chev" aria-hidden="true"></span></summary>
+        <summary class="card-h pdrop-h"><h2>Credit Card</h2><span class="right">${holder ? html`<a class="btn btn-ghost btn-sm" href="${TYPES.card.newPath}">${icon('plus')}Add a slip</a>` : ''}</span><span class="pdrop-chev" aria-hidden="true"></span></summary>
         <div class="pdrop-b">
         <div class="stats">
           ${statCard({ value: c.card_month, label: 'Slips', sub: `transactions in ${monthNameOf(month)}`, part: c.card_month, whole: Math.max(c.card_month, 1), tone: c.card_month ? 'green' : 'grey' })}
@@ -149,7 +149,7 @@ export async function portalBoxes(user: SessionUser, holder: boolean): Promise<R
         : ''
     }
     <details class="card pdrop">
-        <summary class="card-h pdrop-h"><h2>My claims</h2><span class="right"><a class="btn btn-ghost btn-sm" href="${TYPES.claim.newPath}">${icon('plus')}New claim</a></span><span class="pdrop-chev" aria-hidden="true"></span></summary>
+        <summary class="card-h pdrop-h"><h2>Claims</h2><span class="right"><a class="btn btn-ghost btn-sm" href="${TYPES.claim.newPath}">${icon('plus')}New claim</a></span><span class="pdrop-chev" aria-hidden="true"></span></summary>
         <div class="pdrop-b">
       <div class="stats">
         ${statCard({ value: c.review, label: 'In review', sub: c.review ? `${fmtRand(Number(c.review_sum))} waiting for the manager` : 'nothing waiting', part: c.review, whole: Math.max(c.review, 1), tone: c.review ? 'amber' : 'grey' })}

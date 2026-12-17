@@ -880,3 +880,18 @@ html.fv-open-page,html.fv-open-page body{overflow:hidden}
 .bday-chips li b{color:var(--red)}
 .bday-chips li.today{border-color:var(--ok);background:var(--ok-bg)}
 .news-card.pdrop>summary .pill{margin-left:-4px}
+
+/* ---------- Employee portal: form tiles like the top tabs (FNB style, v0.1.99) ----------
+   Square tile, icon on top, name underneath. Tapping a form tile opens a new form straight away; past
+   submissions are in the dropdowns further down the page. */
+.ptiles{display:grid;grid-template-columns:repeat(auto-fill,112px);gap:10px;margin-bottom:18px}
+.ptile{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:9px;width:112px;height:112px;padding:18px 8px 10px;text-align:center;line-height:1.15;color:#F2F2F4;text-decoration:none;font:600 12.5px var(--font-body);border-radius:14px;background:#2B2B30;transition:background .15s,box-shadow .15s,transform .1s}
+.ptile:hover{background:linear-gradient(180deg,#E01010,#C40000);color:#fff;box-shadow:0 4px 14px rgba(214,0,0,.35)}
+.ptile:active{transform:scale(.97)}
+.ptile:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.ptile .ico{width:30px;height:30px;stroke-width:1.6;flex:none}
+@media (max-width:700px){
+  .ptiles{grid-template-columns:repeat(4,1fr);gap:8px}
+  .ptile{width:auto;height:auto;aspect-ratio:1;padding:12px 3px 6px;gap:6px;font-size:10.5px;border-radius:12px}
+  .ptile .ico{width:24px;height:24px}
+}

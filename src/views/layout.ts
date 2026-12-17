@@ -160,7 +160,7 @@ export function adminPage(opts: { title: string; active: string; user: SessionUs
 </header>
 ${viewAsBanner(opts.user)}
 <main class="main">
-  <div class="page-h"><span class="kicker">${opts.kicker ?? 'Tally Smart Portal'}</span><h1>${opts.title}</h1></div>
+  <div class="page-h">${opts.kicker ? html`<span class="kicker">${opts.kicker}</span>` : ''}<h1>${opts.title}</h1></div>
   ${opts.body}
 </main>
 <div class="toast" id="toast"></div>

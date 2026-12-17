@@ -34,42 +34,13 @@ const VIEWS = {
 };
 type View = keyof typeof VIEWS;
 
-const notFound = (reply: FastifyReply) => reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/portal">Employee portal</a></p>');
-
-export default async function suggestionBoxRoutes(app: FastifyInstance) {
-  const logError = (e: unknown, m: string) => app.log.error(e, m);
-  const emailNote = (status: string, who: string) =>
-    status === 'sent' ? `Emailed to ${who}.` : status === 'not_configured' ? 'Email is not set up, so nobody was emailed.' : status === 'no_address' ? `No email went out: there is no ${who}.` : `The email to ${who} could not be sent.`;
-
-  // ------------------------------------------------------------------ Employee portal: form + my suggestions
-  app.get('/admin/portal/suggestion-box', async (req, reply) => {
-    const user = staffPageUser(req, reply);
-    if (!user) return;
-    const managers = await listManagers('suggestion_box');
-    const mine = (await query<BoxRow>(`SELECT ${LIST_SELECT} WHERE s.user_id = $1 ORDER BY s.created_at DESC LIMIT 200`, [user.id])).rows;
-    const mgrName = joinNames(managers.map((m) => m.name));
-    const body = html`
-      <div class="toolbar"><a class="btn btn-ghost" href="/admin/portal">← Employee portal</a></div>
-      <form class="card" data-api="/api/admin/suggestion-box" data-done="/admin/suggestion-box/{id}" data-ok="Suggestion sent">
-        <h2>New suggestion</h2>
-        <p class="hint">An idea to make things better, or something that worries you. Only <b>${mgrName}</b>${managers.length ? (managers.length > 1 ? ' (managers) read it, and any of them' : ' (manager) reads it, and') : ' reads it, and'} can comment back to you here.</p>
-        <div class="stack-form wide">
-          <div class="row2">
-            <label class="fld"><span>What is it about?</span><select name="category" required>
-              <option value="">Choose…</option>
-              ${(Object.keys(CATEGORIES) as (keyof typeof CATEGORIES)[]).map((k) => html`<option value="${k}">${CATEGORIES[k]}</option>`)}
-            </select></label>
-            <label class="fld"><span>Title</span><input name="title" required maxlength="150" placeholder="In a few words"></label>
-          </div>
-          <label class="fld"><span>Your suggestion</span><textarea name="body" rows="7" maxlength="5000" required placeholder="What would you change, and why? How would it help?"></textarea></label>
-          <label class="co-check"><input type="checkbox" name="anonymous"> Send anonymously <small class="muted">(${mgrName} won't see your name. You still see it, and any comments, below.)</small></label>
-          <p class="form-msg"></p>
-          <div class="review-actions"><a class="btn btn-ghost" href="/admin/portal">Cancel</a><button class="btn btn-primary" type="submit">Send suggestion</button></div>
-        </div>
-      </form>
-
-      <section class="card">
-        <div class="card-h"><h2>My suggestions</h2><span class="right muted">${mine.length} sent</span></div>
+/** The "Suggestion Box" dropdown on the Employee portal: the employee's own suggestions (the form page only has the form). */
+export async function mySuggestionsBox(userId: string) {
+  const mine = (await query<BoxRow>(`SELECT ${LIST_SELECT} WHERE s.user_id = $1 ORDER BY s.created_at DESC LIMIT 200`, [userId])).rows;
+  const mgrName = joinNames((await listManagers('suggestion_box')).map((m) => m.name));
+  return html`<details class="card pdrop">
+        <summary class="card-h pdrop-h"><h2>Suggestion Box</h2><span class="right muted">${mine.length} sent</span><span class="pdrop-chev" aria-hidden="true"></span></summary>
+        <div class="pdrop-b">
         <div class="table-wrap"><table class="grid leave">
           <thead><tr><th>Ref</th><th>Title</th><th>About</th><th>Sent</th><th>Status</th><th>Comments</th></tr></thead>
           <tbody>${
@@ -85,7 +56,42 @@ export default async function suggestionBoxRoutes(app: FastifyInstance) {
                 )
               : html`<tr><td colspan="6" class="empty">You haven't sent a suggestion yet.</td></tr>`
           }</tbody></table></div>
-      </section>`;
+        </div>
+      </details>`;
+}
+
+const notFound = (reply: FastifyReply) => reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/portal">Employee portal</a></p>');
+
+export default async function suggestionBoxRoutes(app: FastifyInstance) {
+  const logError = (e: unknown, m: string) => app.log.error(e, m);
+  const emailNote = (status: string, who: string) =>
+    status === 'sent' ? `Emailed to ${who}.` : status === 'not_configured' ? 'Email is not set up, so nobody was emailed.' : status === 'no_address' ? `No email went out: there is no ${who}.` : `The email to ${who} could not be sent.`;
+
+  // ------------------------------------------------------------------ Employee portal: form + my suggestions
+  app.get('/admin/portal/suggestion-box', async (req, reply) => {
+    const user = staffPageUser(req, reply);
+    if (!user) return;
+    const managers = await listManagers('suggestion_box');
+    const mgrName = joinNames(managers.map((m) => m.name));
+    const body = html`
+      <div class="toolbar"><a class="btn btn-ghost" href="/admin/portal">← Employee portal</a></div>
+      <form class="card" data-api="/api/admin/suggestion-box" data-done="/admin/suggestion-box/{id}" data-ok="Suggestion sent">
+        <h2>New suggestion</h2>
+        <p class="hint">An idea to make things better, or something that worries you. Only <b>${mgrName}</b>${managers.length ? (managers.length > 1 ? ' (managers) read it, and any of them' : ' (manager) reads it, and') : ' reads it, and'} can comment back to you here.</p>
+        <div class="stack-form wide">
+          <div class="row2">
+            <label class="fld"><span>What is it about?</span><select name="category" required>
+              <option value="">Choose…</option>
+              ${(Object.keys(CATEGORIES) as (keyof typeof CATEGORIES)[]).map((k) => html`<option value="${k}">${CATEGORIES[k]}</option>`)}
+            </select></label>
+            <label class="fld"><span>Title</span><input name="title" required maxlength="150" placeholder="In a few words"></label>
+          </div>
+          <label class="fld"><span>Your suggestion</span><textarea name="body" rows="7" maxlength="5000" required placeholder="What would you change, and why? How would it help?"></textarea></label>
+          <label class="co-check"><input type="checkbox" name="anonymous"> Send anonymously <small class="muted">(${mgrName} won't see your name. You still see it, and any comments, under Suggestion Box in your Employee portal.)</small></label>
+          <p class="form-msg"></p>
+          <div class="review-actions"><a class="btn btn-ghost" href="/admin/portal">Cancel</a><button class="btn btn-primary" type="submit">Send suggestion</button></div>
+        </div>
+      </form>`;
     return sendPage(reply, adminPage({ title: 'Suggestion box', kicker: 'Employee portal', active: 'portal', user, body }));
   });
 
