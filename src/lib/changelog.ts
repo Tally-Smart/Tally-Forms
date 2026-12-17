@@ -115,6 +115,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.104': 'Employee portal: one Summary dropdown with a summary card, the Leave / Overtime / Credit Card / Claims / Suggestion Box dropdowns inside it',
   'v0.1.105': 'Employee name box removed from the Leave and Overtime forms (name still saved from the login)',
   'v0.1.106': 'Employee portal: no summary text on the Leave / Overtime / Credit Card / Claims / Suggestion Box dropdown bars (it is in the Summary card)',
+  'v0.1.107': 'Rand amounts in the stat rings shortened (e.g. R26k) with the full amount beside them, so they no longer wrap',
 };
 
 /** The changelog line for one release, or '' when none was written. */
