@@ -51,12 +51,12 @@ export default async function managerRoutes(app: FastifyInstance) {
     // Tiles like the Employee portal (v0.1.99): they only open the lists; nothing new is filled in from here.
     // A small red number shows what needs a manager (waiting for a decision, not checked, overdue, unread).
     const tile = (href: string, ico: string, name: string, badge = 0, title = '') =>
-      html`<a class="ptile" href="${href}"${title && badge ? html` title="${badge} ${title}"` : ''}>${icon(ico)}<span>${name}</span>${badge ? html`<em class="ptile-badge">${badge > 99 ? '99+' : badge}</em>` : ''}</a>`;
+      html`<a class="ptile${badge ? ' waits' : ''}" href="${href}"${title && badge ? html` title="${badge} ${title}"` : ''}>${icon(ico)}<span>${name}</span>${badge ? html`<em class="ptile-badge">${badge > 99 ? '99+' : badge}</em>` : ''}</a>`;
     const rightsCard = canSetRights(user) ? tile('/admin/manager-rights', 'manager', 'Manager Portal Rights') : '';
 
     const body = html`
       ${mainCards.some(show) || rightsCard ? '' : html`<p class="empty">No Manager portal cards are ticked for you yet. Ask the Manager${sup ? ` (${sup.name})` : ''} to give you rights under Manager Portal Rights.</p>`}
-      <nav class="ptiles" aria-label="Manager portal">
+      <nav class="ptiles mgr-tiles" aria-label="Manager portal">
         ${show('projects') ? tile('/admin/projects', 'projects', 'Projects & Small Jobs', pj.overdue, 'overdue') : ''}
         ${show('employees') ? tile('/admin/employees', 'employees', 'Employees') : ''}
         ${show('subcontractors') ? tile('/admin/subcontractors', 'subcontractor', 'Subcontractors') : ''}
@@ -68,7 +68,7 @@ export default async function managerRoutes(app: FastifyInstance) {
         ${show('news') ? tile('/admin/news', 'news', 'News') : ''}
       </nav>
       ${adminCards.some(show) || rightsCard ? html`<h2 class="mgr-sub">Admin</h2>` : ''}
-      <nav class="ptiles" aria-label="Admin">
+      <nav class="ptiles mgr-tiles" aria-label="Admin">
         ${rightsCard}
         ${show('form_settings') ? tile('/admin/form-settings', 'forms', 'Form Settings', noRecipients, 'with nobody to email') : ''}
         ${show('users') ? tile('/admin/users', 'users', 'Users') : ''}
