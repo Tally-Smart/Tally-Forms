@@ -1,5 +1,4 @@
 import type { FastifyInstance } from 'fastify';
-import { can } from '../auth.js';
 import { query } from '../db.js';
 import { html } from '../lib/html.js';
 import { BALANCE_TYPES, NOTICE_DAYS, TYPES, listManagers, joinNames, datesText, fmtDay, todaySA, reference, type LeaveRow } from '../leave/model.js';
@@ -168,7 +167,7 @@ export default async function portalRoutes(app: FastifyInstance) {
             : html`<p class="muted">No birthdays in the next ${BIRTHDAY_DAYS} days.</p>`
         }
       </section>
-      ${await newsCard(can(user, 'news'))}
+      ${await newsCard(user)}
 
       <details class="card pdrop">
         <summary class="card-h pdrop-h"><h2>My leave</h2><span class="pdrop-chev" aria-hidden="true"></span></summary>

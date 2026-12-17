@@ -108,6 +108,31 @@ export function cardNews(rows: NewsRow[], now = new Date()): { posts: NewsRow[];
   return { posts: rows.slice(0, 1), thisWeek: false };
 }
 
+/**
+ * "New" for this person (v0.1.97): posted in the last 7 days and not seen by them yet. A post counts as seen once
+ * they open the News dropdown while it is shown there, or open All news.
+ */
+export const isNewFor = (p: Pick<NewsRow, 'id' | 'created_at'>, read: ReadonlySet<string>, now = new Date()) => isThisWeek(p, now) && !read.has(p.id);
+
+/** Which of these posts this person has already seen. */
+export async function readIds(userId: string, ids: string[]): Promise<Set<string>> {
+  const ok = ids.filter(isId);
+  if (!ok.length) return new Set();
+  const r = await query<{ news_id: string }>('SELECT news_id FROM news_reads WHERE user_id = $1 AND news_id = ANY($2::uuid[])', [userId, ok]);
+  return new Set(r.rows.map((x) => x.news_id));
+}
+
+/** Marks posts as seen by this person (unknown ids are skipped). Returns how many were newly marked. */
+export async function markRead(userId: string, ids: string[]): Promise<number> {
+  const ok = [...new Set(ids.filter(isId))].slice(0, 500);
+  if (!ok.length) return 0;
+  const r = await query(
+    'INSERT INTO news_reads (news_id, user_id) SELECT id, $1 FROM news_posts WHERE id = ANY($2::uuid[]) ON CONFLICT DO NOTHING',
+    [userId, ok],
+  );
+  return r.rowCount ?? 0;
+}
+
 export async function newsCounts(): Promise<{ total: number; week: number; latest: Date | null }> {
   return (await one<{ total: number; week: number; latest: Date | null }>(
     `SELECT count(*)::int AS total, count(*) FILTER (WHERE created_at > now() - interval '${WEEK_DAYS} days')::int AS week, max(created_at) AS latest FROM news_posts`,
