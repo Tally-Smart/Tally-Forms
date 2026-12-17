@@ -218,7 +218,14 @@ const VIEW_WHERE: Record<View, string> = {
   reminders: `t.remind_at IS NOT NULL`,
 };
 
-export const SORTS = { reminder: 'Reminder, soonest first', deadline: 'Deadline, soonest first', updated: 'Last updated', priority: 'Priority', created: 'Newest first' } as const;
+/** First option = the default on every tab except Reminders (Jandre: latest activity on top). */
+export const SORTS = {
+  updated: 'Latest activity first',
+  deadline: 'Deadline, soonest first',
+  reminder: 'Reminder, soonest first',
+  priority: 'Priority',
+  created: 'Newest created first',
+} as const;
 export type Sort = keyof typeof SORTS;
 const PRIO = `CASE t.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END`;
 const SORT_SQL: Record<Sort, string> = {
@@ -468,7 +475,7 @@ export async function setReminder(taskId: string, me: Me, at: Date): Promise<voi
 export async function clearReminder(taskId: string, me: Me): Promise<void> {
   const t = await mustGetTask(taskId, me.id);
   if (!t.remind_at) throw new HttpError(400, 'There is no reminder on this task');
-  await query(`UPDATE tasks_tasks SET remind_at = NULL, remind_by_id = NULL, remind_by = NULL, ${RESTORE_STATUS} WHERE id = $1`, [t.id]);
+  await query(`UPDATE tasks_tasks SET remind_at = NULL, remind_by_id = NULL, remind_by = NULL, updated_at = now(), ${RESTORE_STATUS} WHERE id = $1`, [t.id]);
 }
 
 export interface FiredReminder {

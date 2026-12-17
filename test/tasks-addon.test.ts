@@ -4,7 +4,7 @@ import { technicianMay } from '../src/auth.js';
 import { envInstalled } from '../src/addons/registry.js';
 import { addonTabsFor, isAddonEnabled, setAddonEnabled, setAddonTab } from '../src/addons/state.js';
 import {
-  deadlineLabel, detailsSchema, entrySchema, fileKind, isOwner, listUrl, newTaskSchema, permissions, reference, statusChoices, statusSchema,
+  deadlineLabel, detailsSchema, entrySchema, fileKind, isOwner, listUrl, newTaskSchema, permissions, reference, SORTS, statusChoices, statusSchema,
 } from '../src/addons/tasks/model.js';
 import { REMOVE_SQL, migrations } from '../src/addons/tasks/migrations.js';
 
@@ -140,4 +140,9 @@ test('Reminders tab comes last and sorts by reminder time', async () => {
   assert.equal(Object.keys(VIEWS).at(-1), 'reminders');
   assert.equal(VIEWS.reminders, 'Reminders');
   assert.ok('reminder' in SORTS);
+});
+
+test('Tasks list defaults to latest activity first (Jandre)', () => {
+  assert.equal(Object.keys(SORTS)[0], 'updated');
+  assert.equal(SORTS.updated, 'Latest activity first');
 });
