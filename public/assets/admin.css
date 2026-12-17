@@ -863,3 +863,14 @@ html.fv-open-page,html.fv-open-page body{overflow:hidden}
 .pdrop:not(:has(.right))>summary .pdrop-chev{margin-left:auto}
 .pdrop[open]>summary{margin-bottom:12px}
 .pdrop[open] .pdrop-chev{transform:rotate(-135deg);margin-bottom:-4px}
+
+/* ---------- Employee portal: small Upcoming birthdays box above the News dropdown ---------- */
+.bdays-mini{padding-top:12px;padding-bottom:12px}
+.bdays-mini .card-h{margin-bottom:6px}
+.bdays-mini .card-h h2{font-size:15px}
+.bdays-mini>p.muted{margin:0}
+.bday-chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.bday-chips li{border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px;background:var(--card);white-space:nowrap}
+.bday-chips li b{color:var(--red)}
+.bday-chips li.today{border-color:var(--ok);background:var(--ok-bg)}
+.news-card.pdrop>summary .pill{margin-left:-4px}

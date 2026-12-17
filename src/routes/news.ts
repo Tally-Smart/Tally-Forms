@@ -31,12 +31,14 @@ const newsImage = (p: NewsRow, where: ImageStyle) =>
 const byline = (p: NewsRow) =>
   html`<span class="news-by">${fmtPosted(p.created_at)} · ${p.posted_by_name || 'Management'}${p.edited_by_name ? html` <span class="muted">(edited)</span>` : ''}</span>`;
 
-/** The "News" card on the Employee portal (beside Upcoming birthdays). */
+/** The "News" dropdown on the Employee portal (closed until tapped, under the small Upcoming birthdays box). */
 export async function newsCard(isManager: boolean): Promise<Raw> {
   const rows = await listNews(CARD_LOOKUP);
   const { posts, thisWeek } = cardNews(rows);
-  return html`<section class="card news-card">
-    <div class="card-h"><h2>${icon('news')} News</h2>${rows.length ? html`<a class="right" href="/admin/portal/news">All news</a>` : ''}</div>
+  const fresh = posts.filter((p) => isThisWeek(p)).length;
+  return html`<details class="card news-card pdrop">
+    <summary class="card-h pdrop-h"><h2>${icon('news')} News</h2>${fresh ? html`<span class="pill ok">${fresh} new</span>` : ''}${rows.length ? html`<a class="right" href="/admin/portal/news">All news</a>` : html`<span class="right"></span>`}<span class="pdrop-chev" aria-hidden="true"></span></summary>
+    <div class="pdrop-b">
     ${
       posts.length
         ? html`${thisWeek ? '' : html`<p class="muted news-none">Nothing new this week. The latest news:</p>`}
@@ -51,7 +53,8 @@ export async function newsCard(isManager: boolean): Promise<Raw> {
         : html`<p class="muted">No news yet. Announcements from management show here.</p>`
     }
     ${isManager ? html`<p class="hint"><a href="/admin/news">Post news</a> (Manager portal).</p>` : ''}
-  </section>`;
+    </div>
+  </details>`;
 }
 /** Enough rows to find this week's posts. */
 const CARD_LOOKUP = 20;
