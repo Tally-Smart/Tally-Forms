@@ -873,7 +873,7 @@ html.fv-open-page,html.fv-open-page body{overflow:hidden}
 .pdrop-chev{width:10px;height:10px;border-right:2px solid var(--label);border-bottom:2px solid var(--label);transform:rotate(45deg);margin:0 4px 4px 4px;transition:transform .15s;flex:none}
 .pdrop:not(:has(.right))>summary .pdrop-chev{margin-left:auto}
 .pdrop[open]>summary{margin-bottom:12px}
-.pdrop[open] .pdrop-chev{transform:rotate(-135deg);margin-bottom:-4px}
+.pdrop[open]>summary .pdrop-chev{transform:rotate(-135deg);margin-bottom:-4px}
 
 /* ---------- Employee portal: small Upcoming birthdays box above the News dropdown ---------- */
 .bdays-mini{padding-top:12px;padding-bottom:12px}
@@ -907,3 +907,17 @@ html.fv-open-page,html.fv-open-page body{overflow:hidden}
 /* Manager portal tiles (v0.1.101): only a tile with something waiting gets a red outline, plus the number
    in the top right corner; the others have no outline. */
 .mgr-tiles .ptile.waits{box-shadow:inset 0 0 0 2px var(--red)}
+
+/* ---------- Employee portal: Summary dropdown (summary card on top, the section dropdowns under it) ---------- */
+.psum-list{list-style:none;margin:0 0 16px;padding:0;border:1px solid var(--line);border-radius:var(--radius);background:var(--soft)}
+.psum-list li{display:grid;grid-template-columns:22px 130px 1fr;align-items:center;gap:10px;padding:11px 14px;border-top:1px solid var(--line-2)}
+.psum-list li:first-child{border-top:0}
+.psum-list li .ico{width:20px;height:20px;color:var(--red)}
+.psum-list li>b{font:700 14px var(--font-head)}
+.psum-list li>span{color:var(--muted);font-size:13.5px}
+.psum-list .hot{color:var(--red);font-weight:700}
+.psum-list li.wait{background:var(--red-soft)}
+.psum>.pdrop-b>.pdrop{margin:0 0 10px;box-shadow:none}
+.psum>.pdrop-b>.pdrop:last-child{margin-bottom:0}
+@media (max-width:600px){.psum-list li{grid-template-columns:22px 1fr;row-gap:2px}.psum-list li>span{grid-column:2}}
+.psum>summary .pdrop-chev{margin-left:auto}
