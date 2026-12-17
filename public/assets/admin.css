@@ -835,3 +835,22 @@ a.shot{display:block;text-decoration:none;color:inherit}
 .co-jobs .grow{flex:1 1 220px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .co-results:empty{display:none}
 .co-last{margin-top:16px}
+
+/* ---------- In-app file viewer (v0.1.84, public/assets/app/viewer.js) ----------
+   Only used when the portal runs as an installed app: PDFs and pictures open here with a Back button. */
+.fv{position:fixed;inset:0;z-index:1000;display:none;flex-direction:column;background:#2A2A2F}
+.fv.on{display:flex}
+html.fv-open-page,html.fv-open-page body{overflow:hidden}
+.fv-bar{display:flex;align-items:center;gap:12px;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));background:var(--bar);color:#fff;border-bottom:3px solid var(--red);flex:none}
+.fv-back,.fv-dl{display:inline-flex;align-items:center;gap:6px;font:700 15px var(--font-head);color:#fff;background:var(--red);border:0;border-radius:var(--radius-sm);padding:10px 16px 10px 12px;cursor:pointer;min-height:44px}
+.fv-back:hover{background:var(--red-hover)}
+.fv-dl{background:#3A3A41;padding:10px 14px;font-size:13px}
+.fv-dl:hover{background:#4A4A52}
+.fv-name{flex:1;min-width:0;font:600 13px var(--font-body);color:#C9C9CF;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fv-body{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;display:flex;justify-content:center;align-items:flex-start;padding:12px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+.fv-pages{display:flex;flex-direction:column;gap:12px;align-items:center}
+.fv-page{background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.35);max-width:100%;height:auto}
+.fv-img{max-width:100%;height:auto;margin:auto;box-shadow:0 2px 12px rgba(0,0,0,.35);background:#fff}
+.fv-msg{margin:auto;color:#E4E4E7;text-align:center;font:500 15px var(--font-body);padding:40px 16px}
+.fv-open{color:#FF8080;display:inline-block;margin-top:10px}
+@media (max-width:560px){.fv-dl span{display:none}.fv-dl{padding:10px 12px}}
