@@ -37,3 +37,19 @@ export function addonTabsFor(u: SessionUser): AddonTab[] {
   if (u.isTechnician) return [];
   return [...tabs.values()].filter((t) => isAddonEnabled(t.id) && t.forUser(u));
 }
+
+/**
+ * An add-on's own part of the Notifications page (/admin/notifications), for example which task events to be
+ * told about. Shown only while the add-on is switched on, and never to technicians.
+ */
+export type NotificationSection = (u: SessionUser) => Promise<string>;
+const sections = new Map<string, NotificationSection>();
+
+export function setNotificationSection(id: string, render: NotificationSection): void {
+  sections.set(id, render);
+}
+
+export async function notificationSectionsFor(u: SessionUser): Promise<string[]> {
+  if (u.isTechnician) return [];
+  return Promise.all([...sections.entries()].filter(([id]) => isAddonEnabled(id)).map(([, f]) => f(u)));
+}

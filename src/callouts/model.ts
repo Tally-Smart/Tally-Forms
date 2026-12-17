@@ -272,3 +272,38 @@ export function fmtSchedule(row: Pick<CalloutRow, 'scheduled_date' | 'scheduled_
   const day = new Date(`${row.scheduled_date}T00:00:00Z`).toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   return row.scheduled_time ? `${day} at ${row.scheduled_time}` : day;
 }
+
+// ------------------------------------------------------------------ "new for me": the count on the Callouts tab
+
+/**
+ * SQL (for a callout `s`, signed-in person $N): something happened on it, by someone else, since this person
+ * last opened it. A brand-new callout counts (its "Callout logged" line has no author). Counting starts at
+ * v0.1.115 (callouts.reads_since) or when the person's account was made, whichever is later, so older
+ * callouts don't light up the tab.
+ */
+export const unreadSql = (me: string) => `EXISTS (
+  SELECT 1 FROM callout_events e WHERE e.submission_id = s.id AND e.author_id IS DISTINCT FROM ${me}
+     AND e.at > coalesce(
+       (SELECT r.read_at FROM callout_reads r WHERE r.submission_id = s.id AND r.user_id = ${me}),
+       greatest((SELECT (value #>> '{}')::timestamptz FROM settings WHERE key = 'callouts.reads_since'), (SELECT created_at FROM users WHERE id = ${me}))))`;
+
+/** Callouts this person can see: office users all of them, subcontractors only the ones they are on. */
+const visibleSql = (me: string, technician: boolean) =>
+  technician ? `EXISTS (SELECT 1 FROM callout_members m WHERE m.submission_id = s.id AND m.user_id = ${me})` : 'true';
+
+/** The number on the Callouts tab: callouts with something new for this person. */
+export async function badgeCount(user: { id: string; isTechnician: boolean }): Promise<number> {
+  const r = await one<{ n: number }>(
+    `SELECT count(*)::int AS n FROM submissions s JOIN callouts c ON c.submission_id = s.id WHERE ${visibleSql('$1', user.isTechnician)} AND ${unreadSql('$1')}`,
+    [user.id],
+  );
+  return r?.n ?? 0;
+}
+
+/** Opening a callout marks everything on it as seen. */
+export async function markRead(subId: string, userId: string): Promise<void> {
+  await query(
+    `INSERT INTO callout_reads (submission_id, user_id, read_at) VALUES ($1, $2, now()) ON CONFLICT (submission_id, user_id) DO UPDATE SET read_at = now()`,
+    [subId, userId],
+  );
+}

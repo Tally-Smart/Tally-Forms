@@ -9,6 +9,7 @@ import { ensureManager, recountLeave } from './leave/model.js';
 import { processSubmission, refreshExcel, setLogger } from './lib/submissions.js';
 import { processCallout } from './callouts/model.js';
 import { startAddons } from './addons/registry.js';
+import { initPush } from './lib/push.js';
 import { pruneSessions } from './auth.js';
 
 async function ensureInitialAdmin(log: (m: string) => void): Promise<void> {
@@ -35,6 +36,7 @@ async function main() {
   const log = (m: string) => app.log.info(m);
   await waitForDb(log);
   await migrate(log);
+  await initPush(log);
   await startAddons(log);
   await ensureInitialAdmin(log);
   await ensureDeveloper(log);

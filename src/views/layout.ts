@@ -45,6 +45,7 @@ const ICON: Record<string, string> = {
   news: '<path d="M3 10v4a1 1 0 0 0 1 1h3l6 4V5L7 9H4a1 1 0 0 0-1 1z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19.5 5.5a9 9 0 0 1 0 13"/>',
   image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
 };
 export function icon(name: string): Raw {
   return raw(`<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name] ?? ''}</svg>`);
@@ -165,6 +166,7 @@ ${viewAsBanner(opts.user)}
 </main>
 <div class="toast" id="toast"></div>
 <script src="/assets/admin.js"></script>
+<script src="/assets/push.js?v=2"></script>
 ${[...addonTabsFor(opts.user).flatMap((t) => t.scripts), ...(opts.scripts ?? [])].map((src) => html`<script src="${src}"></script>`)}
 </body></html>`.value;
 }

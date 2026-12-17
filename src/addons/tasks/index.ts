@@ -1,7 +1,7 @@
 import type { Addon } from '../types.js';
 import { migrations } from './migrations.js';
 import { sweepOrphans } from './model.js';
-import { initPush, startDeadlineTimer } from './push.js';
+import { startDeadlineTimer } from './push.js';
 import tasksRoutes from './routes.js';
 
 // Tasks add-on: private to-do lists, and tasks assigned to a colleague with a discussion thread on the card.
@@ -22,7 +22,6 @@ const tasks: Addon = {
   onStart: async (log) => {
     const n = await sweepOrphans();
     if (n) log(`Tasks: removed ${n} private to-do${n === 1 ? '' : 's'} left behind by deleted users`);
-    await initPush(log);
     startDeadlineTimer(log);
   },
 };

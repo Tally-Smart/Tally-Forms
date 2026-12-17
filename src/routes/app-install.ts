@@ -106,7 +106,7 @@ self.addEventListener('pushsubscriptionchange', (event) => {
     }
     if (!sub) return;
     const j = sub.toJSON();
-    await fetch('/api/admin/tasks/push/renew', {
+    await fetch('/api/admin/push/renew', {
       method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ oldEndpoint: old ? old.endpoint : null, subscription: { endpoint: j.endpoint, keys: j.keys } }),
     });

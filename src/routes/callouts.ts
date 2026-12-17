@@ -13,9 +13,10 @@ import { getForm } from '../forms/registry.js';
 import { JOBCARD_FORM, isLinked, linkJobCard, linkedJobCards, searchJobCards, unlinkJobCard } from '../callouts/jobcards.js';
 import {
   BUTTON_STATUSES, OPEN_STATUSES, STATUSES, STATUS_KEYS, STATUS_TONE, addEntry, addMember, detailsSchema, entries, entrySchema, fmtSchedule, getCallout,
-  isMember, memberSchema, members, people, removeMember, saveDetails, setStatus, statusSchema,
+  badgeCount, isMember, markRead, memberSchema, members, people, removeMember, saveDetails, setStatus, statusSchema, unreadSql,
   type CalloutRow, type Status,
 } from '../callouts/model.js';
+import { notifyCallout } from '../callouts/notify.js';
 import { adminPage, fmtDateTime, icon, statCard, companyPill } from '../views/layout.js';
 import { pageUser, sendPage } from '../lib/pages.js';
 
@@ -57,7 +58,7 @@ const VIEWS = {
 };
 type View = keyof typeof VIEWS;
 
-type ListRow = SubmissionRow & CalloutRow & { photos: number };
+type ListRow = SubmissionRow & CalloutRow & { photos: number; unread: boolean };
 
 export default async function calloutRoutes(app: FastifyInstance) {
   // ------------------------------------------------------------------ list
@@ -105,15 +106,17 @@ export default async function calloutRoutes(app: FastifyInstance) {
     const w = where.join(' AND ');
     const from = 'FROM submissions s JOIN callouts c ON c.submission_id = s.id';
     const total = (await query<{ n: number }>(`SELECT count(*)::int AS n ${from} WHERE ${w}`, params)).rows[0].n;
+    const meParam = `$${params.length + 1}::uuid`;
     const rows = (
       await query<ListRow>(
-        `SELECT s.id, s.reference, s.company, s.created_at, s.data, s.email_status, c.status, to_char(c.scheduled_date, 'YYYY-MM-DD') AS scheduled_date, c.scheduled_time, c.technician
+        `SELECT s.id, s.reference, s.company, s.created_at, s.data, s.email_status, c.status, to_char(c.scheduled_date, 'YYYY-MM-DD') AS scheduled_date, c.scheduled_time, c.technician,
+                ${unreadSql(meParam)} AS unread
            ${from} WHERE ${w}
           ORDER BY array_position(ARRAY['new','acknowledged','in_progress','scheduled','completed'], c.status),
                    array_position(ARRAY['Urgent','Normal','Low'], s.data->>'urgency'),
                    CASE WHEN c.status = 'scheduled' THEN c.scheduled_date END, s.created_at DESC
           LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`,
-        params,
+        [...params, user.id],
       )
     ).rows;
     const c = (
@@ -160,6 +163,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
         <button class="btn btn-dark" type="submit">Search</button>
         ${filtered ? html`<a class="btn btn-ghost" href="/admin/callouts?view=${view}">Clear</a>` : ''}
         <span class="right"></span>
+        <a class="btn btn-ghost" href="/admin/notifications#callouts" title="Notifications on your phone or computer">${icon('bell')}Notifications</a>
         ${tech ? '' : html`<a class="btn btn-ghost" href="/admin/excel" title="One workbook, with a Callout sheet">${icon('download')}Excel workbook</a>`}
       </form>
       <p class="muted">${total} ${total === 1 ? 'callout' : 'callouts'}${filtered ? ' match' : ''}</p>
@@ -168,8 +172,8 @@ export default async function calloutRoutes(app: FastifyInstance) {
         <tbody>${
           rows.length
             ? rows.map(
-                (r) => html`<tr data-href="/admin/callouts/${r.id}">
-                  <td><a class="ref" href="/admin/callouts/${r.id}">${r.reference}</a></td>
+                (r) => html`<tr data-href="/admin/callouts/${r.id}"${r.unread ? raw(' class="co-unread"') : ''}>
+                  <td><a class="ref" href="/admin/callouts/${r.id}">${r.reference}</a>${r.unread ? html` <span class="co-new" title="Something new since you last opened it">New</span>` : ''}</td>
                   <td>${companyPill(r.company)}</td>
                   <td class="nowrap">${fmtDateTime(r.created_at)}</td>
                   <td><b>${displayValue('text', r.data.company)}</b><small class="muted s-what">${displayValue('text', r.data.site_name)} · ${displayValue('text', r.data.contact_name)}</small></td>
@@ -195,6 +199,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
       return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/callouts">Callouts</a></p>');
     }
     const office = !user.isTechnician;
+    if (!user.viewAs) await markRead(sub.id, user.id); // clears it from the count on the Callouts tab
     const d = sub.data;
     const [photos, timeline, onCard, everyone, jobcards] = await Promise.all([
       query<{ id: string; name: string }>(`SELECT id, name FROM submission_files WHERE submission_id = $1 AND kind = 'photo' ORDER BY position`, [sub.id]).then((r) => r.rows),
@@ -411,6 +416,13 @@ export default async function calloutRoutes(app: FastifyInstance) {
   }
   const me = (u: SessionUser) => ({ id: u.id, name: u.name });
 
+  // The number on the Callouts tab (admin.js asks on every page): callouts with something new for me.
+  app.get('/api/admin/callouts/badge', async (req, reply) => {
+    const user = requireUser(req);
+    reply.header('cache-control', 'no-store');
+    return { count: await badgeCount(user) };
+  });
+
   // One tap on a status button (like Tasks).
   app.post<{ Params: { id: string } }>('/api/admin/callouts/:id/status', async (req) => {
     const user = requireUser(req);
@@ -418,6 +430,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
     const { status } = parse(statusSchema, req.body);
     const row = await setStatus(sub.id, before, status, me(user));
     if (row) {
+      notifyCallout('status', sub.id, me(user), { status: row.status });
       await audit(req, { action: 'callout.status', summary: `Callout ${sub.reference}: status ${STATUSES[before.status]} → ${STATUSES[row.status]}`, detail: { status: row.status } });
       await refreshExcel();
     }
@@ -430,6 +443,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
     const { sub, before } = await load(req.params.id, user);
     const e = parse(entrySchema, req.body);
     await addEntry(sub.id, before, me(user), e.kind, e.body);
+    notifyCallout(e.kind, sub.id, me(user), { text: e.body });
     return reply.status(201).send({ ok: true });
   });
 
@@ -439,6 +453,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
     const { sub, before } = await load(req.params.id, user);
     const changes = await saveDetails(sub.id, before, parse(detailsSchema, req.body), me(user));
     if (!changes.length) throw new HttpError(400, 'Nothing changed');
+    notifyCallout('details', sub.id, me(user), { text: changes.join(', ') });
     await audit(req, { action: 'callout.update', summary: `Updated callout ${sub.reference}: ${changes.join(', ')}` });
     await refreshExcel();
     return { ok: true };
@@ -448,7 +463,9 @@ export default async function calloutRoutes(app: FastifyInstance) {
   app.post<{ Params: { id: string } }>('/api/admin/callouts/:id/members', async (req) => {
     const user = requireStaff(req);
     const { sub, before } = await load(req.params.id, user);
-    const name = await addMember(sub.id, before, parse(memberSchema, req.body).user_id, me(user));
+    const { user_id } = parse(memberSchema, req.body);
+    const name = await addMember(sub.id, before, user_id, me(user));
+    notifyCallout('people', sub.id, me(user), { text: name, personId: user_id });
     await audit(req, { action: 'callout.member', summary: `Added ${name} to callout ${sub.reference}` });
     return { ok: true };
   });
@@ -457,6 +474,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
     const { sub, before } = await load(req.params.id, user);
     if (!/^[0-9a-f-]{36}$/i.test(req.params.uid)) throw new HttpError(404, 'Not on this callout');
     const name = await removeMember(sub.id, before, req.params.uid, me(user));
+    if (name) notifyCallout('people', sub.id, me(user), { text: name, removed: true });
     if (name) await audit(req, { action: 'callout.member', summary: `Removed ${name} from callout ${sub.reference}` });
     return { ok: true };
   });
@@ -472,6 +490,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
     const { sub, before } = await load(req.params.id, user);
     const { jobcard_id } = parse(jobcardSchema, req.body);
     const ref = await linkJobCard(sub.id, before.status, jobcard_id, me(user));
+    notifyCallout('jobcard', sub.id, me(user), { text: ref });
     await audit(req, { action: 'callout.jobcard', summary: `Linked job card ${ref} to callout ${sub.reference}` });
     return { ok: true, reference: ref };
   });
@@ -480,6 +499,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
     const { sub, before } = await load(req.params.id, user);
     if (!/^[0-9a-f-]{36}$/i.test(req.params.jid)) throw new HttpError(404, 'Not linked');
     const ref = await unlinkJobCard(sub.id, before.status, req.params.jid, me(user));
+    if (ref) notifyCallout('jobcard', sub.id, me(user), { text: ref, removed: true });
     if (ref) await audit(req, { action: 'callout.jobcard', summary: `Unlinked job card ${ref} from callout ${sub.reference}` });
     return { ok: true };
   });

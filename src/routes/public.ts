@@ -7,6 +7,7 @@ import { html, jsonForScript, raw } from '../lib/html.js';
 import { SlidingWindow } from '../lib/rate-limit.js';
 import { createSubmission, emailTechnician, processSubmission, technicianEmail } from '../lib/submissions.js';
 import { cleanCallout, createCallout, processCallout } from '../callouts/model.js';
+import { notifyCallout } from '../callouts/notify.js';
 import { COMPANIES, DEFAULT_COMPANY, formPath, getCompany, type Company } from '../companies.js';
 import { formPage } from '../forms/company-page.js';
 import { companyCard } from '../views/layout.js';
@@ -122,6 +123,7 @@ export default async function publicRoutes(app: FastifyInstance) {
       const sub = await createCallout(c.data, c.photos, { ip: req.ip, userAgent: String(req.headers['user-agent'] ?? '') }, company.id);
       req.log.info({ reference: sub.reference, photos: c.photos.length }, 'Callout logged');
       void processCallout(sub.id);
+      notifyCallout('new', sub.id, null);
       return reply.status(201).send({ reference: sub.reference, review: false });
     }
     const { data, errors } = normalizeSubmission(def, body.data);
