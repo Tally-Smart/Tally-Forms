@@ -81,6 +81,14 @@ test('emails say what happened and escape what people typed', () => {
   const e = leaveMail(l, 'edited', 'https://forms.example/admin/leave/x');
   assert.match(e.subject, /LV-007 changed/);
   assert.match(e.text, /back in review/);
+  const a = leaveMail({ ...l, added_by_name: 'Jandre Herbst' } as LeaveRow, 'new', 'https://forms.example/admin/leave/x');
+  assert.match(a.text, /Jandre Herbst added this leave request for Chris/);
+  assert.doesNotMatch(n.text, /added this leave request/);
+});
+
+test('the manager can add leave for an employee; technicians cannot', () => {
+  assert.equal(technicianMay('GET', '/admin/leave/add'), false);
+  assert.equal(technicianMay('POST', '/api/admin/leave/add'), false);
 });
 
 test("Jandre's new rule (v0.1.55): first day of leave to last day of leave, both counted", () => {
