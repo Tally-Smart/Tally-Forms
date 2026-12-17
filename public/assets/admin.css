@@ -899,7 +899,6 @@ html.fv-open-page,html.fv-open-page body{overflow:hidden}
 /* Manager portal tiles: small red number for what needs a manager. */
 .ptile{position:relative}
 .ptile-badge{position:absolute;top:7px;right:7px;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--red);color:#fff;font:800 11px/20px var(--font-head);font-style:normal;text-align:center}
-/* Manager portal tiles (v0.1.100): thin red outline on every tile; a tile with something waiting gets a
-   stronger red outline plus the number in the top right corner. */
-.mgr-tiles .ptile{box-shadow:inset 0 0 0 1px rgba(214,0,0,.45)}
+/* Manager portal tiles (v0.1.101): only a tile with something waiting gets a red outline, plus the number
+   in the top right corner; the others have no outline. */
 .mgr-tiles .ptile.waits{box-shadow:inset 0 0 0 2px var(--red)}
