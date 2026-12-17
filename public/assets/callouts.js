@@ -32,3 +32,30 @@
     });
   });
 })();
+
+/* "Reminder set" button on a callout (v0.1.115, like Tasks): opens the Remind me box; quick picks fill the time. */
+(function () {
+  const btn = document.querySelector('[data-remind-toggle]');
+  const box = document.getElementById('co-remind-box');
+  if (!btn || !box) return;
+  const input = box.querySelector('input[name=remind_at]');
+  btn.addEventListener('click', () => {
+    box.hidden = !box.hidden;
+    btn.setAttribute('aria-expanded', String(!box.hidden));
+    if (!box.hidden && input) input.focus();
+  });
+  const pad = n => String(n).padStart(2, '0');
+  const local = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  box.addEventListener('click', e => {
+    const b = e.target.closest('[data-remind-in],[data-remind-at]');
+    if (!b || !input) return;
+    let d = new Date();
+    if (b.dataset.remindIn) { d = new Date(d.getTime() + Number(b.dataset.remindIn) * 60000); d.setSeconds(0, 0); }
+    else {
+      const add = b.dataset.remindAt === 'monday' ? ((8 - d.getDay()) % 7 || 7) : 1;
+      d.setDate(d.getDate() + add); d.setHours(8, 0, 0, 0);
+    }
+    input.value = local(d);
+    input.focus();
+  });
+})();

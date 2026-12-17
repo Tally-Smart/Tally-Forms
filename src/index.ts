@@ -10,6 +10,7 @@ import { processSubmission, refreshExcel, setLogger } from './lib/submissions.js
 import { processCallout } from './callouts/model.js';
 import { startAddons } from './addons/registry.js';
 import { initPush } from './lib/push.js';
+import { startCalloutReminders } from './callouts/notify.js';
 import { pruneSessions } from './auth.js';
 
 async function ensureInitialAdmin(log: (m: string) => void): Promise<void> {
@@ -37,6 +38,7 @@ async function main() {
   await waitForDb(log);
   await migrate(log);
   await initPush(log);
+  startCalloutReminders(log);
   await startAddons(log);
   await ensureInitialAdmin(log);
   await ensureDeveloper(log);

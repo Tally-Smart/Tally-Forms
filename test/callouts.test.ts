@@ -40,9 +40,14 @@ test('photos must really be pictures', () => {
   assert.ok(typeof p !== 'string' && p.width === 1 && p.mime === 'image/png');
 });
 
-test('callouts use Tasks-style status buttons: Acknowledged, Scheduled, In progress, Completed (14 Dec 2026)', () => {
-  assert.deepEqual(Object.values(STATUSES), ['New', 'Acknowledged', 'Scheduled', 'In progress', 'Completed']);
-  assert.deepEqual(BUTTON_STATUSES.map((s) => STATUSES[s]), ['Acknowledged', 'Scheduled', 'In progress', 'Completed']);
+test('callouts have the same statuses as Tasks (Jandre, 17 Dec 2026): no Scheduled; Reminder set comes from Remind me', () => {
+  assert.deepEqual(Object.values(STATUSES), ['New', 'Acknowledged', 'In progress', 'Feedback required', 'Completed', 'Reminder set']);
+  assert.deepEqual(BUTTON_STATUSES.map((s) => STATUSES[s]), ['Acknowledged', 'In progress', 'Feedback required', 'Completed']);
+  assert.throws(() => statusSchema.parse({ status: 'scheduled' }));
+  assert.throws(() => statusSchema.parse({ status: 'reminder' })); // set by Remind me, not picked
+  const sql = fs.readFileSync('migrations/040_callout_task_statuses.sql', 'utf8');
+  assert.match(sql, /UPDATE callouts SET status = 'acknowledged' WHERE status = 'scheduled'/);
+  assert.ok(technicianMay('PUT', '/api/admin/callouts/11111111-1111-1111-1111-111111111111/reminder'));
   assert.equal(statusSchema.parse({ status: 'acknowledged' }).status, 'acknowledged');
   assert.throws(() => statusSchema.parse({ status: 'cancelled' }));
   assert.throws(() => statusSchema.parse({ status: 'new' })); // New is only the starting state

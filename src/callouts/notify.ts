@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { one, query } from '../db.js';
 import { clip, deliver, type Device, type Payload } from '../lib/push.js';
-import { STATUSES, type Status } from './model.js';
+import { STATUSES, fireDueReminders, type Status } from './model.js';
 
 // Push notifications for callouts (Jandre, 2026-12-17): when a new callout comes in, and when anything changes
 // on one (status, update, message, visit details, people, job cards).
@@ -16,7 +16,7 @@ export const CALLOUT_EVENTS = {
   changes: { label: 'Something changes on a callout', hint: 'Status, a progress update, a message, the visit details, people added or removed, a job card linked.' },
 } as const;
 
-export type Change = 'new' | 'status' | 'update' | 'message' | 'details' | 'people' | 'jobcard';
+export type Change = 'new' | 'status' | 'update' | 'message' | 'details' | 'people' | 'jobcard' | 'reminder';
 
 export interface Prefs {
   muted: boolean;
@@ -94,6 +94,10 @@ export function calloutPayload(kind: Change, id: string, c: Context): Payload {
     case 'people':
       title = c.you ? `${who} ${c.removed ? 'removed you from' : 'added you to'} ${ref}` : `${who} ${c.removed ? 'removed' : 'added'} ${clip(c.text ?? 'someone', 40)} ${c.removed ? 'from' : 'to'} ${ref}`;
       break;
+    case 'reminder':
+      title = `Reminder: ${ref}`;
+      body = `${where}${c.text ? `\nSet by ${clip(c.text, 40)}` : ''}`;
+      break;
     case 'jobcard':
       title = `${who} ${c.removed ? 'unlinked' : 'linked'} job card ${c.text ?? ''} ${c.removed ? 'from' : 'to'} ${ref}`.replace(/\s+/g, ' ');
       break;
@@ -103,7 +107,7 @@ export function calloutPayload(kind: Change, id: string, c: Context): Payload {
 }
 
 /** Devices that should get it: see the rules at the top of this file. */
-export async function devicesFor(subId: string, kind: Change, actorId: string | null, only?: string[]): Promise<Device[]> {
+export async function devicesFor(subId: string, kind: Change, actorId: string | null, only?: string[], setterId: string | null = null): Promise<Device[]> {
   return (
     await query<Device>(
       `SELECT s.endpoint, s.p256dh, s.auth, s.user_id
@@ -115,11 +119,13 @@ export async function devicesFor(subId: string, kind: Change, actorId: string | 
           AND NOT coalesce(p.muted, false)
           AND ($4::uuid[] IS NULL OR u.id = ANY($4::uuid[]))
           AND CASE WHEN $3 = 'new' THEN u.role = 'user' AND coalesce(p.new_callout, true)
+                   -- "Remind me": the person who set it and everyone on the callout.
+                   WHEN $3 = 'reminder' THEN m.user_id IS NOT NULL OR u.id = $5::uuid
                    ELSE coalesce(p.changes, true) AND (
                      (u.role = 'user' AND (NOT coalesce(p.only_mine, false) OR m.user_id IS NOT NULL))
                      OR (u.role = 'technician' AND m.user_id IS NOT NULL))
               END`,
-      [subId, actorId, kind, only ?? null],
+      [subId, actorId, kind, only ?? null, setterId],
     )
   ).rows;
 }
@@ -145,4 +151,28 @@ export function notifyCallout(kind: Change, subId: string, actor: { id: string; 
     // The person just added gets "added you to" wording instead.
     if (personId) await deliver(all.filter((x) => x.user_id === personId), calloutPayload(kind, subId, { ...c, you: true }));
   })().catch((e) => console.error('Callout notification failed', e));
+}
+
+/** A "Remind me" went off: tell the person who set it and everyone on the callout. */
+export async function notifyReminder(subId: string, setterId: string | null, setterName: string | null): Promise<void> {
+  const s = await one<{ reference: string; data: Record<string, unknown> }>('SELECT reference, data FROM submissions WHERE id = $1', [subId]);
+  if (!s) return;
+  const str = (k: string) => (typeof s.data[k] === 'string' ? (s.data[k] as string) : '');
+  await deliver(await devicesFor(subId, 'reminder', null, undefined, setterId), calloutPayload('reminder', subId, { reference: s.reference, company: str('company'), site: str('site_name'), text: setterName ?? undefined }));
+}
+
+/** Checks every minute for callout reminders that are due (like Tasks). Started once at server start. */
+let timer: NodeJS.Timeout | null = null;
+export function startCalloutReminders(log: (m: string) => void): void {
+  if (timer) return;
+  const tick = () =>
+    void fireDueReminders()
+      .then(async (fired) => {
+        for (const r of fired) await notifyReminder(r.id, r.remind_by_id, r.remind_by).catch(() => {});
+        if (fired.length) log(`Callouts: ${fired.length} reminder${fired.length === 1 ? '' : 's'} went off`);
+      })
+      .catch((e) => log(`Callouts: reminder check failed: ${(e as Error).message}`));
+  timer = setInterval(tick, 60_000);
+  timer.unref();
+  tick();
 }

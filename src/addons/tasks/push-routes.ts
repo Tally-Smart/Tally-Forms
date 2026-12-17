@@ -5,7 +5,7 @@ import { setNotificationSection } from '../state.js';
 import { parse } from './model.js';
 import { DEADLINE_HOUR, EVENTS, getPrefs, prefsSchema, savePrefs, type PushEvent } from './push.js';
 
-// Which task events to be told about. Shown as the Tasks part of the Notifications page (/admin/notifications),
+// Which task events to be told about. Shown as the Tasks part of the notification settings (Settings tab, /admin/settings),
 // which since v0.1.115 is in the core with the device on/off switch (shared with Callouts).
 
 export default async function pushRoutes(app: FastifyInstance) {
@@ -25,7 +25,7 @@ export default async function pushRoutes(app: FastifyInstance) {
   });
 
   // The old address of the page: it now lives in the core, with Callouts.
-  app.get('/admin/tasks/notifications', async (_req, reply) => reply.redirect('/admin/notifications#tasks'));
+  app.get('/admin/tasks/notifications', async (_req, reply) => reply.redirect('/admin/settings#notifications'));
 
   app.put('/api/admin/tasks/push/prefs', async (req) => {
     const user = requireStaff(req);

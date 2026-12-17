@@ -967,3 +967,18 @@ html.fv-open-page,html.fv-open-page body{overflow:hidden}
 /* Callouts list: callouts with something new for me since I last opened them. */
 .co-new{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--red);color:#fff;font:800 10.5px/16px var(--font-head);letter-spacing:.02em;vertical-align:1px}
 tr.co-unread td:first-child{box-shadow:inset 3px 0 0 var(--red)}
+/* Settings tab: Notifications heading (v0.1.115). */
+.sec-title{font:700 20px/1.2 var(--font-head);margin:30px 0 14px;scroll-margin-top:16px}
+/* Callout statuses like Tasks (v0.1.115): Feedback required (dark) and Reminder set (amber). */
+.pill.fb{background:#3F3F46;color:#fff}:root[data-theme="dark"] .pill.fb{background:#E4E4E7;color:#18181B}
+.pill.rem{background:#FEF3C7;color:#92400E}:root[data-theme="dark"] .pill.rem{background:#78350F;color:#FDE68A}
+.co-st.rem{color:#B45309}:root[data-theme="dark"] .co-st.rem{color:#FBBF24}
+.co-st.on.fb{background:#3F3F46;color:#fff}.co-st.on.rem{background:#FEF3C7;color:#92400E}:root[data-theme="dark"] .co-st.on.rem{background:#78350F;color:#FDE68A}
+.co-st.rem[aria-expanded=true]{border:2px solid #B45309}
+.co-remind{margin:10px 0 0}
+.co-remind-on{margin:0 0 8px;padding:8px 12px;border:1px solid var(--line);border-left:3px solid var(--red);border-radius:8px;font-size:14px}
+.co-remind-box{margin-top:4px;padding:12px;border:1px solid var(--line);border-radius:var(--radius-sm)}
+.co-remind-box[hidden]{display:none}
+.co-remind-quick{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.co-remind-quick .chip{border:1px solid var(--line);background:var(--card, transparent);color:var(--text);border-radius:999px;padding:4px 11px;font-size:13px;cursor:pointer}
+.dot.tone-fb{background:#3F3F46}.dot.tone-rem{background:#F59E0B}

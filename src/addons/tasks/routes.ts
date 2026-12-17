@@ -80,7 +80,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
     const body = html`${CSS_LINK}
       <div class="toolbar"><a class="btn btn-primary" href="/admin/tasks/new">+ New task</a>
         <button type="button" class="btn btn-primary" data-quick-toggle aria-controls="tk-quick" aria-expanded="false">+ Quick add</button>
-        <a class="btn btn-ghost tk-bell" href="/admin/notifications#tasks" title="Notifications on your phone or computer">${BELL}<span>Notifications</span></a>
+        <a class="btn btn-ghost tk-bell" href="/admin/settings#notifications" title="Notifications on your phone or computer">${BELL}<span>Notifications</span></a>
         <span class="right muted tk-private-note">${LOCK} Your to-dos are private until you assign them. Nobody else can see them.</span></div>
       <form class="card tk-quick" id="tk-quick" hidden data-api="/api/admin/tasks" data-reset data-done="reload" data-ok="Added to your to-dos">
         <label class="fld grow"><span>Quick add</span><input name="title" data-dictate required maxlength="200" placeholder="Type a to-do and press Enter…" autocomplete="off"></label>

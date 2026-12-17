@@ -123,7 +123,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.112': 'Icons and names centred in every tile (top tabs, Employee and Manager portal)',
   'v0.1.113': 'Task notifications stay on: renewed device addresses are kept, lost devices come back, and signing out keeps them on',
   'v0.1.114': 'Tasks list sorted by latest activity by default (any update, message, status change or file moves a task to the top); Set reminder goes back to the Tasks list',
-  'v0.1.115': 'Callouts: red count on the Callouts tab for new callouts and changes, and phone notifications for new callouts and any change (subcontractors too)',
+  'v0.1.115': 'Callouts: red count on the Callouts tab, phone notifications for new callouts and any change (subcontractors too), same statuses as Tasks with Remind me (Scheduled removed), notification settings on the Settings tab',
 };
 
 /** The changelog line for one release, or '' when none was written. */

@@ -210,7 +210,7 @@ const TECH_PORTAL_API = /^\/api\/admin\/subcontractor\/(profile|certificates(\/[
 /** Their own passport copies and medicals (the same API employees use). */
 const TECH_OWN_DOCS_API = /^\/api\/admin\/portal\/(passports|medicals)(\/[0-9a-f-]{36})?\/?$/i;
 /** Status, updates and messages on callouts they were added to. Visit details and people are for office users. */
-const TECH_CALLOUT_API = /^\/api\/admin\/callouts\/[0-9a-f-]{36}\/(status|entries)\/?$/i;
+const TECH_CALLOUT_API = /^\/api\/admin\/callouts\/[0-9a-f-]{36}\/(status|entries|reminder)\/?$/i;
 /** The count on the Callouts tab, notification devices and their callout notification choices (v0.1.115). */
 const TECH_PUSH_API = /^\/api\/admin\/(callouts\/badge|push\/(subscribe|unsubscribe|renew|check|test)|tasks\/push\/(unsubscribe|renew|check)|notifications\/callouts)\/?$/i;
 

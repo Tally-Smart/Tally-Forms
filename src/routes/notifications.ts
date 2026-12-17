@@ -1,28 +1,28 @@
 import type { FastifyInstance } from 'fastify';
-import { requireUser } from '../auth.js';
+import { requireUser, type SessionUser } from '../auth.js';
 import { notificationSectionsFor } from '../addons/state.js';
 import { CALLOUT_EVENTS, getPrefs, prefsSchema, savePrefs } from '../callouts/notify.js';
 import { HttpError, parse } from '../lib/errors.js';
-import { html, raw } from '../lib/html.js';
+import { html, raw, type Raw } from '../lib/html.js';
 import { pageUser, sendPage } from '../lib/pages.js';
 import {
   devices, endpointSchema, ownsSubscription, publicKey, removeSubscription, renewSchema, renewSubscription, saveSubscription, sendTest, subscriptionSchema,
 } from '../lib/push.js';
 import { adminPage, fmtDateTime } from '../views/layout.js';
 
+/** Where office users find notification settings: the Settings tab. */
+export const NOTIFICATIONS_URL = '/admin/settings#notifications';
+
 // Notifications on this phone or computer (v0.1.115): one on/off switch per device for everything, then what
 // to be told about: Callouts (everyone, subcontractors for the callouts they're on) and Tasks (office users,
 // while the Tasks add-on is on). The device code is in src/lib/push.ts, the page script in public/assets/admin.js.
 
-export default async function notificationRoutes(app: FastifyInstance) {
-  app.get('/admin/notifications', async (req, reply) => {
-    const user = pageUser(req, reply);
-    if (!user) return;
+/** The notification settings: this device's switch, Callouts and Tasks choices, and your devices. On the Settings tab for office users (Jandre, 2026-12-17); subcontractors (no Settings tab) get it on its own page. */
+export async function notificationsBlock(user: SessionUser): Promise<Raw> {
     const office = !user.isTechnician;
     const [prefs, mine, extra] = await Promise.all([getPrefs(user.id), devices(user.id), notificationSectionsFor(user)]);
     const events = office ? (['new_callout', 'changes'] as const) : (['changes'] as const);
     const body = html`
-      <div class="toolbar"><a class="btn btn-ghost" href="/admin/callouts">← Callouts</a>${extra.length ? html`<a class="btn btn-ghost" href="/admin/tasks">← Tasks</a>` : ''}</div>
       <div class="tk-np">
         <section class="card tk-np-device" id="tk-push" data-key="${publicKey() ?? ''}" data-user="${user.id}">
           <h2>This device</h2>
@@ -75,6 +75,15 @@ export default async function notificationRoutes(app: FastifyInstance) {
             : html`<p class="muted">No devices yet. Turn notifications on above, on each phone or computer you use.</p>`}
         </section>
       </div>`;
+    return body;
+}
+
+export default async function notificationRoutes(app: FastifyInstance) {
+  app.get('/admin/notifications', async (req, reply) => {
+    const user = pageUser(req, reply);
+    if (!user) return;
+    if (!user.isTechnician) return reply.redirect(NOTIFICATIONS_URL);
+    const body = html`<div class="toolbar"><a class="btn btn-ghost" href="/admin/callouts">← Callouts</a></div>${await notificationsBlock(user)}`;
     return sendPage(reply, adminPage({ title: 'Notifications', active: 'callouts', user, body }));
   });
 
