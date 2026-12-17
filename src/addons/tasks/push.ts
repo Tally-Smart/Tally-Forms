@@ -1,15 +1,11 @@
-import webpush from 'web-push';
 import { z } from 'zod';
-import { config } from '../../config.js';
-import { one, query, tx } from '../../db.js';
-import { audit } from '../../lib/audit.js';
-import type { FastifyRequest } from 'fastify';
+import { one, query } from '../../db.js';
+import { clip, deliver, type Device, type Payload } from '../../lib/push.js';
 import { isAddonEnabled } from '../state.js';
 import { ALL_STATUSES, CLOSED, fireDueReminders, reference, todaySA, type Status } from './model.js';
 
-// Push notifications for the Tasks add-on (phones and computers), the free browser "Web Push" standard:
-// no Firebase, no Apple account. The server signs each message with its own key pair (VAPID), made once
-// at first start and kept in the settings table, so nothing has to be set up on the server.
+// Push notifications for the Tasks add-on (phones and computers). Devices, keys and sending are in the core
+// (src/lib/push.ts, since v0.1.115, shared with Callouts); this file keeps the task events, wording and choices.
 //
 // Jandre's rules (2026-12-10):
 // - Lock screen shows who did it, the task ref + title, and the start of a message, for everyone (Jandre, v0.1.36).
@@ -43,12 +39,7 @@ export const WORDING: Record<Kind, string> = {
   test: 'Test notification: notifications work on this device',
 };
 
-export interface Payload {
-  title: string;
-  body: string;
-  url: string;
-  tag: string;
-}
+export type { Payload };
 
 /** What the detailed wording can mention. Everything is optional; missing bits are left out. */
 export interface Context {
@@ -63,10 +54,6 @@ export interface Context {
   firstName?: string;
 }
 
-const clip = (s: string, n: number) => {
-  const t = s.replace(/\s+/g, ' ').trim();
-  return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t;
-};
 const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
 
 /** Detailed wording: who did what, on which task. */
@@ -105,107 +92,7 @@ export function payloadFor(kind: Kind, taskId?: string, c?: Context): { generic:
   return { generic, detailed: c ? { ...detailed(kind, c), ...base } : generic };
 }
 
-// ------------------------------------------------------------------ keys
-
-const KEY_SETTING = 'addon.tasks.vapid';
-let keys: { publicKey: string; privateKey: string } | null = null;
-
-export async function initPush(log: (m: string) => void): Promise<void> {
-  const row = await one<{ value: { publicKey: string; privateKey: string } }>('SELECT value FROM settings WHERE key = $1', [KEY_SETTING]);
-  if (row?.value?.publicKey && row.value.privateKey) keys = row.value;
-  else {
-    const made = webpush.generateVAPIDKeys();
-    // ON CONFLICT DO NOTHING + read back: if two starts race, both end up with the same keys.
-    await query(`INSERT INTO settings (key, value) VALUES ($1, $2::jsonb) ON CONFLICT (key) DO NOTHING`, [KEY_SETTING, JSON.stringify(made)]);
-    keys = (await one<{ value: typeof made }>('SELECT value FROM settings WHERE key = $1', [KEY_SETTING]))!.value;
-    log('Tasks: made the push notification keys');
-  }
-  // Apple needs a mailto: or https: contact. PUBLIC_URL is https on the live site.
-  const subject = /^https:\/\//.test(config.publicUrl) ? config.publicUrl : 'mailto:noreply@tallysmart.co.za';
-  webpush.setVapidDetails(subject, keys.publicKey, keys.privateKey);
-}
-
-export const publicKey = (): string | null => keys?.publicKey ?? null;
-
-// ------------------------------------------------------------------ devices and choices
-
-export const subscriptionSchema = z.object({
-  endpoint: z.string().url().max(1000).refine((u) => u.startsWith('https://'), 'Not a push address'),
-  keys: z.object({ p256dh: z.string().min(10).max(200), auth: z.string().min(4).max(100) }),
-  device: z.string().max(120).optional().default(''),
-});
-export const endpointSchema = z.object({ endpoint: z.string().max(1000), reason: z.enum(['off', 'remove']).optional().default('off') });
-
-export async function saveSubscription(userId: string, s: z.infer<typeof subscriptionSchema>): Promise<void> {
-  await query(
-    `INSERT INTO tasks_push_subscriptions (endpoint, user_id, p256dh, auth, device) VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, device = EXCLUDED.device,
-       created_at = CASE WHEN tasks_push_subscriptions.user_id = EXCLUDED.user_id THEN tasks_push_subscriptions.created_at ELSE now() END, last_error = NULL`,
-    [s.endpoint, userId, s.keys.p256dh, s.keys.auth, s.device],
-  );
-}
-
-/** Why a device stopped getting notifications. Written to the audit log so we can tell next time. */
-export const REMOVAL_REASONS = {
-  off: 'turned notifications off on that device',
-  remove: 'pressed Remove in Your devices',
-  gone: 'the browser’s push service said the device is gone',
-} as const;
-export type RemovalReason = keyof typeof REMOVAL_REASONS;
-
-export async function removeSubscription(endpoint: string, reason: RemovalReason, req: FastifyRequest | null = null, detail?: Record<string, unknown>): Promise<void> {
-  const row = await one<{ device: string; name: string }>(
-    `DELETE FROM tasks_push_subscriptions s USING users u WHERE s.endpoint = $1 AND u.id = s.user_id RETURNING s.device, u.name`,
-    [endpoint],
-  );
-  if (!row) return;
-  await audit(req, {
-    action: 'tasks.push_removed',
-    summary: `Task notifications stopped for ${row.name} on ${row.device || 'a device'}: ${REMOVAL_REASONS[reason]}`,
-    detail: { device: row.device, reason, ...detail },
-  }).catch(() => {});
-}
-
-export const renewSchema = z.object({
-  oldEndpoint: z.string().max(1000).nullable().optional(),
-  subscription: subscriptionSchema.omit({ device: true }),
-});
-
-/**
- * The browser swapped this device's push address for a new one (it does this now and then by itself).
- * The service worker reports it here. Knowing the old address is proof it's the same device.
- * Moves the device row to the new address, keeping whose it is and its name. Returns false when the old
- * address is unknown (already removed); the page re-adds the device next time it's opened.
- */
-export async function renewSubscription(oldEndpoint: string, s: z.infer<typeof renewSchema>['subscription']): Promise<boolean> {
-  if (oldEndpoint === s.endpoint) {
-    const r = await query('UPDATE tasks_push_subscriptions SET p256dh = $2, auth = $3, last_error = NULL WHERE endpoint = $1', [s.endpoint, s.keys.p256dh, s.keys.auth]);
-    return (r.rowCount ?? 0) > 0;
-  }
-  return tx(async (db) => {
-    const old = await one<{ user_id: string; device: string }>('DELETE FROM tasks_push_subscriptions WHERE endpoint = $1 RETURNING user_id, device', [oldEndpoint], db);
-    if (!old) return false;
-    await query(
-      `INSERT INTO tasks_push_subscriptions (endpoint, user_id, p256dh, auth, device) VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, device = EXCLUDED.device, last_error = NULL`,
-      [s.endpoint, old.user_id, s.keys.p256dh, s.keys.auth, old.device],
-      db,
-    );
-    return true;
-  });
-}
-
-/** Does this push address belong to this person? Used by the page's quiet check-in. */
-export async function ownsSubscription(userId: string, endpoint: string): Promise<boolean> {
-  return !!(await one('SELECT 1 FROM tasks_push_subscriptions WHERE endpoint = $1 AND user_id = $2', [endpoint, userId]));
-}
-
-export async function devices(userId: string) {
-  return (await query<{ endpoint: string; device: string; created_at: Date; last_ok_at: Date | null; last_error: string | null }>(
-    'SELECT endpoint, device, created_at, last_ok_at, last_error FROM tasks_push_subscriptions WHERE user_id = $1 ORDER BY created_at',
-    [userId],
-  )).rows;
-}
+// ------------------------------------------------------------------ choices (devices are in the core: src/lib/push.ts)
 
 export type Prefs = { muted: boolean } & Record<PushEvent, boolean>;
 export const DEFAULT_PREFS: Prefs = { muted: false, assigned: true, invited: true, comment: true, status: true, deadline: true, reminder: true };
@@ -241,44 +128,23 @@ export function wanted(recipients: { id: string; prefs: Prefs }[], event: PushEv
   return recipients.filter((r) => r.id !== actorId && !r.prefs.muted && r.prefs[event]).map((r) => r.id);
 }
 
-type Sender = (sub: webpush.PushSubscription, body: string, opts: webpush.RequestOptions) => Promise<{ statusCode: number }>;
-const sender: Sender = (sub, body, opts) => webpush.sendNotification(sub, body, opts);
-
 /** Send to every device of these people. Never throws: a notification failing must not break saving a task. */
 export async function sendTo(userIds: string[], event: PushEvent | 'overdue' | 'test', p: { generic: Payload; detailed: Payload }, opts: { force?: boolean } = {}): Promise<number> {
-  if (!keys || !userIds.length) return 0;
+  if (!userIds.length) return 0;
   if (!opts.force && !isAddonEnabled('tasks')) return 0;
   const prefEvent: PushEvent | null = event === 'overdue' ? 'deadline' : event === 'test' ? null : event;
   try {
-    const rows = (await query<{ endpoint: string; p256dh: string; auth: string; user_id: string } & Prefs>(
+    const rows = (await query<Device & Prefs>(
       `SELECT s.endpoint, s.p256dh, s.auth, s.user_id,
               coalesce(p.muted, false) AS muted, coalesce(p.assigned, true) AS assigned, coalesce(p.invited, true) AS invited,
               coalesce(p.comment, true) AS comment, coalesce(p.status, true) AS status, coalesce(p.deadline, true) AS deadline,
               coalesce(p.reminder, true) AS reminder
-         FROM tasks_push_subscriptions s JOIN users u ON u.id = s.user_id AND u.active AND u.role = 'user'
+         FROM push_subscriptions s JOIN users u ON u.id = s.user_id AND u.active AND u.role = 'user'
          LEFT JOIN tasks_push_prefs p ON p.user_id = s.user_id
         WHERE s.user_id = ANY($1::uuid[])`,
       [userIds],
     )).rows;
-    let sent = 0;
-    const body = JSON.stringify(p.detailed);
-    await Promise.all(
-      rows
-        .filter((r) => !prefEvent || (!r.muted && r[prefEvent]))
-        .map(async (r) => {
-          try {
-            await sender({ endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } }, body, { TTL: 24 * 3600, urgency: 'high', topic: p.generic.tag.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32), timeout: 10_000 });
-            sent++;
-            await query('UPDATE tasks_push_subscriptions SET last_ok_at = now(), last_error = NULL WHERE endpoint = $1', [r.endpoint]);
-          } catch (err) {
-            const code = (err as { statusCode?: number }).statusCode;
-            // 404/410: the browser dropped this device (app removed, permission taken away). Forget it.
-            if (code === 404 || code === 410) await removeSubscription(r.endpoint, 'gone', null, { status: code, response: String((err as { body?: unknown }).body ?? '').slice(0, 200) });
-            else await query('UPDATE tasks_push_subscriptions SET last_error = $2 WHERE endpoint = $1', [r.endpoint, String(code ?? (err as Error).message).slice(0, 200)]);
-          }
-        }),
-    );
-    return sent;
+    return await deliver(rows.filter((r) => !prefEvent || (!r.muted && r[prefEvent])), p.detailed);
   } catch {
     return 0;
   }

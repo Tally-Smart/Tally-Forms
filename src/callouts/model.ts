@@ -9,29 +9,33 @@ import { nextReference, withUniqueRetry, ensurePdf, getSubmission, refreshExcel 
 import { imageInfo } from '../site-report/image.js';
 
 // Callouts: a client logs a service ticket from the public link. It is saved as a normal
-// submission (reference, PDF, Excel) and gets a Tasks-style status: New -> Acknowledged -> Scheduled -> In progress -> Completed.
+// submission (reference, PDF, Excel) and gets the same statuses as Tasks (v0.1.115): New -> Acknowledged /
+// In progress / Feedback required / Completed, and Reminder set while a "Remind me" waits.
 // No emails at all, to the client or the team (Jandre, 2026-12-14). Visit details and internal notes are optional.
 
 export const STATUSES = {
   new: 'New',
   acknowledged: 'Acknowledged',
-  scheduled: 'Scheduled',
   in_progress: 'In progress',
+  feedback: 'Feedback required',
   completed: 'Completed',
+  /** Set by "Remind me", never picked. Goes back to the status before it when the reminder goes off or is cancelled. */
+  reminder: 'Reminder set',
 } as const;
 export type Status = keyof typeof STATUSES;
 export const STATUS_KEYS = Object.keys(STATUSES) as Status[];
 /** The status buttons on a callout. New is only the starting state. */
-export const BUTTON_STATUSES: Status[] = ['acknowledged', 'scheduled', 'in_progress', 'completed'];
-export const OPEN_STATUSES: Status[] = ['new', 'acknowledged', 'scheduled', 'in_progress'];
+export const BUTTON_STATUSES: Status[] = ['acknowledged', 'in_progress', 'feedback', 'completed'];
+export const OPEN_STATUSES: Status[] = ['new', 'acknowledged', 'in_progress', 'feedback', 'reminder'];
 
 /** Pill colour for each status (classes from admin.css). */
 export const STATUS_TONE: Record<Status, string> = {
   new: 'new',
   acknowledged: 'wait',
-  scheduled: 'sched',
   in_progress: 'warn',
+  feedback: 'fb',
   completed: 'ok',
+  reminder: 'rem',
 };
 
 export const MAX_PHOTOS = 6;
@@ -81,9 +85,12 @@ export interface CalloutRow {
   technician: string;
   updated_at: Date;
   status_changed_at: Date;
+  remind_at: Date | null;
+  remind_by: string | null;
+  status_before_reminder: Status | null;
 }
 
-const CALLOUT_COLS = `submission_id, status, to_char(scheduled_date, 'YYYY-MM-DD') AS scheduled_date, scheduled_time, technician, updated_at, status_changed_at`;
+const CALLOUT_COLS = `submission_id, status, to_char(scheduled_date, 'YYYY-MM-DD') AS scheduled_date, scheduled_time, technician, updated_at, status_changed_at, remind_at, remind_by, status_before_reminder`;
 
 export async function getCallout(submissionId: string): Promise<CalloutRow | null> {
   if (!/^[0-9a-f-]{36}$/i.test(submissionId)) return null;
@@ -180,7 +187,7 @@ export async function setStatus(subId: string, before: CalloutRow, status: Statu
   if (before.status === status) return null;
   return tx(async (c) => {
     const row = (
-      await c.query<CalloutRow>(`UPDATE callouts SET status = $2, status_changed_at = now() WHERE submission_id = $1 RETURNING ${CALLOUT_COLS}`, [subId, status])
+      await c.query<CalloutRow>(`UPDATE callouts SET status = $2, status_changed_at = now(), status_before_reminder = NULL WHERE submission_id = $1 RETURNING ${CALLOUT_COLS}`, [subId, status])
     ).rows[0];
     await addEvent(subId, me, 'status', status, '', c);
     return row;
@@ -271,4 +278,121 @@ export function fmtSchedule(row: Pick<CalloutRow, 'scheduled_date' | 'scheduled_
   if (!row.scheduled_date) return '';
   const day = new Date(`${row.scheduled_date}T00:00:00Z`).toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   return row.scheduled_time ? `${day} at ${row.scheduled_time}` : day;
+}
+
+// ------------------------------------------------------------------ "new for me": the count on the Callouts tab
+
+/**
+ * SQL (for a callout `s`, signed-in person $N): something happened on it, by someone else, since this person
+ * last opened it. A brand-new callout counts (its "Callout logged" line has no author). Counting starts at
+ * v0.1.115 (callouts.reads_since) or when the person's account was made, whichever is later, so older
+ * callouts don't light up the tab.
+ */
+export const unreadSql = (me: string) => `EXISTS (
+  SELECT 1 FROM callout_events e WHERE e.submission_id = s.id AND e.author_id IS DISTINCT FROM ${me}
+     AND e.at > coalesce(
+       (SELECT r.read_at FROM callout_reads r WHERE r.submission_id = s.id AND r.user_id = ${me}),
+       greatest((SELECT (value #>> '{}')::timestamptz FROM settings WHERE key = 'callouts.reads_since'), (SELECT created_at FROM users WHERE id = ${me}))))`;
+
+/** Callouts this person can see: office users all of them, subcontractors only the ones they are on. */
+const visibleSql = (me: string, technician: boolean) =>
+  technician ? `EXISTS (SELECT 1 FROM callout_members m WHERE m.submission_id = s.id AND m.user_id = ${me})` : 'true';
+
+/** The number on the Callouts tab: callouts with something new for this person. */
+export async function badgeCount(user: { id: string; isTechnician: boolean }): Promise<number> {
+  const r = await one<{ n: number }>(
+    `SELECT count(*)::int AS n FROM submissions s JOIN callouts c ON c.submission_id = s.id WHERE ${visibleSql('$1', user.isTechnician)} AND ${unreadSql('$1')}`,
+    [user.id],
+  );
+  return r?.n ?? 0;
+}
+
+/** Opening a callout marks everything on it as seen. */
+export async function markRead(subId: string, userId: string): Promise<void> {
+  await query(
+    `INSERT INTO callout_reads (submission_id, user_id, read_at) VALUES ($1, $2, now()) ON CONFLICT (submission_id, user_id) DO UPDATE SET read_at = now()`,
+    [subId, userId],
+  );
+}
+
+// ------------------------------------------------------------------ "Remind me" (like Tasks)
+
+export const reminderSchema = z.object({
+  remind_at: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/, 'Pick a date and a time'),
+});
+export const MAX_REMINDER_DAYS = 366;
+
+/** The reminder time ("2026-12-18T08:00", South African time, always +02:00), checked: in the future and within a year. */
+export function reminderMoment(local: string, now = new Date()): Date {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(local);
+  const d = m ? new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00+02:00`) : null;
+  if (!d || Number.isNaN(d.getTime())) throw new HttpError(400, 'Pick a date and a time');
+  if (d.getTime() < now.getTime() - 60_000) throw new HttpError(400, 'That time has already passed. Pick a time in the future.');
+  if (d.getTime() > now.getTime() + MAX_REMINDER_DAYS * 86_400_000) throw new HttpError(400, 'Pick a time within the next year');
+  return d;
+}
+
+/** "2026-12-18T08:00" in South African time, for the date-and-time box. */
+export function toSaLocal(d: Date): string {
+  return new Date(d.getTime() + 2 * 3600_000).toISOString().slice(0, 16);
+}
+
+/** SET part: leave "Reminder set" for the status the callout had before (if nobody changed it meanwhile). */
+const RESTORE_STATUS = `status = CASE WHEN status <> 'reminder' THEN status ELSE COALESCE(status_before_reminder, 'acknowledged') END,
+       status_changed_at = CASE WHEN status = 'reminder' THEN now() ELSE status_changed_at END,
+       status_before_reminder = NULL`;
+
+/** Anyone who can open the callout may set, change or cancel its reminder. One per callout. */
+export async function setReminder(subId: string, before: CalloutRow, at: Date, me: Me): Promise<void> {
+  await tx(async (c) => {
+    await c.query(
+      `UPDATE callouts SET remind_at = $2, remind_by_id = $3, remind_by = $4,
+              status_before_reminder = CASE WHEN status = 'reminder' THEN status_before_reminder ELSE status END,
+              status = 'reminder', status_changed_at = now()
+        WHERE submission_id = $1`,
+      [subId, at, me.id, me.name],
+    );
+    await addEvent(subId, me, 'status', 'reminder', `Remind me: ${fmtReminder(at)}`, c);
+  });
+}
+
+export async function clearReminder(subId: string, before: CalloutRow, me: Me): Promise<void> {
+  if (!before.remind_at) throw new HttpError(400, 'There is no reminder on this callout');
+  await tx(async (c) => {
+    const row = (await c.query<{ status: Status }>(`UPDATE callouts SET remind_at = NULL, remind_by_id = NULL, remind_by = NULL, ${RESTORE_STATUS} WHERE submission_id = $1 RETURNING status`, [subId])).rows[0];
+    await addEvent(subId, me, 'event', row?.status ?? before.status, `${me.name} cancelled the reminder`, c);
+  });
+}
+
+export interface FiredReminder {
+  id: string;
+  remind_by_id: string | null;
+  remind_by: string | null;
+  status: Status;
+}
+
+/**
+ * Reminders whose time has come. Each is claimed once (cleared in the same statement), the status goes back,
+ * and a "Reminder" line with no author goes on the callout, so it counts as new for everyone who can see it.
+ */
+export async function fireDueReminders(now = new Date()): Promise<FiredReminder[]> {
+  return tx(async (c) => {
+    const due = (await c.query<FiredReminder>(
+      `UPDATE callouts t SET remind_at = NULL, remind_by_id = NULL, remind_by = NULL, updated_at = now(), ${RESTORE_STATUS}
+         FROM (SELECT submission_id, remind_by_id, remind_by FROM callouts WHERE remind_at <= $1 FOR UPDATE SKIP LOCKED) d
+        WHERE t.submission_id = d.submission_id
+        RETURNING t.submission_id AS id, d.remind_by_id, d.remind_by, t.status`,
+      [now],
+    )).rows;
+    for (const r of due) {
+      await c.query(`INSERT INTO callout_events (submission_id, user_name, kind, status, note) VALUES ($1, 'Reminder', 'event', $2, $3)`, [
+        r.id, r.status, `⏰ Reminder${r.remind_by ? ` set by ${r.remind_by}` : ''}`,
+      ]);
+    }
+    return due;
+  });
+}
+
+export function fmtReminder(d: Date): string {
+  return d.toLocaleString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Africa/Johannesburg' });
 }

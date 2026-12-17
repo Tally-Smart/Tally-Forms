@@ -56,7 +56,7 @@ code{background:var(--grey);padding:1px 6px;border-radius:5px;font-size:12.5px}
 .nav a.ico-only{width:78px}
 .nav a.ico-only::after{content:attr(aria-label)}
 /* Tasks tab count (added by the Tasks add-on script): red badge in the top-right corner, like the Manager portal tiles (v0.1.109). */
-.nav a[href="/admin/tasks"]{position:relative}
+.nav a[href="/admin/tasks"],.nav a[href="/admin/callouts"]{position:relative}
 .nav .tk-count{position:absolute;top:5px;right:5px;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#fff;color:var(--red);font:800 11px/20px var(--font-head);letter-spacing:0;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .nav a:not(.on) .tk-count{background:var(--red);color:#fff}
 @media (max-width:860px){.nav .tk-count{top:3px;right:3px;min-width:17px;height:17px;padding:0 5px;font-size:10px;line-height:17px}}
@@ -944,3 +944,41 @@ html.fv-open-page,html.fv-open-page body{overflow:hidden}
 .psum>summary .pdrop-chev{margin-left:auto}
 .pdrop>summary h2+.pdrop-chev{margin-left:auto}
 .pdrop>summary{flex-wrap:nowrap}
+
+/* Notifications page (/admin/notifications, v0.1.115): device switch + Callouts and Tasks choices. Moved here from the Tasks add-on. */
+.tk-np [hidden]{display:none!important}
+.tk-np{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));align-items:start}
+.tk-np-check{display:grid;grid-template-columns:18px 1fr;gap:10px;align-items:start;margin:0 0 12px;font-size:14px;cursor:pointer}
+.tk-np-check input{width:16px;height:16px;margin:2px 0 0;accent-color:var(--red)}
+.tk-np-check small{display:block;font-size:12.5px;margin-top:2px}
+.tk-np hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.tk-np-state{display:flex;gap:8px;align-items:center;font-size:15px;margin:4px 0 6px}
+.tk-np-dot{width:10px;height:10px;border-radius:50%;background:var(--muted, #888)}
+.tk-np-state[data-state=on] .tk-np-dot{background:#16a34a}
+.tk-np-state[data-state=denied] .tk-np-dot,.tk-np-state[data-state=na] .tk-np-dot{background:var(--red)}
+.tk-np-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.tk-np-ios{background:var(--grey);border-radius:10px;padding:10px 14px;margin:8px 0}
+.tk-np-ios ol{margin:6px 0 6px 18px;padding:0}
+.tk-np-note{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}
+.tk-np-devs{list-style:none;margin:0;padding:0}
+.tk-np-devs li{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.tk-np-devs li:first-child{border-top:0}
+.tk-np-devs small{display:block}
+/* Callouts list: callouts with something new for me since I last opened them. */
+.co-new{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--red);color:#fff;font:800 10.5px/16px var(--font-head);letter-spacing:.02em;vertical-align:1px}
+tr.co-unread td:first-child{box-shadow:inset 3px 0 0 var(--red)}
+/* Settings tab: Notifications heading (v0.1.115). */
+.sec-title{font:700 20px/1.2 var(--font-head);margin:30px 0 14px;scroll-margin-top:16px}
+/* Callout statuses like Tasks (v0.1.115): Feedback required (dark) and Reminder set (amber). */
+.pill.fb{background:#3F3F46;color:#fff}:root[data-theme="dark"] .pill.fb{background:#E4E4E7;color:#18181B}
+.pill.rem{background:#FEF3C7;color:#92400E}:root[data-theme="dark"] .pill.rem{background:#78350F;color:#FDE68A}
+.co-st.rem{color:#B45309}:root[data-theme="dark"] .co-st.rem{color:#FBBF24}
+.co-st.on.fb{background:#3F3F46;color:#fff}.co-st.on.rem{background:#FEF3C7;color:#92400E}:root[data-theme="dark"] .co-st.on.rem{background:#78350F;color:#FDE68A}
+.co-st.rem[aria-expanded=true]{border:2px solid #B45309}
+.co-remind{margin:10px 0 0}
+.co-remind-on{margin:0 0 8px;padding:8px 12px;border:1px solid var(--line);border-left:3px solid var(--red);border-radius:8px;font-size:14px}
+.co-remind-box{margin-top:4px;padding:12px;border:1px solid var(--line);border-radius:var(--radius-sm)}
+.co-remind-box[hidden]{display:none}
+.co-remind-quick{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.co-remind-quick .chip{border:1px solid var(--line);background:var(--card, transparent);color:var(--text);border-radius:999px;padding:4px 11px;font-size:13px;cursor:pointer}
+.dot.tone-fb{background:#3F3F46}.dot.tone-rem{background:#F59E0B}

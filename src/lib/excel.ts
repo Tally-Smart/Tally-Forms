@@ -29,7 +29,7 @@ export interface ExcelRow {
   technician?: string | null;
 }
 
-const CALLOUT_STATUS: Record<string, string> = { new: 'New', acknowledged: 'Acknowledged', scheduled: 'Scheduled', in_progress: 'In progress', completed: 'Completed' };
+const CALLOUT_STATUS: Record<string, string> = { new: 'New', acknowledged: 'Acknowledged', in_progress: 'In progress', feedback: 'Feedback required', completed: 'Completed', reminder: 'Reminder set' };
 
 interface Col {
   header: string;

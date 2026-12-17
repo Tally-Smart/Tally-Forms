@@ -1,4 +1,5 @@
 import { COMPANIES, DEFAULT_COMPANY, companyOf, formPath, getCompany } from '../companies.js';
+import { notificationsBlock } from './notifications.js';
 import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import { can, canManageUsers, canSetRights, idleMinutesText } from '../auth.js';
@@ -743,7 +744,9 @@ export default async function adminPages(app: FastifyInstance) {
           ? html`<b>${span.n}</b> submission${span.n === 1 ? '' : 's'} saved, from <b>${niceDay(span.first)}</b> to <b>${niceDay(span.last)}</b>.`
           : html`No submissions saved yet.`}</p>
       </section>
-      ${addonSettingsCard(user)}`;
+      ${addonSettingsCard(user)}
+      <h2 class="sec-title" id="notifications">Notifications</h2>
+      ${await notificationsBlock(user)}`;
     return sendPage(reply, adminPage({ title: 'Settings', active: 'settings', user, body, scripts: ['/assets/settings.js'] }));
   });
 

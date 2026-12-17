@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { REMOVE_SQL, migrations } from '../src/addons/tasks/migrations.js';
-import { DEFAULT_PREFS, DEADLINE_HOUR, EVENTS, detailed, payloadFor, prefsSchema, subscriptionSchema, wanted } from '../src/addons/tasks/push.js';
+import { DEFAULT_PREFS, DEADLINE_HOUR, EVENTS, detailed, payloadFor, prefsSchema, wanted } from '../src/addons/tasks/push.js';
+import { subscriptionSchema } from '../src/lib/push.js';
 
 const A = '11111111-1111-1111-1111-111111111111';
 const B = '22222222-2222-2222-2222-222222222222';
@@ -109,16 +110,20 @@ test('reminder notification names the task and who set it', () => {
 test('v0.1.113: the service worker reports a renewed push address, and signing out no longer switches notifications off', async () => {
   const { SERVICE_WORKER } = await import('../src/routes/app-install.js');
   assert.match(SERVICE_WORKER, /addEventListener\('pushsubscriptionchange'/);
-  assert.match(SERVICE_WORKER, /\/api\/admin\/tasks\/push\/renew/);
+  assert.match(SERVICE_WORKER, /\/api\/admin\/push\/renew/);
   const { TASKS_JS } = await import('../src/addons/tasks/assets.js');
-  assert.doesNotMatch(TASKS_JS, /api\/auth\/logout/);
-  assert.match(TASKS_JS, /\/api\/admin\/tasks\/push\/check/);
   // The client script lives in a template string: make sure it still parses.
   assert.doesNotThrow(() => new Function(TASKS_JS));
+  // v0.1.115: the device switch moved to the core script, loaded on every backend page.
+  const { readFile } = await import('node:fs/promises');
+  const PUSH_JS = await readFile(new URL('../public/assets/push.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(PUSH_JS, /api\/auth\/logout/);
+  assert.match(PUSH_JS, /\/api\/admin\/push\/check/);
+  assert.doesNotThrow(() => new Function(PUSH_JS));
 });
 
 test('removal reasons: Sign out is not one of them any more', async () => {
-  const { REMOVAL_REASONS, endpointSchema, renewSchema } = await import('../src/addons/tasks/push.js');
+  const { REMOVAL_REASONS, endpointSchema, renewSchema } = await import('../src/lib/push.js');
   assert.deepEqual(Object.keys(REMOVAL_REASONS), ['off', 'remove', 'gone']);
   assert.equal(endpointSchema.parse({ endpoint: 'https://x' }).reason, 'off');
   assert.throws(() => endpointSchema.parse({ endpoint: 'https://x', reason: 'signout' }));
