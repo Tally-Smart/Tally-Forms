@@ -104,10 +104,9 @@ export default async function publicRoutes(app: FastifyInstance) {
   });
 
   // Names for the Technician / Trainer boxes on the forms (public/assets/people-list.js, v0.1.117): everyone
-  // with an active portal login, Tally employees and service providers. Names only. Signed-in people only, so
-  // a public link opened by a client shows no staff names.
-  app.get('/api/people', async (req, reply) => {
-    if (!req.user) return reply.status(401).send({ names: [] });
+  // with an active portal login, Tally employees and service providers. Names only, no emails. Shown on public
+  // links too, signed in or not (Jandre's choice, 2026-12-17).
+  app.get('/api/people', async (_req, reply) => {
     const rows = await query<{ name: string }>(
       `SELECT min(btrim(name)) AS name FROM users WHERE active AND btrim(name) <> '' GROUP BY lower(btrim(name)) ORDER BY 1`,
     );

@@ -101,8 +101,8 @@ job-card style PDFs, one Excel workbook of all submissions, and email to the pro
   - Service Provider tabs (v0.1.117): **Service Provider portal**, **Submissions** (only their own, every form: the ones they
     sent while signed in, and the ones naming them as Technician/Trainer; look and PDF only, site reports they started open in
     the editor), **Callouts** (only the ones they are added to), **My projects**, **Forms & Links** (same cards as employees).
-    When a form is opened by someone signed in, the Technician/Trainer boxes offer the names of everyone with a portal login
-    (`/api/people`, signed-in only); any other name can still be typed.
+    The Technician/Trainer boxes on the forms offer the names of everyone with a portal login (`/api/people`, names only,
+    public links too); any other name can still be typed.
   - **Tasks** add-on (`/admin/tasks`, office users only, its own tab after Employee portal): private to-dos that nobody
     else sees (not the manager or developer either) with optional deadline, priority, TALQ ref, original instruction,
     updates, files and resolution (how and when). Assigning one to a colleague adds a discussion on the card; the creator
