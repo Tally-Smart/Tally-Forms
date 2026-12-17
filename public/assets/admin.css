@@ -32,7 +32,8 @@ code{background:var(--grey);padding:1px 6px;border-radius:5px;font-size:12.5px}
 /* ---------- Top bar (as Tally Smart) ---------- */
 /* Banner background (v0.1.68, option A): faint circuit traces on the right, fading out towards the logo,
    a soft red glow behind the logo and a red line along the bottom. Tabs keep their own dark fill so they stay readable. */
-.bar-top{color:#fff;display:flex;align-items:center;gap:18px;padding:16px 24px;min-height:88px;flex-wrap:wrap;border-bottom:0;
+/* The top bar stays on top while the page scrolls (v0.1.102, Jandre), on phones too. */
+.bar-top{position:sticky;top:0;z-index:40;color:#fff;display:flex;align-items:center;gap:18px;padding:16px 24px;min-height:88px;flex-wrap:wrap;border-bottom:0;
   background:
     linear-gradient(90deg,rgba(20,20,22,.96) 0%,rgba(20,20,22,.80) 35%,rgba(20,20,22,.35) 70%,rgba(20,20,22,.15) 100%),
     url("/assets/brand/banner-circuit.svg") right center/auto 100% repeat-x,
