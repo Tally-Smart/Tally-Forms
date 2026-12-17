@@ -210,17 +210,25 @@ textarea{width:100%;resize:vertical;line-height:1.5}
 .toast.ok{border-left-color:#22C55E}
 
 @media (max-width:860px){
-  .bar-top{gap:8px;padding:12px 12px 14px;min-height:0}
-  .logo img{height:34px}
-  .logo span{font-size:17px}
-  /* Phone (v0.1.102, Jandre): one row of icon-only tiles, sized to fit the screen; names stay for screen readers (aria) and tooltips. */
-  .nav{display:flex;flex-wrap:nowrap;gap:5px;width:100%}
-  .nav a,.nav a.ico-only{flex:1 1 0;min-width:0;width:auto;height:44px;max-width:56px;padding:0;justify-content:center;gap:0;font-size:0;border-radius:10px}
-  .nav a.ico-only::after{content:none}
-  .nav a .ico{width:21px;height:21px}
-  .me{gap:8px;max-width:100%;min-width:0}
+  /* Phone (v0.1.103, Jandre): top row = logo left, initial + refresh + Sign out (+ View as for the developer) top right;
+     then the tabs as two rows of small tiles, icon with the name underneath (10px, the smallest that stays readable). */
+  .bar-top{gap:10px 8px;padding:10px 12px 12px;min-height:0}
+  .logo{order:1;margin-right:0;gap:7px;min-width:0}
+  .logo img{height:28px}
+  .logo span{font-size:15px}
+  .bar-top:has(.view-as) .logo span{display:none}
+  .me{order:2;margin-left:auto;gap:6px;flex-wrap:nowrap;min-width:0;font-size:12px}
+  .me .who{font-size:0;gap:0}
+  .me .who .pill{display:none}
+  .me .who .av{width:26px;height:26px;font-size:11px;flex:none}
+  .me .refresh-btn{width:28px;height:28px;flex:none}
+  .me .btn-quiet.sm{padding:5px 9px;font-size:12px}
   .view-as{min-width:0}
-  .view-as select{min-width:0;max-width:120px}
+  .view-as span{display:none}
+  .view-as select{min-width:0;max-width:104px;padding:4px 6px;font-size:12px}
+  .nav{order:3;display:grid;grid-template-columns:repeat(4,1fr);gap:5px;width:100%}
+  .nav a,.nav a.ico-only{width:auto;min-height:47px;height:auto;padding:7px 2px 5px;justify-content:flex-start;gap:3px;font-size:10px;line-height:1.1;letter-spacing:-.1px;border-radius:10px}
+  .nav a .ico,.nav a.ico-only .ico{width:18px;height:18px}
   .main{padding:18px 12px 50px}
 }
 
