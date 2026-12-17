@@ -45,14 +45,16 @@ code{background:var(--grey);padding:1px 6px;border-radius:5px;font-size:12.5px}
 .logo b{color:#fff;font-weight:800}
 .logo b em{font-style:normal;color:#E0312F}
 .logo span{color:#C9C9CF}
-.nav{display:flex;gap:5px;flex-wrap:wrap}
-/* Tabs are red-outlined buttons; only the open tab is filled red. */
-.nav a{display:inline-flex;align-items:center;gap:7px;color:#E4E4E8;text-decoration:none;font:800 14.5px var(--font-head);padding:9px 14px;border-radius:var(--radius-sm);border:1px solid rgba(214,0,0,.45);background:linear-gradient(180deg,#232327,#1B1B1F);box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 2px 6px rgba(0,0,0,.45);transition:background .15s,color .15s,border-color .15s,box-shadow .15s}
-.nav a:hover{color:#fff;border-color:rgba(255,43,43,.7);background:linear-gradient(180deg,#2C2C31,#222226);box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 3px 10px rgba(0,0,0,.5)}
-.nav a.on{background:linear-gradient(180deg,#E01010,var(--red));color:#fff;border-color:rgba(255,64,64,.6);box-shadow:0 1px 0 rgba(255,255,255,.18) inset,0 3px 12px rgba(214,0,0,.35)}
-.nav a .ico{width:17px;height:17px}
-.nav a.ico-only{padding:9px 10px}
-.nav a.ico-only .ico{width:20px;height:20px}
+.nav{display:flex;gap:8px;flex-wrap:wrap}
+/* Tabs are square tiles like the FNB app (v0.1.96, option A): icon on top, name underneath, flat dark grey;
+   only the open tab is filled red. The Settings gear and Refresh are tiles too, with their name from aria-label. */
+.nav a{display:inline-flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:7px;width:90px;height:84px;padding:12px 6px 10px;text-align:center;line-height:1.15;color:#F2F2F4;text-decoration:none;font:600 12.5px var(--font-body);border-radius:14px;border:0;background:#2B2B30;transition:background .15s,box-shadow .15s}
+.nav a:hover{background:#36363C;color:#fff}
+.nav a.on{background:linear-gradient(180deg,#E01010,#C40000);color:#fff;box-shadow:0 4px 14px rgba(214,0,0,.35)}
+.nav a .ico{width:26px;height:26px;stroke-width:1.6}
+.nav a.ico-only{width:78px}
+.nav a.ico-only::after{content:attr(aria-label)}
+.nav a.refresh::after{content:"Refresh"}
 .nav a:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .nav a.refresh.spin .ico{animation:nav-spin .7s linear infinite}
 @keyframes nav-spin{to{transform:rotate(360deg)}}
@@ -206,10 +208,10 @@ textarea{width:100%;resize:vertical;line-height:1.5}
   .bar-top{gap:8px;padding:12px 12px 14px;min-height:0}
   .logo img{height:34px}
   .logo span{font-size:17px}
-  .nav a{padding:8px 11px;font-size:13.5px;gap:7px}
-  .nav a .ico{width:16px;height:16px}
-  .nav a.ico-only{padding:8px 9px}
-  .nav a.ico-only .ico{width:18px;height:18px}
+  /* Phone: tiles five to a row, like the FNB app's bottom bar. */
+  .nav{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;width:100%}
+  .nav a,.nav a.ico-only{width:auto;height:74px;padding:10px 2px 6px;gap:6px;font-size:10.5px;border-radius:12px}
+  .nav a .ico{width:22px;height:22px}
   .main{padding:18px 12px 50px}
 }
 

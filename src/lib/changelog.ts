@@ -104,6 +104,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.93': 'Tasks: "Reminder set" is a status button that opens the reminder date and time picker',
   'v0.1.94': 'Employee portal: Personal Claim button says Apply, birthday notes removed, My leave / overtime / credit card slips / claims are dropdowns (closed until tapped)',
   'v0.1.95': 'Employee portal: News is a dropdown (closed until tapped), Upcoming birthdays is a small box above it, card titles in Title Case',
+  'v0.1.96': 'Top tabs are square tiles like the FNB app: icon on top, name underneath (Settings and Refresh too)',
 };
 
 /** The changelog line for one release, or '' when none was written. */
