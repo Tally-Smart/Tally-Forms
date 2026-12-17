@@ -72,7 +72,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
     const user = staffPageUser(req, reply);
     if (!user) return;
     const view: View = (req.query.view ?? '') in VIEWS ? (req.query.view as View) : 'open';
-    const sort: Sort = (req.query.sort ?? '') in SORTS ? (req.query.sort as Sort) : view === 'closed' ? 'updated' : view === 'reminders' ? 'reminder' : 'deadline';
+    const sort: Sort = (req.query.sort ?? '') in SORTS ? (req.query.sort as Sort) : view === 'reminders' ? 'reminder' : 'updated';
     const q = (req.query.q ?? '').trim().slice(0, 100);
     const today = todaySA();
     const [rows, counts] = await Promise.all([listTasks(user.id, view, sort, q, today), viewCounts(user.id, today)]);
@@ -451,6 +451,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
     if (!f) throw new HttpError(404, 'File not found');
     if (!permissions(t, user.id).owner && f.added_by_id !== user.id) throw new HttpError(403, 'Only the person who added a file, or the task’s creator, can remove it');
     await query('DELETE FROM tasks_files WHERE id = $1', [req.params.fid]);
+    await query('UPDATE tasks_tasks SET updated_at = now() WHERE id = $1', [t.id]);
     return { ok: true };
   });
 }

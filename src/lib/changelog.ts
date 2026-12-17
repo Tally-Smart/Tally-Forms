@@ -122,6 +122,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.111': 'Top banner back to the circuit graphic and its earlier size (team photo removed); Tasks badge kept',
   'v0.1.112': 'Icons and names centred in every tile (top tabs, Employee and Manager portal)',
   'v0.1.113': 'Task notifications stay on: renewed device addresses are kept, lost devices come back, and signing out keeps them on',
+  'v0.1.114': 'Tasks list sorted by latest activity by default: any update, message, status change or file moves a task to the top',
 };
 
 /** The changelog line for one release, or '' when none was written. */
