@@ -93,6 +93,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.82': 'Refresh button on the top bar, after the Settings gear (reloads the page, handy in the installed app)',
   'v0.1.83': 'Projects tab split into two sub-tabs: Projects and Small jobs (only the ones you are on)',
   'v0.1.84': 'Back button when a PDF or picture opens in the installed app (in-app viewer)',
+  'v0.1.85': 'Tasks: "Remind me" on a task; when it goes off everyone on it is notified and it gets a red dot again',
 };
 
 /** The changelog line for one release, or '' when none was written. */

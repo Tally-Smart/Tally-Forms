@@ -36,6 +36,8 @@ export interface TaskRow {
   resolution: string;
   resolved_on: string | null;
   assigned_at: Date | null;
+  remind_at: Date | null;
+  remind_by: string | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -110,6 +112,33 @@ export const entrySchema = z.object({
   kind: z.enum(['update', 'message']),
   body: z.string().trim().min(1, 'Write something first').max(5000, 'Keep it under 5000 characters'),
 });
+export const reminderSchema = z.object({
+  remind_at: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/, 'Pick a date and a time'),
+});
+export const MAX_REMINDER_DAYS = 366;
+
+/** A date and time picked in South Africa ("2026-12-18T08:00") as the real moment. SA has no daylight saving: always +02:00. */
+export function saLocalToDate(local: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(local);
+  if (!m) return null;
+  const d = new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00+02:00`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** The reminder time, checked: in the future (a minute of slack for slow clicks) and within a year. */
+export function reminderMoment(local: string, now = new Date()): Date {
+  const d = saLocalToDate(local);
+  if (!d) throw new HttpError(400, 'Pick a date and a time');
+  if (d.getTime() < now.getTime() - 60_000) throw new HttpError(400, 'That time has already passed. Pick a time in the future.');
+  if (d.getTime() > now.getTime() + MAX_REMINDER_DAYS * 86_400_000) throw new HttpError(400, 'Pick a time within the next year');
+  return d;
+}
+
+/** "2026-12-18T08:00" in South African time, for the date-and-time box. */
+export function toSaLocal(d: Date): string {
+  return new Date(d.getTime() + 2 * 3600_000).toISOString().slice(0, 16);
+}
+
 export const userPick = z.object({ user_id: z.string().trim().regex(/^[0-9a-f-]{36}$/i, 'Pick a person'), message: optText(5000) });
 
 export function parse<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> {
@@ -401,6 +430,54 @@ export async function uninvite(taskId: string, me: Me, userId: string): Promise<
     if (m.role !== 'invited') throw new HttpError(400, 'Only invited people can be removed. To change who does it, reassign the task.');
     await c.query('DELETE FROM tasks_members WHERE task_id = $1 AND user_id = $2', [taskId, userId]);
     await addEntry(taskId, me, 'event', `${me.name} removed ${m.name}`, c);
+  });
+}
+
+// ------------------------------------------------------------------ reminders
+
+/** Anyone on the task (owner, assignee, invited) may set, change or cancel its reminder. One per task. */
+export async function setReminder(taskId: string, me: Me, at: Date): Promise<void> {
+  const t = await mustGetTask(taskId, me.id);
+  await query('UPDATE tasks_tasks SET remind_at = $2, remind_by_id = $3, remind_by = $4 WHERE id = $1', [t.id, at, me.id, me.name]);
+}
+
+export async function clearReminder(taskId: string, me: Me): Promise<void> {
+  const t = await mustGetTask(taskId, me.id);
+  if (!t.remind_at) throw new HttpError(400, 'There is no reminder on this task');
+  await query('UPDATE tasks_tasks SET remind_at = NULL, remind_by_id = NULL, remind_by = NULL WHERE id = $1', [t.id]);
+}
+
+export interface FiredReminder {
+  id: string;
+  number: number;
+  title: string;
+  remind_by: string | null;
+  was: Date;
+  members: string[];
+}
+
+/**
+ * Reminders whose time has come. Each is claimed once (the row is cleared in the same statement, so two runs
+ * can't both send it), then a "Reminder" line goes on the task's timeline with no author. An entry with no
+ * author counts as new for everyone on the task, so the task gets its red dot again for all of them.
+ */
+export async function fireDueReminders(now = new Date()): Promise<FiredReminder[]> {
+  return tx(async (c) => {
+    const due = (await c.query<FiredReminder>(
+      `UPDATE tasks_tasks t SET remind_at = NULL, remind_by_id = NULL, remind_by = NULL, updated_at = now()
+         FROM (SELECT id, remind_at, remind_by FROM tasks_tasks WHERE remind_at <= $1 FOR UPDATE SKIP LOCKED) d
+        WHERE t.id = d.id
+        RETURNING t.id, t.number, t.title, d.remind_by, d.remind_at AS was,
+                  ARRAY(SELECT m.user_id::text FROM tasks_members m WHERE m.task_id = t.id) AS members`,
+      [now],
+    )).rows;
+    for (const r of due) {
+      await c.query(`INSERT INTO tasks_entries (task_id, kind, author_id, author_name, body) VALUES ($1, 'event', NULL, 'Reminder', $2)`, [
+        r.id,
+        `⏰ Reminder${r.remind_by ? ` set by ${r.remind_by}` : ''}`,
+      ]);
+    }
+    return due;
   });
 }
 

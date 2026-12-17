@@ -122,3 +122,15 @@ test('status change returns to the Tasks list the user came from', () => {
   assert.equal(listUrl('https://forms.tallysmart.co.za/admin/submissions'), '/admin/tasks');
   assert.equal(listUrl('not a url'), '/admin/tasks');
 });
+
+test('reminders: the picked time is South African time, must be in the future and within a year', async () => {
+  const { reminderMoment, reminderSchema, saLocalToDate, toSaLocal } = await import('../src/addons/tasks/model.js');
+  assert.equal(saLocalToDate('2026-12-18T08:00')!.toISOString(), '2026-12-18T06:00:00.000Z');
+  assert.equal(toSaLocal(new Date('2026-12-18T06:00:00Z')), '2026-12-18T08:00');
+  const now = new Date('2026-12-17T06:00:00Z'); // 08:00 in SA
+  assert.equal(reminderMoment('2026-12-17T09:00', now).toISOString(), '2026-12-17T07:00:00.000Z');
+  assert.throws(() => reminderMoment('2026-12-17T07:30', now), /already passed/);
+  assert.throws(() => reminderMoment('2028-01-01T08:00', now), /within the next year/);
+  assert.equal(reminderSchema.safeParse({ remind_at: '' }).success, false);
+  assert.equal(reminderSchema.safeParse({ remind_at: '18/12/2026 08:00' }).success, false);
+});

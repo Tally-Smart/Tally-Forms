@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { config } from '../../config.js';
 import { one, query } from '../../db.js';
 import { isAddonEnabled } from '../state.js';
-import { ALL_STATUSES, CLOSED, reference, todaySA, type Status } from './model.js';
+import { ALL_STATUSES, CLOSED, fireDueReminders, reference, todaySA, type Status } from './model.js';
 
 // Push notifications for the Tasks add-on (phones and computers), the free browser "Web Push" standard:
 // no Firebase, no Apple account. The server signs each message with its own key pair (VAPID), made once
@@ -23,6 +23,7 @@ export const EVENTS = {
   comment: { label: 'Someone writes in the discussion of a task I’m on', hint: '' },
   status: { label: 'The status changes on a task I created', hint: 'For example Completed or Feedback required.' },
   deadline: { label: 'Deadlines', hint: 'The day before a task is due, and the morning after it becomes overdue (06:00).' },
+  reminder: { label: 'A reminder goes off on a task I’m on', hint: 'Set with “Remind me” on a task, by you or anyone else on it.' },
 } as const;
 export type PushEvent = keyof typeof EVENTS;
 type Kind = PushEvent | 'overdue' | 'test';
@@ -35,6 +36,7 @@ export const WORDING: Record<Kind, string> = {
   status: 'A task’s status changed',
   deadline: 'A task is due tomorrow',
   overdue: 'A task is overdue',
+  reminder: 'Reminder about a task',
   test: 'Test notification: notifications work on this device',
 };
 
@@ -82,6 +84,8 @@ export function detailed(kind: Kind, c: Context): { title: string; body: string 
       return { title: `Due tomorrow: ${c.number ? reference(c.number) : 'a task'}`, body: c.title ? clip(c.title, 120) : 'A task is due tomorrow' };
     case 'overdue':
       return { title: `Overdue: ${c.number ? reference(c.number) : 'a task'}`, body: `${c.title ? clip(c.title, 100) : 'A task'}${c.deadline ? `\nWas due ${shortDay(c.deadline)}` : ''}` };
+    case 'reminder':
+      return { title: `Reminder: ${c.number ? reference(c.number) : 'a task'}`, body: `${c.title ? clip(c.title, 110) : 'A task'}${c.actor ? `\nSet by ${clip(c.actor, 40)}` : ''}` };
     case 'test':
       return { title: c.firstName ? `Hi ${c.firstName}` : 'Tally Smart Portal', body: 'Notifications work on this device.' };
   }
@@ -150,7 +154,7 @@ export async function devices(userId: string) {
 }
 
 export type Prefs = { muted: boolean } & Record<PushEvent, boolean>;
-export const DEFAULT_PREFS: Prefs = { muted: false, assigned: true, invited: true, comment: true, status: true, deadline: true };
+export const DEFAULT_PREFS: Prefs = { muted: false, assigned: true, invited: true, comment: true, status: true, deadline: true, reminder: true };
 
 const bool = z.union([z.boolean(), z.string()]).transform((v) => v === true || v === 'true' || v === 'on');
 export const prefsSchema = z.object({
@@ -160,18 +164,19 @@ export const prefsSchema = z.object({
   comment: bool.optional().default(false),
   status: bool.optional().default(false),
   deadline: bool.optional().default(false),
+  reminder: bool.optional().default(false),
 });
 
 export async function getPrefs(userId: string): Promise<Prefs> {
-  const r = await one<Prefs>('SELECT muted, assigned, invited, comment, status, deadline FROM tasks_push_prefs WHERE user_id = $1', [userId]);
+  const r = await one<Prefs>('SELECT muted, assigned, invited, comment, status, deadline, reminder FROM tasks_push_prefs WHERE user_id = $1', [userId]);
   return r ?? { ...DEFAULT_PREFS };
 }
 
 export async function savePrefs(userId: string, p: Prefs): Promise<void> {
   await query(
-    `INSERT INTO tasks_push_prefs (user_id, muted, assigned, invited, comment, status, deadline) VALUES ($1, $2, $3, $4, $5, $6, $7)
-     ON CONFLICT (user_id) DO UPDATE SET muted = $2, assigned = $3, invited = $4, comment = $5, status = $6, deadline = $7, updated_at = now()`,
-    [userId, p.muted, p.assigned, p.invited, p.comment, p.status, p.deadline],
+    `INSERT INTO tasks_push_prefs (user_id, muted, assigned, invited, comment, status, deadline, reminder) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     ON CONFLICT (user_id) DO UPDATE SET muted = $2, assigned = $3, invited = $4, comment = $5, status = $6, deadline = $7, reminder = $8, updated_at = now()`,
+    [userId, p.muted, p.assigned, p.invited, p.comment, p.status, p.deadline, p.reminder],
   );
 }
 
@@ -194,7 +199,8 @@ export async function sendTo(userIds: string[], event: PushEvent | 'overdue' | '
     const rows = (await query<{ endpoint: string; p256dh: string; auth: string; user_id: string } & Prefs>(
       `SELECT s.endpoint, s.p256dh, s.auth, s.user_id,
               coalesce(p.muted, false) AS muted, coalesce(p.assigned, true) AS assigned, coalesce(p.invited, true) AS invited,
-              coalesce(p.comment, true) AS comment, coalesce(p.status, true) AS status, coalesce(p.deadline, true) AS deadline
+              coalesce(p.comment, true) AS comment, coalesce(p.status, true) AS status, coalesce(p.deadline, true) AS deadline,
+              coalesce(p.reminder, true) AS reminder
          FROM tasks_push_subscriptions s JOIN users u ON u.id = s.user_id AND u.active AND u.role = 'user'
          LEFT JOIN tasks_push_prefs p ON p.user_id = s.user_id
         WHERE s.user_id = ANY($1::uuid[])`,
@@ -289,10 +295,28 @@ export async function deadlineTick(log: (m: string) => void, at = new Date()): P
   return true;
 }
 
+// ------------------------------------------------------------------ reminders (checked every minute)
+
+/**
+ * Sends reminders whose time has come to everyone on the task. The person who set it gets one too (it's
+ * their own reminder), so unlike other events the actor is not left out. Off while Tasks is switched off;
+ * reminders then wait and go off once it is switched back on.
+ */
+export async function reminderTick(log: (m: string) => void, at = new Date()): Promise<number> {
+  if (!isAddonEnabled('tasks')) return 0;
+  const fired = await fireDueReminders(at);
+  for (const r of fired) await sendTo(r.members, 'reminder', payloadFor('reminder', r.id, { number: r.number, title: r.title, actor: r.remind_by ?? undefined }));
+  if (fired.length) log(`Tasks: ${fired.length} reminder${fired.length === 1 ? '' : 's'} went off`);
+  return fired.length;
+}
+
 let timer: NodeJS.Timeout | null = null;
 export function startDeadlineTimer(log: (m: string) => void): void {
   if (timer) return;
-  const tick = () => void deadlineTick(log).catch((e) => log(`Tasks: deadline check failed: ${(e as Error).message}`));
+  const tick = () => {
+    void deadlineTick(log).catch((e) => log(`Tasks: deadline check failed: ${(e as Error).message}`));
+    void reminderTick(log).catch((e) => log(`Tasks: reminder check failed: ${(e as Error).message}`));
+  };
   timer = setInterval(tick, 60_000);
   timer.unref();
   tick();
