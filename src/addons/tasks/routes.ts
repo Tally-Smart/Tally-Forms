@@ -223,7 +223,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
           : ''}
         <details class="tk-remind-box ${can.changeStatus ? 'tk-remind-via-status' : ''}" id="tk-remind-box">
           <summary class="btn btn-ghost sm">${CLOCK} ${t.remind_at ? 'Change reminder' : 'Remind me'}</summary>
-          <form class="tk-inline" data-api="${api}/reminder" data-method="PUT" data-done="reload" data-ok="Reminder set">
+          <form class="tk-inline" data-api="${api}/reminder" data-method="PUT" data-done="${back}" data-ok="Reminder set">
             <label class="fld grow"><span>Remind me about this task again in</span><input type="datetime-local" name="remind_at" required step="60" value="${t.remind_at ? toSaLocal(t.remind_at) : ''}"></label>
             <button class="btn btn-primary" type="submit">Set reminder</button>
             <p class="form-msg"></p>
