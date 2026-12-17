@@ -121,6 +121,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.110': 'Employee portal tiles 3 per row on phones, bigger icons and text',
   'v0.1.111': 'Top banner back to the circuit graphic and its earlier size (team photo removed); Tasks badge kept',
   'v0.1.112': 'Icons and names centred in every tile (top tabs, Employee and Manager portal)',
+  'v0.1.113': 'Task notifications stay on: renewed device addresses are kept, lost devices come back, and signing out keeps them on',
 };
 
 /** The changelog line for one release, or '' when none was written. */

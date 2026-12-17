@@ -5,8 +5,8 @@ import { html } from '../../lib/html.js';
 import { adminPage, fmtDateTime } from '../../views/layout.js';
 import { parse } from './model.js';
 import {
-  DEADLINE_HOUR, EVENTS, devices, endpointSchema, getPrefs, payloadFor, prefsSchema, publicKey, removeSubscription, saveSubscription, savePrefs, sendTo,
-  subscriptionSchema, type PushEvent,
+  DEADLINE_HOUR, EVENTS, devices, endpointSchema, getPrefs, ownsSubscription, payloadFor, prefsSchema, publicKey, removeSubscription, renewSchema,
+  renewSubscription, saveSubscription, savePrefs, sendTo, subscriptionSchema, type PushEvent,
 } from './push.js';
 
 // Tasks > Notifications: switch push notifications on for this phone/computer, choose which events, see devices.
@@ -25,7 +25,7 @@ export default async function pushRoutes(
     const body = html`${CSS}
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/tasks">← Tasks</a></div>
       <div class="tk-np">
-        <section class="card tk-np-device" id="tk-push" data-key="${publicKey() ?? ''}">
+        <section class="card tk-np-device" id="tk-push" data-key="${publicKey() ?? ''}" data-user="${user.id}">
           <h2>This device</h2>
           <p class="tk-np-state" data-state="loading"><span class="tk-np-dot"></span><b data-push-text>Checking…</b></p>
           <p class="hint" data-push-hint></p>
@@ -44,7 +44,7 @@ export default async function pushRoutes(
             <button type="button" class="btn btn-ghost" data-push-off hidden>Turn off on this device</button>
           </div>
           <p class="hint tk-np-note">Notifications show who it’s from and the task, for example “New task from Chris · TK-0012 · Replace NVR at Site X”.
-            Tap a notification to open the task. Pressing <b>Sign out</b> turns notifications off on this device; being signed out automatically after a few idle minutes doesn’t.</p>
+            Tap a notification to open the task. Notifications stay on when you sign out; use <b>Turn off on this device</b> to stop them.</p>
         </section>
 
         <form class="card tk-np-prefs" data-api="/api/admin/tasks/push/prefs" data-method="PUT" data-ok="Saved" data-done="reload">
@@ -66,7 +66,7 @@ export default async function pushRoutes(
                 (d) => html`<li data-endpoint="${d.endpoint}"><span class="grow"><b>${d.device || 'Device'}</b> <small class="muted" data-this-device hidden>(this one)</small>
                     <small class="muted">On since ${fmtDateTime(d.created_at)}${d.last_ok_at ? ` · last sent ${fmtDateTime(d.last_ok_at)}` : ''}</small>
                     ${d.last_error ? html`<small class="warn-text">Last send failed (${d.last_error}). Turn it off and on again on that device.</small>` : ''}</span>
-                  <button class="link danger" data-api="/api/admin/tasks/push/unsubscribe" data-body='${JSON.stringify({ endpoint: d.endpoint })}' data-done="reload" data-ok="Removed">Remove</button></li>`,
+                  <button class="link danger" data-api="/api/admin/tasks/push/unsubscribe" data-body='${JSON.stringify({ endpoint: d.endpoint, reason: 'remove' })}' data-done="reload" data-ok="Removed">Remove</button></li>`,
               )}</ul>`
             : html`<p class="muted">No devices yet. Turn notifications on above, on each phone or computer you use.</p>`}
         </section>
@@ -82,12 +82,34 @@ export default async function pushRoutes(
     return { ok: true };
   });
 
-  // No sign-in needed: the Sign out button calls this at the same moment as signing out, so the session may
-  // already be gone. Knowing a device's push address is proof enough that it's that device.
+  // No sign-in needed: the session may have run out on that device. Knowing a device's push address is
+  // proof enough that it's that device.
   app.post('/api/admin/tasks/push/unsubscribe', async (req) => {
-    const { endpoint } = parse(endpointSchema, req.body);
-    await removeSubscription(endpoint);
+    const { endpoint, reason } = parse(endpointSchema, req.body);
+    await removeSubscription(endpoint, reason, req);
     return { ok: true };
+  });
+
+  // The service worker calls this when the browser swaps the device's push address (pushsubscriptionchange).
+  // No sign-in needed, same as unsubscribe: it can happen while nobody is signed in, and only that device
+  // knows its old address. Without an old address it falls back to whoever is signed in.
+  app.post('/api/admin/tasks/push/renew', async (req) => {
+    const { oldEndpoint, subscription } = parse(renewSchema, req.body);
+    if (oldEndpoint && (await renewSubscription(oldEndpoint, subscription))) return { ok: true, renewed: true };
+    const user = req.user;
+    if (user && !user.isTechnician && !user.viewAs) {
+      await saveSubscription(user.id, { ...subscription, device: '' });
+      return { ok: true, renewed: false };
+    }
+    return { ok: false };
+  });
+
+  // Quiet check-in from every backend page on a device where notifications were switched on: tells the page
+  // whether the server still has this device for this person, so it can add it back if it was dropped.
+  app.post('/api/admin/tasks/push/check', async (req) => {
+    const user = requireStaff(req);
+    const { endpoint } = parse(endpointSchema.pick({ endpoint: true }).partial(), req.body ?? {});
+    return { ok: true, key: publicKey(), user: user.id, known: endpoint ? await ownsSubscription(user.id, endpoint) : false };
   });
 
   app.put('/api/admin/tasks/push/prefs', async (req) => {

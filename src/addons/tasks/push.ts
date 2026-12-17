@@ -1,7 +1,9 @@
 import webpush from 'web-push';
 import { z } from 'zod';
 import { config } from '../../config.js';
-import { one, query } from '../../db.js';
+import { one, query, tx } from '../../db.js';
+import { audit } from '../../lib/audit.js';
+import type { FastifyRequest } from 'fastify';
 import { isAddonEnabled } from '../state.js';
 import { ALL_STATUSES, CLOSED, fireDueReminders, reference, todaySA, type Status } from './model.js';
 
@@ -14,7 +16,8 @@ import { ALL_STATUSES, CLOSED, fireDueReminders, reference, todaySA, type Status
 // - Five events, all on by default, each can be switched off per person, plus "mute all".
 // - Private to-dos never notify. Nobody is notified about their own action.
 // - Deadline check once a day at 06:00 (South African time).
-// - Pressing Sign out stops notifications on that device. The 5-minute idle sign-out does not.
+// - Signing out keeps notifications on for that device, by the button or after idle minutes (Jandre, v0.1.113).
+//   Only "Turn off on this device" or Remove in Your devices stops them.
 // - Tasks switched off = nothing is sent (checked on every send).
 
 export const EVENTS = {
@@ -131,7 +134,7 @@ export const subscriptionSchema = z.object({
   keys: z.object({ p256dh: z.string().min(10).max(200), auth: z.string().min(4).max(100) }),
   device: z.string().max(120).optional().default(''),
 });
-export const endpointSchema = z.object({ endpoint: z.string().max(1000) });
+export const endpointSchema = z.object({ endpoint: z.string().max(1000), reason: z.enum(['off', 'remove']).optional().default('off') });
 
 export async function saveSubscription(userId: string, s: z.infer<typeof subscriptionSchema>): Promise<void> {
   await query(
@@ -142,8 +145,59 @@ export async function saveSubscription(userId: string, s: z.infer<typeof subscri
   );
 }
 
-export async function removeSubscription(endpoint: string): Promise<void> {
-  await query('DELETE FROM tasks_push_subscriptions WHERE endpoint = $1', [endpoint]);
+/** Why a device stopped getting notifications. Written to the audit log so we can tell next time. */
+export const REMOVAL_REASONS = {
+  off: 'turned notifications off on that device',
+  remove: 'pressed Remove in Your devices',
+  gone: 'the browser’s push service said the device is gone',
+} as const;
+export type RemovalReason = keyof typeof REMOVAL_REASONS;
+
+export async function removeSubscription(endpoint: string, reason: RemovalReason, req: FastifyRequest | null = null, detail?: Record<string, unknown>): Promise<void> {
+  const row = await one<{ device: string; name: string }>(
+    `DELETE FROM tasks_push_subscriptions s USING users u WHERE s.endpoint = $1 AND u.id = s.user_id RETURNING s.device, u.name`,
+    [endpoint],
+  );
+  if (!row) return;
+  await audit(req, {
+    action: 'tasks.push_removed',
+    summary: `Task notifications stopped for ${row.name} on ${row.device || 'a device'}: ${REMOVAL_REASONS[reason]}`,
+    detail: { device: row.device, reason, ...detail },
+  }).catch(() => {});
+}
+
+export const renewSchema = z.object({
+  oldEndpoint: z.string().max(1000).nullable().optional(),
+  subscription: subscriptionSchema.omit({ device: true }),
+});
+
+/**
+ * The browser swapped this device's push address for a new one (it does this now and then by itself).
+ * The service worker reports it here. Knowing the old address is proof it's the same device.
+ * Moves the device row to the new address, keeping whose it is and its name. Returns false when the old
+ * address is unknown (already removed); the page re-adds the device next time it's opened.
+ */
+export async function renewSubscription(oldEndpoint: string, s: z.infer<typeof renewSchema>['subscription']): Promise<boolean> {
+  if (oldEndpoint === s.endpoint) {
+    const r = await query('UPDATE tasks_push_subscriptions SET p256dh = $2, auth = $3, last_error = NULL WHERE endpoint = $1', [s.endpoint, s.keys.p256dh, s.keys.auth]);
+    return (r.rowCount ?? 0) > 0;
+  }
+  return tx(async (db) => {
+    const old = await one<{ user_id: string; device: string }>('DELETE FROM tasks_push_subscriptions WHERE endpoint = $1 RETURNING user_id, device', [oldEndpoint], db);
+    if (!old) return false;
+    await query(
+      `INSERT INTO tasks_push_subscriptions (endpoint, user_id, p256dh, auth, device) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, device = EXCLUDED.device, last_error = NULL`,
+      [s.endpoint, old.user_id, s.keys.p256dh, s.keys.auth, old.device],
+      db,
+    );
+    return true;
+  });
+}
+
+/** Does this push address belong to this person? Used by the page's quiet check-in. */
+export async function ownsSubscription(userId: string, endpoint: string): Promise<boolean> {
+  return !!(await one('SELECT 1 FROM tasks_push_subscriptions WHERE endpoint = $1 AND user_id = $2', [endpoint, userId]));
 }
 
 export async function devices(userId: string) {
@@ -219,7 +273,7 @@ export async function sendTo(userIds: string[], event: PushEvent | 'overdue' | '
           } catch (err) {
             const code = (err as { statusCode?: number }).statusCode;
             // 404/410: the browser dropped this device (app removed, permission taken away). Forget it.
-            if (code === 404 || code === 410) await removeSubscription(r.endpoint);
+            if (code === 404 || code === 410) await removeSubscription(r.endpoint, 'gone', null, { status: code, response: String((err as { body?: unknown }).body ?? '').slice(0, 200) });
             else await query('UPDATE tasks_push_subscriptions SET last_error = $2 WHERE endpoint = $1', [r.endpoint, String(code ?? (err as Error).message).slice(0, 200)]);
           }
         }),
