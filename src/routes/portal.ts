@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { can } from '../auth.js';
 import { query } from '../db.js';
 import { html } from '../lib/html.js';
-import { BALANCE_TYPES, NOTICE_DAYS, TYPES, listManagers, joinNames, managersLabel, datesText, fmtDay, todaySA, reference, type LeaveRow } from '../leave/model.js';
+import { BALANCE_TYPES, NOTICE_DAYS, TYPES, listManagers, joinNames, datesText, fmtDay, todaySA, reference, type LeaveRow } from '../leave/model.js';
 import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
 import { MONTHLY_ACCRUAL, NO_BALANCE, completeness, fmtDays, getProfile, leaveBalances, savedBy } from '../employees/model.js';
 import { leavePill, shortFlag } from './leave.js';
@@ -111,7 +111,6 @@ export default async function portalRoutes(app: FastifyInstance) {
          FROM card_slips WHERE user_id = $1`, [user.id, todaySA().slice(0, 7)])).rows[0];
 
     const body = html`
-      <p class="hint">Your own forms. What you submit here is only seen by you and <b>${managersLabel(managers)}</b>.</p>
       <div class="portal-forms">
         ${myCards || slips.n ? html`<a class="pcard" href="${myCards ? '/admin/portal/card-slips/new' : '/admin/portal/card-slips'}">
           <span class="pcard-ico">${icon('card')}</span>
