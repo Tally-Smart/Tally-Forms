@@ -34,7 +34,7 @@ test('detailed wording says who, which task, and what they wrote', () => {
 });
 
 test('all five events exist and are on by default; deadline check is at 06:00', () => {
-  assert.deepEqual(Object.keys(EVENTS), ['assigned', 'invited', 'comment', 'status', 'deadline']);
+  assert.deepEqual(Object.keys(EVENTS), ['assigned', 'invited', 'comment', 'status', 'deadline', 'reminder']);
   for (const k of Object.keys(EVENTS)) assert.equal(DEFAULT_PREFS[k as keyof typeof EVENTS], true);
   assert.equal(DEFAULT_PREFS.muted, false);
   assert.equal(DEADLINE_HOUR, 6);
@@ -53,7 +53,7 @@ test('never notify the person who did it, muted people, or people who switched t
 
 test('the settings form: unticked boxes arrive missing and mean off', () => {
   const p = prefsSchema.parse({ assigned: 'on', deadline: 'on' });
-  assert.deepEqual(p, { muted: false, assigned: true, invited: false, comment: false, status: false, deadline: true });
+  assert.deepEqual(p, { muted: false, assigned: true, invited: false, comment: false, status: false, deadline: true, reminder: false });
 });
 
 test('only real https push addresses are accepted', () => {
@@ -97,4 +97,11 @@ test('service worker: a push always shows a notification, and tapping it opens o
   assert.equal(shown[1].opts.data.url, '/admin', 'links to other sites are dropped');
   await run('notificationclick', { notification: { close() {}, data: shown[0].opts.data } });
   assert.deepEqual(opened, ['https://forms.example/admin/tasks/t1']);
+});
+
+test('reminder notification names the task and who set it', () => {
+  const p = payloadFor('reminder', 'abc', { number: 26, title: 'Hello Eugene', actor: 'SuperMan' });
+  assert.equal(p.detailed.title, 'Reminder: TK-0026');
+  assert.equal(p.detailed.body, 'Hello Eugene\nSet by SuperMan');
+  assert.equal(p.detailed.url, '/admin/tasks/abc');
 });

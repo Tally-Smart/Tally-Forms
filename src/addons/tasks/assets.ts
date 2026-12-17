@@ -6,15 +6,22 @@ export const TASKS_CSS = `
 .pill.tk-fb{background:#3F3F46;color:#fff}
 :root[data-theme="dark"] .pill.tk-fb{background:#E4E4E7;color:#18181B}
 .tk-private-note{display:inline-flex;gap:6px;align-items:center;font-size:12.5px}
-.tk-quick{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;padding:14px 16px}
+/* Box on its own line, Add + Cancel always underneath it (Jandre: on phones Add sat beside the box, off screen). */
+.tk-quick{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:14px 16px}
+.tk-quick-actions{display:flex;gap:10px;flex-wrap:wrap}
 .tk-quick[hidden]{display:none}
 /* Quick add: plain card with a light red border (Jandre: no red shading), red label. */
 .tk-quick{border:1.5px solid rgba(214,0,0,.4)}
 .tk-quick .fld>span{color:var(--red);font-weight:800}
 :root[data-theme="dark"] .tk-quick{border-color:rgba(255,43,43,.45)}
 :root[data-theme="dark"] .tk-quick .fld>span{color:var(--red-bright)}
-.tk-quick .grow{flex:1 1 320px}
-.tk-quick .form-msg{flex-basis:100%;margin:0}
+.tk-quick .grow{min-width:0;width:100%;max-width:520px}
+.tk-quick .grow input{min-width:0;max-width:100%}
+.tk-quick .form-msg{margin:0}
+.tk-quick .form-msg:empty{display:none}
+/* Keeps the hidden "Messages" header label inside the table's scroll box; without it the label sat past the
+   right edge and made the whole Tasks page scroll sideways on phones. */
+.tk-list{position:relative}
 .tk-list .tk-title b{display:block}
 .tk-list .tk-title small{display:block;color:var(--label);font-size:12.5px}
 .tk-list tr.tk-unread .tk-title b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-right:7px;vertical-align:middle}
@@ -112,6 +119,18 @@ export const TASKS_CSS = `
 .tk-np-devs li:first-child{border-top:0}
 .tk-np-devs small{display:block}
 @media (max-width:640px){.tk-bell span{display:none}}
+/* Reminders */
+.tk-remind{margin:0 0 14px}
+.tk-remind .ico{vertical-align:-3px}
+.tk-remind-on{margin:0 0 8px;padding:8px 12px;border:1px solid var(--line);border-left:3px solid var(--red);border-radius:8px;font-size:14px}
+.tk-remind-on .link{margin-left:6px}
+.tk-remind-box>summary{list-style:none;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.tk-remind-box>summary::-webkit-details-marker{display:none}
+.tk-remind-box[open]>summary{margin-bottom:10px}
+.tk-remind-box form{align-items:flex-end}
+.tk-remind-quick{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.tk-remind-quick .chip{border:1px solid var(--line);background:var(--card, transparent);color:var(--text);border-radius:999px;padding:4px 11px;font-size:13px;cursor:pointer}
+.tk-remind-quick .chip:hover{border-color:var(--red);color:var(--red)}
 `;
 
 export const TASKS_JS = `/* Tasks add-on: count on the Tasks tab, microphone (dictation) in text boxes, file uploads on a task, push notifications. */
@@ -134,6 +153,28 @@ export const TASKS_JS = `/* Tasks add-on: count on the Tasks tab, microphone (di
     try { reopen = sessionStorage.getItem('tk-quick-open') === '1'; } catch (e) {}
     if (reopen) setQuick(true);
   }
+
+  // Reminder quick picks fill the date-and-time box (the person still presses Set reminder).
+  document.querySelectorAll('.tk-remind-box').forEach(function (box) {
+    var input = box.querySelector('input[name=remind_at]');
+    if (!input) return;
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var local = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+    var now = new Date();
+    input.min = local(now);
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('[data-remind-in],[data-remind-at]');
+      if (!b) return;
+      var d = new Date();
+      if (b.dataset.remindIn) { d = new Date(d.getTime() + Number(b.dataset.remindIn) * 60000); d.setSeconds(0, 0); }
+      else {
+        var add = b.dataset.remindAt === 'monday' ? ((8 - d.getDay()) % 7 || 7) : 1;
+        d.setDate(d.getDate() + add); d.setHours(8, 0, 0, 0);
+      }
+      input.value = local(d);
+      input.focus();
+    });
+  });
 
   var link = document.querySelector('.nav a[href="/admin/tasks"]');
   if (link) {

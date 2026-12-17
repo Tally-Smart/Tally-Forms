@@ -10,12 +10,12 @@ import { notify } from './push.js';
 import {
   ALL_STATUSES, CLOSED, FILE_EXTS, INLINE_MIMES, MAX_FILES_PER_TASK, MAX_FILE_BYTES, PRIORITIES, SORTS, STATUS_TONE, VIEWS, addEntry, assignTask, badgeCount,
   createTask, deadlineLabel, detailsSchema, entries, entrySchema, fileKind, files, invite, isShared, listTasks, listUrl, markRead, members, mustGetTask, newTaskSchema, parse,
-  permissions, reference, resolutionSchema, setStatus, staff, statusChoices, statusSchema, todaySA, uninvite, userPick, viewCounts, type Entry, type ListRow, type Me,
+  clearReminder, permissions, reference, reminderMoment, reminderSchema, resolutionSchema, setReminder, setStatus, toSaLocal, staff, statusChoices, statusSchema, todaySA, uninvite, userPick, viewCounts, type Entry, type ListRow, type Me,
   type Sort, type Status, type TaskRow, type View,
 } from './model.js';
 import { sendPage, staffPageUser } from '../../lib/pages.js';
 
-const ASSET_VERSION = '3';
+const ASSET_VERSION = '4';
 const CSS_LINK = html`<link rel="stylesheet" href="/addons/tasks/tasks.css?v=${ASSET_VERSION}">`;
 
 const me = (u: SessionUser): Me => ({ id: u.id, name: u.name });
@@ -26,6 +26,10 @@ const initial = (name: string | null) => (name ?? '?').trim().charAt(0).toUpperC
 const av = (name: string | null, cls = '') => html`<span class="tk-av ${cls}" aria-hidden="true">${initial(name)}</span>`;
 const fmtSize = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const fmtDay = (d: string | null) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '');
+/** "Thu 18 Dec, 08:00" in South African time. */
+const fmtShort = (d: Date) =>
+  d.toLocaleString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Africa/Johannesburg' }).replace(/,(?=[^,]*,)/, '');
+const CLOCK = html`<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M5 3 2 6M19 3l3 3"/></svg>`;
 const CHAT = html`<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5A8 8 0 1 1 21 12z"/></svg>`;
 export const BELL = html`<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`;
 const LOCK = html`<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
@@ -46,6 +50,7 @@ function subLine(t: ListRow, meId: string): string {
   else bits.push('Assigned by you');
   if (t.job_ref) bits.push(t.job_ref);
   if (t.unread) bits.push(`${t.unread} new`);
+  if (t.remind_at) bits.push(`⏰ ${fmtShort(t.remind_at)}`);
   return bits.join(' · ');
 }
 
@@ -79,8 +84,8 @@ export default async function tasksRoutes(app: FastifyInstance) {
         <span class="right muted tk-private-note">${LOCK} Your to-dos are private until you assign them. Nobody else can see them.</span></div>
       <form class="card tk-quick" id="tk-quick" hidden data-api="/api/admin/tasks" data-reset data-done="reload" data-ok="Added to your to-dos">
         <label class="fld grow"><span>Quick add</span><input name="title" data-dictate required maxlength="200" placeholder="Type a to-do and press Enter…" autocomplete="off"></label>
-        <button class="btn btn-primary" type="submit">+ Add</button>
-        <button class="btn btn-ghost" type="button" data-quick-close>Cancel</button>
+        <div class="tk-quick-actions"><button class="btn btn-primary" type="submit">+ Add</button>
+          <button class="btn btn-ghost" type="button" data-quick-close>Cancel</button></div>
         <p class="form-msg"></p>
       </form>
       <nav class="tabs" aria-label="Which tasks">${(Object.keys(VIEWS) as View[]).map((v) => html`<a href="${link(v)}" class="${v === view ? 'on' : ''}">${VIEWS[v]} <i>${counts[v]}</i></a>`)}</nav>
@@ -209,6 +214,31 @@ export default async function tasksRoutes(app: FastifyInstance) {
         ? html`<p class="pre">${t.resolution || '—'}</p>${t.resolved_on ? html`<small class="muted">Resolved on ${fmtDay(t.resolved_on)}</small>` : ''}`
         : html`<p class="muted">Not resolved yet.</p>`;
 
+    // "Remind me about this task again in" (Jandre, 2026-12-17): anyone on the task can set it. When the time
+    // comes, everyone on the task gets a notification and the task gets its red dot again.
+    const reminderBlock = html`<div class="tk-remind">
+        ${t.remind_at
+          ? html`<p class="tk-remind-on">${CLOCK} Reminder set for <b>${fmtShort(t.remind_at)}</b>${t.remind_by ? ` by ${t.remind_by}` : ''}.
+              <button type="button" class="link danger" data-api="${api}/reminder" data-method="DELETE" data-done="reload" data-ok="Reminder cancelled">Cancel reminder</button></p>`
+          : ''}
+        <details class="tk-remind-box">
+          <summary class="btn btn-ghost sm">${CLOCK} ${t.remind_at ? 'Change reminder' : 'Remind me'}</summary>
+          <form class="tk-inline" data-api="${api}/reminder" data-method="PUT" data-done="reload" data-ok="Reminder set">
+            <label class="fld grow"><span>Remind me about this task again in</span><input type="datetime-local" name="remind_at" required step="60" value="${t.remind_at ? toSaLocal(t.remind_at) : ''}"></label>
+            <button class="btn btn-primary" type="submit">Set reminder</button>
+            <p class="form-msg"></p>
+          </form>
+          <div class="tk-remind-quick" role="group" aria-label="Quick picks">
+            <button type="button" class="chip" data-remind-in="60">1 hour</button>
+            <button type="button" class="chip" data-remind-in="180">3 hours</button>
+            <button type="button" class="chip" data-remind-at="tomorrow">Tomorrow 08:00</button>
+            <button type="button" class="chip" data-remind-at="monday">Monday 08:00</button>
+            <button type="button" class="chip" data-remind-in="10080">1 week</button>
+          </div>
+          <p class="hint">${shared ? 'Everyone on this task gets a notification at that time, and the task gets a red dot again.' : 'You get a notification at that time, and the to-do gets a red dot again.'} One reminder per task: a new one replaces the old one.</p>
+        </details>
+      </div>`;
+
     const roleLabel = (r: string) => (r === 'owner' ? 'Created it' : r === 'assignee' ? 'Assigned to' : 'Invited');
     const side = shared
       ? html`<section class="card">
@@ -256,6 +286,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
         <section class="card tk-main">
           <p class="tk-meta"><b>${reference(t.number)}</b> · ${shared ? html`Created by <b>${t.owner_name}</b>, ${fmtDateTime(t.created_at)} · Assigned to <b>${t.assignee_name}</b>` : html`${LOCK} Private to-do · created ${fmtDateTime(t.created_at)}`}</p>
           <h2 class="tk-h">${t.title}</h2>
+          ${reminderBlock}
           ${shared ? html`<a class="btn btn-ghost sm tk-jump" href="#discussion">Go to discussion (${thread.filter((e) => e.kind === 'message').length} messages)</a>` : ''}
           ${statusBlock}
           ${details}
@@ -373,6 +404,19 @@ export default async function tasksRoutes(app: FastifyInstance) {
     const name = await invite(req.params.id, me(user), pick);
     notify('invited', req.params.id, [pick], user);
     return { ok: true, name };
+  });
+
+  app.put<{ Params: { id: string } }>('/api/admin/tasks/:id/reminder', async (req) => {
+    const user = requireStaff(req);
+    const at = reminderMoment(parse(reminderSchema, req.body).remind_at);
+    await setReminder(req.params.id, me(user), at);
+    return { ok: true, remind_at: at.toISOString() };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/admin/tasks/:id/reminder', async (req) => {
+    const user = requireStaff(req);
+    await clearReminder(req.params.id, me(user));
+    return { ok: true };
   });
 
   app.delete<{ Params: { id: string; uid: string } }>('/api/admin/tasks/:id/members/:uid', async (req) => {
