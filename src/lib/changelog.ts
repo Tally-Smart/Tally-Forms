@@ -101,6 +101,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.90': 'Tasks: Reminders tab, "Reminder set" status while a reminder waits; completing a task marks it read (no red dot or count)',
   'v0.1.91': 'Employee portal cards renamed and reordered: Credit Card, Personal Claim, Apply for Leave, Request Overtime',
   'v0.1.92': 'Credit card slip form: Card used and Date boxes the same size on phones',
+  'v0.1.93': 'Tasks: "Reminder set" is a status button that opens the reminder date and time picker',
 };
 
 /** The changelog line for one release, or '' when none was written. */
