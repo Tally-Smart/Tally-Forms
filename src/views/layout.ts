@@ -120,6 +120,7 @@ ${THEME_SCRIPT}
 <meta name="theme-color" content="#141416">
 <link rel="apple-touch-icon" href="/assets/app/apple-touch-icon.png">
 <script src="/assets/app/app.js" defer></script>
+<script src="/assets/app/viewer.js" defer></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/admin.css">`;
