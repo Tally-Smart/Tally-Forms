@@ -14,7 +14,7 @@ import { adminPage, fmtDateTime, icon } from '../views/layout.js';
 import { sendPage, toLogin } from '../lib/pages.js';
 
 // Employee documents: CV, passport copies and medicals (employee), employment contract and official warnings (manager).
-// Subcontractors use the same passport and medical uploads from their own portal.
+// Service Providers use the same passport and medical uploads from their own portal.
 
 const docLink = (d: DocRow, label?: string | Raw): Raw =>
   d.file_name ? html`<a class="ref" href="/admin/documents/${d.id}" target="_blank" rel="noopener">${icon('download')} ${label ?? d.title ?? d.file_name}</a>` : html`<b>${label ?? d.title}</b>`;
@@ -39,7 +39,7 @@ export const ownPill = (d: Pick<DocRow, 'expires_on'>, kind: OwnKind): Raw => {
 export const OWN_API: Record<OwnKind, string> = { passport: '/api/admin/portal/passports', medical: '/api/admin/portal/medicals' };
 
 /**
- * Passport copies or medicals for one person (employee or subcontractor). They add and remove their own (`own`);
+ * Passport copies or medicals for one person (employee or service provider). They add and remove their own (`own`);
  * the manager can remove (`manage`). `where` says where the person uploads them, for the empty text.
  */
 export function ownSection(kind: OwnKind, userId: string, firstName: string, docs: DocRow[], opts: { manage: boolean; own: boolean; where: string }): Raw {
@@ -155,7 +155,7 @@ export default async function employeeDocRoutes(app: FastifyInstance) {
   app.get('/admin/portal/documents', async (req, reply) => {
     const user = req.user;
     if (!user) return toLogin(req, reply);
-    if (user.isTechnician) return reply.redirect('/admin/subcontractor');
+    if (user.isTechnician) return reply.redirect('/admin/service-provider');
     const docs = (await listDocs([user.id])).get(user.id) ?? [];
     const shown = EMPLOYEE_SEES_OWN ? docs : docs.filter((d) => d.kind === 'cv');
     const cv = docs.find((d) => d.kind === 'cv');
@@ -188,7 +188,7 @@ export default async function employeeDocRoutes(app: FastifyInstance) {
     return reply.status(201).send({ ok: true, id });
   });
 
-  // Passport copies and medicals: the person's own (employee or subcontractor), several allowed.
+  // Passport copies and medicals: the person's own (employee or service provider), several allowed.
   for (const kind of ['passport', 'medical'] as const) {
     const k = OWN_KINDS[kind];
     app.post<{ Querystring: { name?: string; title?: string; expires?: string } }>(OWN_API[kind], async (req, reply) => {
@@ -253,7 +253,7 @@ export default async function employeeDocRoutes(app: FastifyInstance) {
 
   app.delete<{ Params: { uid: string; id: string } }>('/api/admin/employees/:uid/documents/:id', async (req) => {
     const me = requireCard(req, 'employees');
-    // Employees, or a subcontractor's passport copies and medicals.
+    // Employees, or a service provider's passport copies and medicals.
     const emp = /^[0-9a-f-]{36}$/i.test(req.params.uid) ? await one<{ id: string; name: string; role: string }>(`SELECT id, name, role FROM users WHERE id = $1`, [req.params.uid]) : null;
     const d = emp ? await getDoc(req.params.id) : null;
     if (!emp || !d || d.user_id !== emp.id || d.kind === 'cv' || (emp.role !== 'user' && !(d.kind in OWN_KINDS))) throw new HttpError(404, 'Document not found');

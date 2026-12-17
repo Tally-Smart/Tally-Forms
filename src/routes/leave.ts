@@ -199,7 +199,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
             ${asManager && l ? html`<label class="fld"><span>Employee name</span><input value="${l.employee_name}" readonly tabindex="-1" class="ro"></label>` : ''}
             ${adding
               ? html`<div class="fld"><span>Employee</span><span class="combo"><input class="emp-search" required maxlength="200" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="lv-emp-menu" placeholder="Type part of the employee's name"><div class="combo-menu" id="lv-emp-menu" role="listbox" hidden data-employees="${jsonForScript(employees!.map((e) => ({ id: e.id, name: e.name, sub: [e.job_title, e.email].filter(Boolean).join(' · ') })))}"></div></span>
-                  <input type="hidden" name="user_id"><small class="muted emp-hint">Pick from the list. ${employees!.length} ${employees!.length === 1 ? 'employee' : 'employees'} (subcontractors are not listed).</small></div>`
+                  <input type="hidden" name="user_id"><small class="muted emp-hint">Pick from the list. ${employees!.length} ${employees!.length === 1 ? 'employee' : 'employees'} (service providers are not listed).</small></div>`
               : ''}
             <div class="fld"><span>Type of absence requested</span>
               <div class="leave-types">${(Object.keys(TYPES) as LeaveType[]).map(

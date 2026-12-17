@@ -68,12 +68,17 @@ const NAV = [
 /** Tabs only the manager sees. Leave, overtime, employees, form settings, users and the audit log are cards inside the Manager portal. */
 const MANAGER_ONLY = new Set(['manager']);
 
-/** Technicians see only their own site reports, their Subcontractor portal, the projects they are on and the callouts they were added to. */
+/**
+ * Service providers (technicians), in Jandre's order (v0.1.117): their portal, their own submissions of
+ * every form (site reports included), the callouts they were added to, the projects they are on, and
+ * Forms & Links like employees.
+ */
 const TECH_NAV = [
-  { id: 'site-reports', href: '/admin/site-reports', label: 'My site reports' },
-  { id: 'subcontractor', href: '/admin/subcontractor', label: 'Subcontractor portal' },
-  { id: 'projects', href: '/admin/my-projects', label: 'My projects' },
+  { id: 'subcontractor', href: '/admin/service-provider', label: 'Service Provider portal' },
+  { id: 'submissions', href: '/admin/submissions', label: 'Submissions' },
   { id: 'callouts', href: '/admin/callouts', label: 'Callouts' },
+  { id: 'projects', href: '/admin/my-projects', label: 'My projects' },
+  { id: 'forms', href: '/admin/forms', label: 'Forms & Links' },
 ];
 
 type NavItem = { id: string; href: string; label: string; svg?: string; iconOnly?: boolean };
@@ -126,7 +131,7 @@ ${THEME_SCRIPT}
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/admin.css">`;
 
-/** Developer only: the "View as" switch beside their name (Developer, Manager, Tally Employee, Subcontractor). */
+/** Developer only: the "View as" switch beside their name (Developer, Manager, Tally Employee, Service Provider). */
 function viewAsSwitch(u: SessionUser): Raw | string {
   if (!u.realDeveloper) return '';
   const current = u.viewAs ?? 'developer';
@@ -153,7 +158,7 @@ export function adminPage(opts: { title: string; active: string; user: SessionUs
       : html`<a href="${n.href}" class="${n.id === opts.active ? 'on' : ''}" aria-label="${n.label}">${n.svg ? addonIcon(n.svg) : icon(n.id)}${n.label}</a>`)}</nav>
   <div class="me">
     ${viewAsSwitch(opts.user)}
-    <a class="who" href="/admin/account" title="Your account"><span class="av">${opts.user.name.trim().charAt(0).toUpperCase()}</span>${opts.user.name}${opts.user.isTechnician ? html` <span class="pill tech">Subcontractor</span>` : ''}</a>
+    <a class="who" href="/admin/account" title="Your account"><span class="av">${opts.user.name.trim().charAt(0).toUpperCase()}</span>${opts.user.name}${opts.user.isTechnician ? html` <span class="pill tech">Service Provider</span>` : ''}</a>
     <a href="#" role="button" class="refresh-btn" data-refresh title="Refresh page" aria-label="Refresh page">${icon('refresh')}</a>
     <button type="button" class="btn btn-quiet sm" data-install hidden title="Install Tally Smart Portal as an app on this computer">Install app</button>
     <button type="button" class="btn btn-quiet sm" data-api="/api/auth/logout" data-done="/admin/login">Sign out</button>
@@ -178,7 +183,7 @@ export function loginPage(next: string, notice = ''): string {
     <img class="login-mark" src="/assets/brand/tally-smart-mark.svg" alt="">
     <div class="wordmark"><b>Tally <em>Smart</em></b><small>count on experience</small></div>
     <hr class="login-rule">
-    <h1>Tally Smart Portal</h1><span>Staff and subcontractor sign-in</span>
+    <h1>Tally Smart Portal</h1><span>Staff and service provider sign-in</span>
   </div>
   <form class="login-form" data-api="/api/auth/login" data-done="${next}">
     <label class="fld"><span>Email</span><input name="email" type="email" autocomplete="username" required autofocus></label>

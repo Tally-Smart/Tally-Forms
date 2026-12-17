@@ -1,4 +1,4 @@
-/* Tally Forms backend: Subcontractor portal, upload a certificate (PDF) as the raw request body. Needs admin.js first. */
+/* Tally Forms backend: Service Provider portal, upload a certificate (PDF) as the raw request body. Needs admin.js first. */
 (function () {
   const form = document.querySelector('form.cert-up');
   if (!form) return;

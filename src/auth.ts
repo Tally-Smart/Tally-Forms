@@ -41,7 +41,7 @@ export interface SessionUser {
 
 export const VIEW_AS = ['manager', 'employee', 'subcontractor'] as const;
 export type ViewAs = (typeof VIEW_AS)[number];
-export const VIEW_AS_LABEL: Record<ViewAs | 'developer', string> = { developer: 'Developer', manager: 'Manager', employee: 'Tally Employee', subcontractor: 'Subcontractor' };
+export const VIEW_AS_LABEL: Record<ViewAs | 'developer', string> = { developer: 'Developer', manager: 'Manager', employee: 'Tally Employee', subcontractor: 'Service Provider' };
 
 /** The flags a role has, for the developer's View as preview. */
 function previewFlags(v: ViewAs): Pick<SessionUser, 'isDeveloper' | 'isManager' | 'isSuperManager' | 'cards' | 'isTechnician'> {
@@ -164,15 +164,15 @@ export function registerAuth(app: FastifyInstance): void {
     if (req.user?.viewAs && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !PREVIEW_ALLOWED.has(req.url.split('?')[0])) {
       throw new HttpError(403, PREVIEW_BLOCKED_MSG);
     }
-    // Technicians: only Site Reports (and their own account page). Anything else sends them to
-    // their reports, or is refused for the API. Ownership of each report is checked in its routes.
+    // Service providers (technicians): only their own tabs (see TECH_PAGES). Anything else sends them to
+    // their Service Provider portal, or is refused for the API. Ownership is checked in each route.
     if (req.user?.isTechnician) {
       const p = req.url.split('?')[0];
       if (p.startsWith('/admin') && !technicianMay(req.method, p)) {
-        if (req.method === 'GET') return reply.redirect('/admin/site-reports');
-        throw new HttpError(403, 'Subcontractors can only work on their own site reports.');
+        if (req.method === 'GET') return reply.redirect(TECH_HOME);
+        throw new HttpError(403, 'Service Providers can only open their own portal, submissions, callouts and projects.');
       }
-      if (p.startsWith('/api/admin/') && !technicianMay(req.method, p)) throw new HttpError(403, 'Subcontractors can only work on their own site reports.');
+      if (p.startsWith('/api/admin/') && !technicianMay(req.method, p)) throw new HttpError(403, 'Service Providers can only open their own portal, submissions, callouts and projects.');
     }
     // CSRF protection: state-changing requests must come from our own pages.
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
@@ -190,10 +190,13 @@ export function registerAuth(app: FastifyInstance): void {
   });
 }
 
+/** A service provider's first tab and where they land when a page isn't for them (v0.1.117). */
+export const TECH_HOME = '/admin/service-provider';
+
 const TECH_PAGES = [
   /^\/admin\/site-reports\/?$/, /^\/admin\/site-reports\/(new|[0-9a-f-]{36})\/?$/i, /^\/admin\/account\/?$/, /^\/admin\/login\/?$/, /^\/admin\/change-password\/?$/,
-  // Subcontractor portal: their own personal information and certificates.
-  /^\/admin\/subcontractor(\/profile)?\/?$/, /^\/admin\/certificates\/[0-9a-f-]{36}\/?$/i,
+  // Service Provider portal: their own personal information and certificates.
+  /^\/admin\/(service-provider|subcontractor)(\/profile)?\/?$/, /^\/admin\/certificates\/[0-9a-f-]{36}\/?$/i,
   // Their own passport copies and medicals.
   /^\/admin\/documents\/[0-9a-f-]{36}\/?$/i,
   // Projects they are on (read-only).
@@ -202,6 +205,10 @@ const TECH_PAGES = [
   /^\/admin\/callouts\/?$/, /^\/admin\/callouts\/[0-9a-f-]{36}(\/(photos|jobcards)\/[0-9a-f-]{36}(\/pdf)?)?\/?$/i,
   // Notifications on their phone for the callouts they're on (v0.1.115).
   /^\/admin\/notifications\/?$/,
+  // Submissions: only their own, checked in the routes (v0.1.117). Not the review page or the Excel workbook.
+  /^\/admin\/submissions\/?$/, /^\/admin\/submissions\/[0-9a-f-]{36}(\/(pdf|document))?\/?$/i,
+  // Forms & Links, the same cards as employees (v0.1.117). Form settings stay with the managers.
+  /^\/admin\/forms(\/[a-z0-9-]+)?\/?$/,
 ];
 const TECH_API = /^\/api\/admin\/site-reports(\/[0-9a-f-]{36}(\/(files(\/[0-9a-f-]{36})?|submit|pdf))?)?\/?$/i;
 
@@ -222,7 +229,7 @@ export function technicianMay(method: string, path: string): boolean {
 /** Normal users (project managers): everything in the backend. */
 export function requireStaff(req: FastifyRequest): SessionUser {
   const u = requireUser(req);
-  if (u.isTechnician) throw new HttpError(403, 'Subcontractors can only work on their own site reports.');
+  if (u.isTechnician) throw new HttpError(403, 'Service Providers can only open their own portal, submissions, callouts and projects.');
   return u;
 }
 

@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { can, canSetRights } from '../auth.js';
+import { TECH_HOME, can, canSetRights } from '../auth.js';
 import { query } from '../db.js';
 import type { CardId } from '../managers/rights.js';
 import { superManager } from '../managers/rights.js';
@@ -12,7 +12,7 @@ import { FORMS } from '../forms/registry.js';
 import { getRecipients } from '../lib/settings.js';
 
 // Manager portal: the manager's own tab (the developer has it too, for now). Cards open the
-// Employees and Subcontractors pages, the Leave and Overtime requests (accept or deny)
+// Employees and Service Providers pages, the Leave and Overtime requests (accept or deny)
 // and the Suggestion box (only the manager reads it and comments back). The Admin row holds
 // Form settings, Users and the Audit log (moved off the top tabs, Jandre 2026-12-11).
 
@@ -20,7 +20,7 @@ export default async function managerRoutes(app: FastifyInstance) {
   app.get('/admin/manager', async (req, reply) => {
     const user = req.user;
     if (!user) return toLogin(req, reply);
-    if (user.isTechnician) return reply.redirect('/admin/site-reports');
+    if (user.isTechnician) return reply.redirect(TECH_HOME);
     if (!user.isManager) return reply.redirect('/admin/portal');
 
     const c = (
@@ -59,7 +59,7 @@ export default async function managerRoutes(app: FastifyInstance) {
       <nav class="ptiles mgr-tiles" aria-label="Manager portal">
         ${show('projects') ? tile('/admin/projects', 'projects', 'Projects & Small Jobs', pj.overdue, 'overdue') : ''}
         ${show('employees') ? tile('/admin/employees', 'employees', 'Employees') : ''}
-        ${show('subcontractors') ? tile('/admin/subcontractors', 'subcontractor', 'Subcontractors') : ''}
+        ${show('subcontractors') ? tile('/admin/service-providers', 'subcontractor', 'Service Providers') : ''}
         ${show('leave') ? tile('/admin/leave', 'leave', 'Leave Requests', c.leave_review, 'waiting for you') : ''}
         ${show('overtime') ? tile('/admin/overtime', 'overtime', 'Overtime Requests', c.ot_review, 'waiting for you') : ''}
         ${show('credit_cards') ? tile('/admin/credit-cards', 'card', 'Credit Cards', c.cc_unchecked, 'not checked') : ''}

@@ -523,7 +523,7 @@ td.roles .pill+.pill{margin-left:6px}
 .pw-box .form-msg{color:var(--bad);margin:0}
 .pw-actions{display:flex;gap:8px;justify-content:flex-end}
 
-/* Subcontractor portal: certificate upload and list. */
+/* Service Provider portal: certificate upload and list. */
 .cert-up{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin:4px 0 6px}
 .cert-up .fld.grow{flex:1 1 260px}
 .cert-up .fld.file input{padding:7px 8px;max-width:100%}

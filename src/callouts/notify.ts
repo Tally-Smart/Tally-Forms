@@ -7,7 +7,7 @@ import { STATUSES, fireDueReminders, type Status } from './model.js';
 // on one (status, update, message, visit details, people, job cards).
 // - New callout: every office user.
 // - A change: every office user (or, if they ticked "only callouts I'm on", only when they are on it), and the
-//   subcontractors on that callout.
+//   service providers on that callout.
 // - Never the person who did it. Each person can switch either kind off, or mute callouts, on all their devices.
 // Same devices as Tasks notifications (src/lib/push.ts). Still no emails for callouts.
 

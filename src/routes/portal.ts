@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { TECH_HOME } from '../auth.js';
 import { query } from '../db.js';
 import { html, type Raw } from '../lib/html.js';
 import { BALANCE_TYPES, TYPES, listManagers, joinNames, datesText, fmtDay, todaySA, reference, type LeaveRow } from '../leave/model.js';
@@ -21,7 +22,7 @@ import { mySuggestionsBox } from './suggestion-box.js';
 /** One birthday tile: day/month + weekday, name, and how soon. Never the year or age. */
 const bdayItem = (b: Birthday, meId: string) => html`<li class="${b.inDays === 0 ? 'today' : ''}">
   <span class="bday-date"><b>${dayMonth(b.date)}</b><small>${weekday(b.date)}</small></span>
-  <span class="bday-name"><b>${b.name}</b>${b.userId === meId ? html` <span class="pill">You</span>` : ''}${b.technician ? html` <span class="pill">Subcontractor</span>` : ''}</span>
+  <span class="bday-name"><b>${b.name}</b>${b.userId === meId ? html` <span class="pill">You</span>` : ''}${b.technician ? html` <span class="pill">Service Provider</span>` : ''}</span>
   <span class="pill ${b.inDays === 0 ? 'ok' : b.inDays <= 7 ? 'wait' : ''}">${whenText(b.inDays)}</span></li>`;
 
 export default async function portalRoutes(app: FastifyInstance) {
@@ -30,7 +31,7 @@ export default async function portalRoutes(app: FastifyInstance) {
   app.get('/admin/portal/birthdays', async (req, reply) => {
     const user = req.user;
     if (!user) return toLogin(req, reply);
-    if (user.isTechnician) return reply.redirect('/admin/site-reports');
+    if (user.isTechnician) return reply.redirect(TECH_HOME);
     const all = await upcomingBirthdays(todaySA(), 366);
     const months: { label: string; items: Birthday[] }[] = [];
     for (const b of all) {
@@ -57,7 +58,7 @@ export default async function portalRoutes(app: FastifyInstance) {
   app.get('/admin/portal', async (req, reply) => {
     const user = req.user;
     if (!user) return toLogin(req, reply);
-    if (user.isTechnician) return reply.redirect('/admin/site-reports');
+    if (user.isTechnician) return reply.redirect(TECH_HOME);
 
     const year = todaySA().slice(0, 4);
     const rows = (await query<LeaveRow>('SELECT * FROM leave_requests WHERE user_id = $1 ORDER BY (status = $2) DESC, off_start DESC, number DESC LIMIT 200', [user.id, 'in_review'])).rows;

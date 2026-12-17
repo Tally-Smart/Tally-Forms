@@ -7,7 +7,7 @@ const row = (o: Partial<Parameters<typeof roleFlags>[0]>) => ({ is_developer: fa
 
 test('the rights table lists the 12 Manager portal cards in portal order', () => {
   assert.deepEqual(MANAGER_CARDS.map((c) => c.label), [
-    'Projects & small jobs', 'Employees', 'Subcontractors', 'Leave requests', 'Overtime requests', 'Credit cards',
+    'Projects & small jobs', 'Employees', 'Service Providers', 'Leave requests', 'Overtime requests', 'Credit cards',
     'Personal claims', 'Suggestion box', 'News', 'Form settings', 'Users', 'Audit log',
   ]);
 });
@@ -28,7 +28,7 @@ test('a manager gets every card except the ones unticked', () => {
   assert.equal(f.isManager, true); // still sees the Manager portal tab
 });
 
-test('ordinary employees and subcontractors get no cards', () => {
+test('ordinary employees and service providers get no cards', () => {
   assert.deepEqual(roleFlags(row({})).cards, []);
   assert.deepEqual(roleFlags(row({ role: 'technician', is_manager: true })).cards, []);
   assert.equal(roleFlags(row({ role: 'technician', is_super_manager: true })).isSuperManager, false);

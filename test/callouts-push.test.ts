@@ -32,7 +32,7 @@ test('callout notification choices: all on by default; unticked boxes mean off',
   assert.deepEqual(prefsSchema.parse({ changes: 'on' }), { muted: false, new_callout: false, changes: true, only_mine: false });
 });
 
-test('subcontractors can use notifications and see the count, but not Tasks choices', () => {
+test('service providers can use notifications and see the count, but not Tasks choices', () => {
   assert.equal(technicianMay('GET', '/admin/notifications'), true);
   assert.equal(technicianMay('GET', '/api/admin/callouts/badge'), true);
   for (const p of ['subscribe', 'unsubscribe', 'renew', 'check', 'test']) assert.equal(technicianMay('POST', `/api/admin/push/${p}`), true, p);

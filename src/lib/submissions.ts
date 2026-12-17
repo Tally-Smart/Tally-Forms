@@ -115,16 +115,17 @@ export async function withUniqueRetry<T>(fn: (attempt: number) => Promise<T>): P
   throw new Error('Could not create a unique reference');
 }
 
-export async function createSubmission(def: FormDef, data: FormData, meta: { ip: string; userAgent: string }, company = DEFAULT_COMPANY): Promise<{ id: string; reference: string; review: boolean }> {
+/** meta.ownerId: who sent it, when they were signed in (v0.1.117), so a service provider sees it under Submissions. */
+export async function createSubmission(def: FormDef, data: FormData, meta: { ip: string; userAgent: string; ownerId?: string | null }, company = DEFAULT_COMPANY): Promise<{ id: string; reference: string; review: boolean }> {
   const review = !!def.review;
   return withUniqueRetry((attempt) =>
     tx(async (c) => {
       const reference = review ? draftReference(def) : await nextReference(def, data, c, attempt);
       const row = await one<{ id: string }>(
-        `INSERT INTO submissions (form_slug, reference, data, search_text, ip, user_agent, status, email_status, company)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+        `INSERT INTO submissions (form_slug, reference, data, search_text, ip, user_agent, status, email_status, company, owner_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
         [def.slug, reference, JSON.stringify(data), searchText(def, data, reference), meta.ip, meta.userAgent.slice(0, 300),
-          review ? 'review' : 'final', review ? 'awaiting_review' : 'pending', company],
+          review ? 'review' : 'final', review ? 'awaiting_review' : 'pending', company, meta.ownerId ?? null],
         c,
       );
       return { id: row!.id, reference, review };

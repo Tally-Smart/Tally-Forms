@@ -146,7 +146,7 @@ export default async function adminApi(app: FastifyInstance) {
     const exists = await one('SELECT 1 FROM users WHERE email = $1', [body.email]);
     if (exists) throw new HttpError(409, 'A user with that email already exists');
     await query('INSERT INTO users (name, email, password_hash, role, job_title) VALUES ($1, $2, $3, $4, $5)', [body.name, body.email, await hashPassword(body.password), body.role, body.job_title]);
-    await audit(req, { action: 'user.create', summary: `Added ${body.role === 'technician' ? 'technician' : 'user'} ${body.name} (${body.email})` });
+    await audit(req, { action: 'user.create', summary: `Added ${body.role === 'technician' ? 'service provider' : 'user'} ${body.name} (${body.email})` });
     await ensureDeveloper(); // the developer's account may be added after the first start
     await ensureManager(); // likewise the manager's
     return { ok: true };
@@ -157,7 +157,7 @@ export default async function adminApi(app: FastifyInstance) {
     const me = requireDeveloper(req);
     const u = await one<{ id: string; name: string; email: string; role: string }>('SELECT id, name, email, role FROM users WHERE id = $1 AND active', [req.params.id]);
     if (!u) throw new HttpError(404, 'User not found or disabled');
-    if (u.role === 'technician') throw new HttpError(400, 'A technician cannot be the developer. Make them a normal user first.');
+    if (u.role === 'technician') throw new HttpError(400, 'A service provider cannot be the developer. Make them a Tally Employee first.');
     if (u.id === me.id) return { ok: true };
     await setDeveloper(u.id);
     await audit(req, { action: 'user.developer', summary: `${me.name} made ${u.name} (${u.email}) the developer` });
@@ -171,7 +171,7 @@ export default async function adminApi(app: FastifyInstance) {
     const body = parse(z.object({ on: z.boolean().default(true) }), req.body ?? {});
     const u = await one<{ id: string; name: string; email: string; role: string; is_manager: boolean }>('SELECT id, name, email, role, is_manager FROM users WHERE id = $1 AND active', [req.params.id]);
     if (!u) throw new HttpError(404, 'User not found or disabled');
-    if (body.on && u.role === 'technician') throw new HttpError(400, 'A subcontractor cannot be a manager. Make them a Tally Employee first.');
+    if (body.on && u.role === 'technician') throw new HttpError(400, 'A service provider cannot be a manager. Make them a Tally Employee first.');
     if (u.is_manager === body.on) return { ok: true };
     try {
       await setManager(u.id, body.on);
@@ -191,7 +191,7 @@ export default async function adminApi(app: FastifyInstance) {
     const body = parse(z.object({ on: z.boolean().default(true) }), req.body ?? {});
     const u = await one<{ id: string; name: string; email: string; role: string; is_super_manager: boolean }>('SELECT id, name, email, role, is_super_manager FROM users WHERE id = $1 AND active', [req.params.id]);
     if (!u) throw new HttpError(404, 'User not found or disabled');
-    if (u.role === 'technician') throw new HttpError(400, 'A subcontractor cannot be the Manager. Make them a Tally Employee first.');
+    if (u.role === 'technician') throw new HttpError(400, 'A service provider cannot be the Manager. Make them a Tally Employee first.');
     if (u.is_super_manager === body.on) return { ok: true };
     if (!body.on && !(await one('SELECT 1 FROM users WHERE is_manager AND active'))) {
       throw new HttpError(400, 'Add a Portal Admin before removing the Manager, so someone can still accept leave and overtime.');
@@ -245,13 +245,13 @@ export default async function adminApi(app: FastifyInstance) {
     const u = await one<{ name: string; email: string; is_developer: boolean; is_manager: boolean; is_super_manager: boolean; role: string }>('SELECT name, email, is_developer, is_manager, is_super_manager, role FROM users WHERE id = $1', [req.params.id]);
     if (!u) throw new HttpError(404, 'User not found');
     await guardSuperManager(me, req.params.id);
-    if (u.is_super_manager && body.role === 'technician') throw new HttpError(400, 'The Manager cannot be a subcontractor. Hand the Manager role to someone else first.');
-    if (u.is_developer && body.role === 'technician') throw new HttpError(400, 'The developer cannot be a technician. Make someone else the developer first.');
-    if (u.is_manager && body.role === 'technician') throw new HttpError(400, 'A Portal Admin cannot be a subcontractor. Remove their Portal Admin role first.');
+    if (u.is_super_manager && body.role === 'technician') throw new HttpError(400, 'The Manager cannot be a service provider. Hand the Manager role to someone else first.');
+    if (u.is_developer && body.role === 'technician') throw new HttpError(400, 'The developer cannot be a service provider. Make someone else the developer first.');
+    if (u.is_manager && body.role === 'technician') throw new HttpError(400, 'A Portal Admin cannot be a service provider. Remove their Portal Admin role first.');
     if (u.role === body.role) return { ok: true };
     await query('UPDATE users SET role = $2, updated_at = now() WHERE id = $1', [req.params.id, body.role]);
     await query('DELETE FROM sessions WHERE user_id = $1', [req.params.id]);
-    await audit(req, { action: 'user.role', summary: `Made ${u.name} (${u.email}) ${body.role === 'technician' ? 'a technician' : 'a normal user'}` });
+    await audit(req, { action: 'user.role', summary: `Made ${u.name} (${u.email}) ${body.role === 'technician' ? 'a service provider' : 'a Tally Employee'}` });
     return { ok: true };
   });
 

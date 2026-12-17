@@ -197,7 +197,7 @@ export default async function projectRoutes(app: FastifyInstance) {
           <p class="hint">They see it under the Projects tab.</p>
           <h3 class="pick-h">Contributors · Tally Employees</h3>
           <div class="pick-list">${users.map(tick)}</div>
-          ${techs.length ? html`<h3 class="pick-h">Subcontractors</h3><div class="pick-list">${techs.map(tick)}</div><p class="hint">Subcontractors see it under their My projects tab.</p>` : ''}
+          ${techs.length ? html`<h3 class="pick-h">Service Providers</h3><div class="pick-list">${techs.map(tick)}</div><p class="hint">Service Providers see it under their My projects tab.</p>` : ''}
         </section>
       </div>
       <p class="form-msg"></p>
