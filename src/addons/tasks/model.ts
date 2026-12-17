@@ -7,10 +7,12 @@ import { HttpError } from '../../lib/errors.js';
 
 export const PRIVATE_STATUSES = { open: 'Open', in_progress: 'In progress', done: 'Done' } as const;
 export const SHARED_STATUSES = { new: 'New', acknowledged: 'Acknowledged', in_progress: 'In progress', feedback: 'Feedback required', completed: 'Completed' } as const;
-export type Status = keyof typeof PRIVATE_STATUSES | keyof typeof SHARED_STATUSES;
-export const ALL_STATUSES: Record<Status, string> = { ...PRIVATE_STATUSES, ...SHARED_STATUSES };
+/** Set by the system while a reminder is waiting (Jandre, 2026-12-17), never picked. Goes back to the status before it. */
+export const REMINDER_STATUS = { reminder: 'Reminder set' } as const;
+export type Status = keyof typeof PRIVATE_STATUSES | keyof typeof SHARED_STATUSES | keyof typeof REMINDER_STATUS;
+export const ALL_STATUSES: Record<Status, string> = { ...PRIVATE_STATUSES, ...SHARED_STATUSES, ...REMINDER_STATUS };
 /** Pill colour class per status. */
-export const STATUS_TONE: Record<Status, string> = { open: '', new: 'new', acknowledged: 'wait', in_progress: 'warn', feedback: 'tk-fb', done: 'ok', completed: 'ok' };
+export const STATUS_TONE: Record<Status, string> = { open: '', new: 'new', acknowledged: 'wait', in_progress: 'warn', feedback: 'tk-fb', done: 'ok', completed: 'ok', reminder: 'tk-rem' };
 export const CLOSED: Status[] = ['done', 'completed'];
 
 export const PRIORITIES = { high: 'High', normal: 'Normal', low: 'Low' } as const;
@@ -38,6 +40,7 @@ export interface TaskRow {
   assigned_at: Date | null;
   remind_at: Date | null;
   remind_by: string | null;
+  status_before_reminder: Status | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -403,7 +406,7 @@ export async function setStatus(taskId: string, me: Me, status: Status): Promise
     if (t.status === status) return null;
     const closing = CLOSED.includes(status);
     await c.query(
-      `UPDATE tasks_tasks SET status = $2, status_by = $3, status_at = now(), updated_at = now(),
+      `UPDATE tasks_tasks SET status = $2, status_by = $3, status_at = now(), updated_at = now(), status_before_reminder = NULL,
               resolved_on = CASE WHEN $4 AND resolved_on IS NULL THEN $5::date ELSE resolved_on END WHERE id = $1`,
       [taskId, status, me.name, closing, todaySA()],
     );
@@ -442,16 +445,30 @@ export async function uninvite(taskId: string, me: Me, userId: string): Promise<
 
 // ------------------------------------------------------------------ reminders
 
+/** SET part: leave "Reminder set" for the status the task had before (if nobody changed it meanwhile). */
+const RESTORE_STATUS = `status = CASE WHEN status <> 'reminder' THEN status
+            ELSE COALESCE(status_before_reminder, CASE WHEN assignee_name IS NULL THEN 'open' ELSE 'acknowledged' END) END,
+       status_by = CASE WHEN status = 'reminder' THEN NULL ELSE status_by END,
+       status_at = CASE WHEN status = 'reminder' THEN now() ELSE status_at END,
+       status_before_reminder = NULL`;
+
 /** Anyone on the task (owner, assignee, invited) may set, change or cancel its reminder. One per task. */
 export async function setReminder(taskId: string, me: Me, at: Date): Promise<void> {
   const t = await mustGetTask(taskId, me.id);
-  await query('UPDATE tasks_tasks SET remind_at = $2, remind_by_id = $3, remind_by = $4 WHERE id = $1', [t.id, at, me.id, me.name]);
+  // The task shows "Reminder set" until it goes off or is cancelled, then goes back to the status it had.
+  await query(
+    `UPDATE tasks_tasks SET remind_at = $2, remind_by_id = $3, remind_by = $4,
+            status_before_reminder = CASE WHEN status = 'reminder' THEN status_before_reminder ELSE status END,
+            status = 'reminder', status_by = $4, status_at = now(), updated_at = now()
+      WHERE id = $1`,
+    [t.id, at, me.id, me.name],
+  );
 }
 
 export async function clearReminder(taskId: string, me: Me): Promise<void> {
   const t = await mustGetTask(taskId, me.id);
   if (!t.remind_at) throw new HttpError(400, 'There is no reminder on this task');
-  await query('UPDATE tasks_tasks SET remind_at = NULL, remind_by_id = NULL, remind_by = NULL WHERE id = $1', [t.id]);
+  await query(`UPDATE tasks_tasks SET remind_at = NULL, remind_by_id = NULL, remind_by = NULL, ${RESTORE_STATUS} WHERE id = $1`, [t.id]);
 }
 
 export interface FiredReminder {
@@ -471,7 +488,7 @@ export interface FiredReminder {
 export async function fireDueReminders(now = new Date()): Promise<FiredReminder[]> {
   return tx(async (c) => {
     const due = (await c.query<FiredReminder>(
-      `UPDATE tasks_tasks t SET remind_at = NULL, remind_by_id = NULL, remind_by = NULL, updated_at = now()
+      `UPDATE tasks_tasks t SET remind_at = NULL, remind_by_id = NULL, remind_by = NULL, updated_at = now(), ${RESTORE_STATUS}
          FROM (SELECT id, remind_at, remind_by FROM tasks_tasks WHERE remind_at <= $1 FOR UPDATE SKIP LOCKED) d
         WHERE t.id = d.id
         RETURNING t.id, t.number, t.title, d.remind_by, d.remind_at AS was,
