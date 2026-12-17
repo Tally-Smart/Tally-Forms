@@ -42,7 +42,6 @@ export default async function portalRoutes(app: FastifyInstance) {
     }
     const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/portal">← Employee portal</a><span class="right muted">${all.length} birthday${all.length === 1 ? '' : 's'}</span></div>
-      <p class="hint">Everyone who filled in their date of birth under Personal information, starting from today. Only the day and month are shown.</p>
       ${
         months.length
           ? months.map(
@@ -121,7 +120,7 @@ export default async function portalRoutes(app: FastifyInstance) {
         <a class="pcard" href="/admin/portal/claims/new">
           <span class="pcard-ico">${icon('wallet')}</span>
           <span><b>Personal Claim</b><small>Spent your own money on work (fuel, materials, tolls…)? Claim it back with a photo of the invoice.</small></span>
-          <span class="btn btn-primary">${icon('plus')}Claim</span>
+          <span class="btn btn-primary">${icon('plus')}Apply</span>
         </a>
         <a class="pcard" href="/admin/portal/leave/new">
           <span class="pcard-ico">${icon('leave')}</span>
@@ -169,13 +168,13 @@ export default async function portalRoutes(app: FastifyInstance) {
               )}</ul>`
             : html`<p class="muted">No birthdays in the next ${BIRTHDAY_DAYS} days.</p>`
         }
-        <p class="hint">From the date of birth each person fills in under Personal information. Only the day and month are shown.</p>
       </section>
       ${await newsCard(can(user, 'news'))}
       </div>
 
-      <section class="card">
-        <div class="card-h"><h2>My leave</h2></div>
+      <details class="card pdrop">
+        <summary class="card-h pdrop-h"><h2>My leave</h2><span class="pdrop-chev" aria-hidden="true"></span></summary>
+        <div class="pdrop-b">
         <div class="stats">
           ${statCard({ value: left === null ? '0' : fmtDays(left), label: 'Leave days left', sub: left === null ? `not set yet by ${managers.length > 1 ? 'a manager' : mgrNames}` : `${bal.used || bal.accrued ? `${fmtDays(bal.set)} set by ${bal.setBy || 'the manager'}${bal.accrued ? `, plus ${fmtDays(bal.accrued)} added` : ''}${bal.used ? `, less ${fmtDays(bal.used)} taken` : ''}` : `set by ${bal.setBy || 'the manager'}`}${bal.nextAccrual ? `. Next +${fmtDays(MONTHLY_ACCRUAL)} on ${fmtDay(bal.nextAccrual)}` : ''}`, part: 1, whole: 1, tone: left === null ? 'grey' : left < 0 ? 'red' : 'green' })}
           ${statCard({ value: c.days, label: 'Days taken', sub: `accepted leave in ${year}`, part: c.days, whole: Math.max(c.days, 1), tone: 'green' })}
@@ -199,10 +198,12 @@ export default async function portalRoutes(app: FastifyInstance) {
               : html`<tr><td colspan="7" class="empty">You haven't applied for leave yet. <a href="/admin/portal/leave/new">Apply for leave</a></td></tr>`
           }</tbody></table></div>
         <p class="muted">Open a request to see the decision, download the PDF, or change it. A changed request goes back to In review and needs a manager's approval again. You can cancel a request while it is still in review.</p>
-      </section>
+      </div>
+      </details>
 
-      <section class="card">
-        <div class="card-h"><h2>My overtime</h2><span class="right muted">${fmtHours(otc.month_min)} accepted in ${monthName}${otc.review ? ` · ${fmtHours(otc.review_min)} in review` : ''}</span></div>
+      <details class="card pdrop">
+        <summary class="card-h pdrop-h"><h2>My overtime</h2><span class="right muted">${fmtHours(otc.month_min)} accepted in ${monthName}${otc.review ? ` · ${fmtHours(otc.review_min)} in review` : ''}</span><span class="pdrop-chev" aria-hidden="true"></span></summary>
+        <div class="pdrop-b">
         <div class="table-wrap"><table class="grid leave">
           <thead><tr><th>Ref</th><th>Project / job</th><th>Dates</th><th>Hours</th><th>Submitted</th><th>Status</th><th>Manager note</th></tr></thead>
           <tbody>${
@@ -219,7 +220,8 @@ export default async function portalRoutes(app: FastifyInstance) {
                 )
               : html`<tr><td colspan="7" class="empty">No overtime requests yet. <a href="/admin/portal/overtime/new">Request overtime</a></td></tr>`
           }</tbody></table></div>
-      </section>
+      </div>
+      </details>
       ${await portalBoxes(user, !!myCards)}`;
     return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(adminPage({ title: 'Employee portal', active: 'portal', user, body }));
   });

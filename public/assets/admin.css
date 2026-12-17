@@ -854,3 +854,12 @@ html.fv-open-page,html.fv-open-page body{overflow:hidden}
 .fv-msg{margin:auto;color:#E4E4E7;text-align:center;font:500 15px var(--font-body);padding:40px 16px}
 .fv-open{color:#FF8080;display:inline-block;margin-top:10px}
 @media (max-width:560px){.fv-dl span{display:none}.fv-dl{padding:10px 12px}}
+
+/* ---------- Employee portal: My leave / overtime / slips / claims as dropdowns (closed by default) ---------- */
+.pdrop>summary{list-style:none;cursor:pointer;margin:0;user-select:none}
+.pdrop>summary::-webkit-details-marker{display:none}
+.pdrop>summary .right{margin-left:auto}
+.pdrop-chev{width:10px;height:10px;border-right:2px solid var(--label);border-bottom:2px solid var(--label);transform:rotate(45deg);margin:0 4px 4px 4px;transition:transform .15s;flex:none}
+.pdrop:not(:has(.right))>summary .pdrop-chev{margin-left:auto}
+.pdrop[open]>summary{margin-bottom:12px}
+.pdrop[open] .pdrop-chev{transform:rotate(-135deg);margin-bottom:-4px}
