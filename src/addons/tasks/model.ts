@@ -407,8 +407,11 @@ export async function setStatus(taskId: string, me: Me, status: Status): Promise
               resolved_on = CASE WHEN $4 AND resolved_on IS NULL THEN $5::date ELSE resolved_on END WHERE id = $1`,
       [taskId, status, me.name, closing, todaySA()],
     );
+    if (isShared(t)) await addEntry(taskId, me, 'event', `${me.name} set the status to ${ALL_STATUSES[status]}`, c);
+    // Completed / Done: everything on the task counts as read for everyone on it, so the red dot and the
+    // Tasks tab count go (Jandre, 2026-12-17). Anything written after this shows as new again.
+    if (closing) await c.query('UPDATE tasks_members SET last_read_at = now() WHERE task_id = $1', [taskId]);
     if (!isShared(t)) return null;
-    await addEntry(taskId, me, 'event', `${me.name} set the status to ${ALL_STATUSES[status]}`, c);
     return { id: t.id, owner_id: t.owner_id, status };
   });
 }

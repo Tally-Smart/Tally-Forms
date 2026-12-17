@@ -113,6 +113,13 @@ CREATE INDEX tasks_tasks_remind_at ON tasks_tasks(remind_at) WHERE remind_at IS 
 ALTER TABLE tasks_push_prefs ADD COLUMN reminder boolean NOT NULL DEFAULT true;
 `,
   },
+  {
+    // Completed tasks count as read (Jandre, 2026-12-17): clear the red dot on tasks that were already completed.
+    name: '004_completed_read',
+    sql: `
+UPDATE tasks_members m SET last_read_at = now() FROM tasks_tasks t WHERE t.id = m.task_id AND t.status IN ('done', 'completed');
+`,
+  },
 ];
 
 /** Drops everything the add-on made. Only for removing it for good (see remove.ts). */
