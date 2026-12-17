@@ -97,6 +97,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.86': 'Tasks: Quick add box narrower with Add underneath; Tasks page no longer scrolls sideways on phones',
   'v0.1.87': 'Employee name box removed from the credit card slip and claim forms (name still saved from the login)',
   'v0.1.88': 'Credit card slip form tidied for phones: Fuel/Normal and Card/Date side by side, readable project list, TALQ number filled in from the project (no box)',
+  'v0.1.89': 'Intro line removed from the top of the Employee and Subcontractor portals',
 };
 
 /** The changelog line for one release, or '' when none was written. */
