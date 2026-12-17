@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { can, requireUser, type SessionUser } from '../auth.js';
+import { TECH_HOME, can, requireUser, type SessionUser } from '../auth.js';
 import { query } from '../db.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
@@ -198,7 +198,7 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
   app.get('/admin/service-providers', async (req, reply) => {
     const user = req.user;
     if (!user) return toLogin(req, reply);
-    if (user.isTechnician) return reply.redirect('/admin/site-reports');
+    if (user.isTechnician) return reply.redirect(TECH_HOME);
     if (!can(user, 'subcontractors')) return reply.redirect('/admin/portal');
 
     const rows = (

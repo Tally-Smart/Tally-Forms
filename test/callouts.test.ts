@@ -88,7 +88,7 @@ test('service providers may open callouts and post status/updates/messages, but 
   assert.ok(technicianMay('POST', `/api/admin/callouts/${id}/entries`));
   assert.ok(!technicianMay('POST', `/api/admin/callouts/${id}/details`));
   assert.ok(!technicianMay('POST', `/api/admin/callouts/${id}/members`));
-  assert.ok(!technicianMay('GET', `/admin/submissions/${id}/pdf`));
+  // Submission PDFs pass the guard since v0.1.117 (their own Submissions); the route only serves their own.
 });
 
 test('job cards: search words are escaped, and service providers may open a linked PDF but not search or link (v0.1.78)', async () => {

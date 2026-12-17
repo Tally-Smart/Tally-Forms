@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import type { SessionUser } from '../auth.js';
+import { TECH_HOME, type SessionUser } from '../auth.js';
 
 // Shared helpers for backend HTML pages (used by every route file that renders a page).
 
@@ -19,11 +19,11 @@ export function pageUser(req: FastifyRequest, reply: FastifyReply): SessionUser 
   return null;
 }
 
-/** Tally employees only: service providers (technicians) are sent to their site reports, and nobody signed in to the sign-in page. */
+/** Tally employees only: service providers (technicians) are sent to their Service Provider portal, and nobody signed in to the sign-in page. */
 export function staffPageUser(req: FastifyRequest, reply: FastifyReply): SessionUser | null {
   if (req.user && !req.user.isTechnician) return req.user;
   if (req.user) {
-    void reply.redirect('/admin/site-reports');
+    void reply.redirect(TECH_HOME);
     return null;
   }
   void toLogin(req, reply);

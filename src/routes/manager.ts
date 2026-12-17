@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { can, canSetRights } from '../auth.js';
+import { TECH_HOME, can, canSetRights } from '../auth.js';
 import { query } from '../db.js';
 import type { CardId } from '../managers/rights.js';
 import { superManager } from '../managers/rights.js';
@@ -20,7 +20,7 @@ export default async function managerRoutes(app: FastifyInstance) {
   app.get('/admin/manager', async (req, reply) => {
     const user = req.user;
     if (!user) return toLogin(req, reply);
-    if (user.isTechnician) return reply.redirect('/admin/site-reports');
+    if (user.isTechnician) return reply.redirect(TECH_HOME);
     if (!user.isManager) return reply.redirect('/admin/portal');
 
     const c = (

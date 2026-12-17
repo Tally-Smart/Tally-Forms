@@ -2,7 +2,7 @@ import { COMPANIES, DEFAULT_COMPANY, companyOf, formPath, getCompany } from '../
 import { notificationsBlock } from './notifications.js';
 import fs from 'node:fs';
 import type { FastifyInstance } from 'fastify';
-import { can, canManageUsers, canSetRights, idleMinutesText } from '../auth.js';
+import { can, canManageUsers, canSetRights, idleMinutesText, type SessionUser } from '../auth.js';
 import { config } from '../config.js';
 import { MAX_MANAGERS, joinNames, listManagers } from '../leave/model.js';
 import { superManager } from '../managers/rights.js';
@@ -18,10 +18,11 @@ import { html, raw } from '../lib/html.js';
 import { getRecipients } from '../lib/settings.js';
 import { addonSettingsCard } from '../addons/registry.js';
 import { JOBCARD_FORM, calloutsFor } from '../callouts/jobcards.js';
-import { dataWithoutSignatureImages, ensurePdf, getSubmission, pdfFileName, refreshExcel, renderDocument, submissionTitle, technicianEmail } from '../lib/submissions.js';
+import { type SubmissionRow, dataWithoutSignatureImages, ensurePdf, getSubmission, pdfFileName, refreshExcel, renderDocument, submissionTitle, technicianEmail } from '../lib/submissions.js';
 import { adminPage, badge, changePasswordPage, fmtDateTime, formTabs, icon, loginPage, statCard, companyPill, companyCard } from '../views/layout.js';
 import { ownerName } from './site-reports.js';
 import { pageUser, sendPage } from '../lib/pages.js';
+import { isMine, mineSql } from '../service-providers/mine.js';
 import { CHANGE_PASSWORD_PAGE, longDate, maxAgeText, nextChangeDue } from '../lib/password-age.js';
 
 const PAGE_SIZE = 50;
@@ -155,6 +156,37 @@ function reviewFields(def: FormDef, data: FormData) {
   );
 }
 
+/**
+ * A service provider's view of one of their own submissions (v0.1.117): look only. The PDF once the
+ * final submit is done; a site report not final yet opens in their report editor. No email, delete or review.
+ */
+function techSubmissionPage(user: SessionUser, def: FormDef, sub: SubmissionRow) {
+  const final = sub.status === 'final';
+  const editReport = def.kind === 'site-report' && !final && sub.owner_id === user.id; // only the one who started it edits
+  const body = html`
+    <div class="toolbar">
+      <a class="btn btn-ghost" href="/admin/submissions?form=${def.slug}">← ${def.title}</a>
+      <span class="grow"></span>
+      ${editReport ? html`<a class="btn btn-primary" href="/admin/site-reports/${sub.id}">Continue the report</a>` : ''}
+      ${final ? html`<a class="btn btn-dark" href="/admin/submissions/${sub.id}/pdf" target="_blank" rel="noopener">Open PDF</a>
+      <a class="btn btn-ghost" href="/admin/submissions/${sub.id}/pdf?download=1">Download</a>` : ''}
+    </div>
+    ${final ? '' : html`<p class="warn-text">${
+      editReport
+        ? 'This report is not final yet. You can still make changes until the project manager makes the final submit.'
+        : sub.status === 'draft'
+          ? 'Still in progress. The PDF is ready after the final submit.'
+          : 'Waiting for a project manager to check it and make the final submit. The PDF is ready after that.'
+    }</p>`}
+    <div class="info">
+      <div><span>${final ? 'Reference' : 'Provisional reference'}</span><b>${sub.reference}</b></div>
+      <div><span>${def.kind === 'site-report' ? 'Started' : 'Submitted'}</span><b>${fmtDateTime(sub.created_at)}</b></div>
+      ${sub.finalised_at ? html`<div><span>Final submit</span><b>${fmtDateTime(sub.finalised_at)}</b></div>` : ''}
+    </div>
+    <iframe class="docframe" src="/admin/submissions/${sub.id}/document" title="${def.title} ${sub.reference}"></iframe>`;
+  return adminPage({ title: `${sub.reference} · ${submissionTitle(def, sub.data)}`, kicker: `${companyOf(sub.company).name} · ${def.title}`, active: 'submissions', user, body });
+}
+
 export default async function adminPages(app: FastifyInstance) {
   // Home is the first tab, the Employee portal (service providers are sent on to their site reports from there).
   app.get('/admin', async (req, reply) => reply.redirect('/admin/portal'));
@@ -189,6 +221,9 @@ export default async function adminPages(app: FastifyInstance) {
 
     const where = ['form_slug = $1'];
     const params: unknown[] = [def.slug];
+    // Service providers: only their own submissions (v0.1.117), in every count and dropdown on this page too.
+    const tech = user.isTechnician;
+    if (tech) where.push(mineSql(user, params));
     if (co) {
       params.push(co);
       where.push(`company = $${params.length}`);
@@ -216,9 +251,11 @@ export default async function adminPages(app: FastifyInstance) {
     const w = where.join(' AND ');
     const total = (await query<{ n: number }>(`SELECT count(*)::int AS n FROM submissions WHERE ${w}`, params)).rows[0].n;
     const rows = (
-      await query(`SELECT id, reference, company, created_at, ${dataWithoutSignatureImages()} AS data, email_status, status FROM submissions WHERE ${w} ORDER BY ${sort.sql} LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`, params)
+      await query(`SELECT id, reference, company, created_at, ${dataWithoutSignatureImages()} AS data, email_status, status, owner_id FROM submissions WHERE ${w} ORDER BY ${sort.sql} LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`, params)
     ).rows;
-    const counts = new Map((await query<{ form_slug: string; n: number }>('SELECT form_slug, count(*)::int AS n FROM submissions GROUP BY form_slug')).rows.map((r) => [r.form_slug, r.n]));
+    const countParams: unknown[] = [];
+    const countWhere = tech ? `WHERE ${mineSql(user, countParams)}` : '';
+    const counts = new Map((await query<{ form_slug: string; n: number }>(`SELECT form_slug, count(*)::int AS n FROM submissions ${countWhere} GROUP BY form_slug`, countParams)).rows.map((r) => [r.form_slug, r.n]));
     const s = (
       await query<{ total: number; week: number; sent: number; review: number; draft: number }>(
         `SELECT count(*)::int AS total,
@@ -234,15 +271,18 @@ export default async function adminPages(app: FastifyInstance) {
     const pages =Math.max(1, Math.ceil(total / PAGE_SIZE));
     const qs = (p: number) => `?${new URLSearchParams({ form: def.slug, q, from, to, status: statusKey, co, client, person, extra, sort: sort.key, page: String(p) })}`;
     // Choices for the Client and Technician dropdowns: the names already used on this form.
-    const distinct = async (field: string) =>
-      (
+    const distinct = async (field: string) => {
+      const dp: unknown[] = [def.slug];
+      const mine = tech ? `AND ${mineSql(user, dp)}` : '';
+      return (
         await query<{ v: string }>(
           `SELECT min(btrim(data->>'${field}')) AS v FROM submissions
-            WHERE form_slug = $1 AND btrim(coalesce(data->>'${field}', '')) <> ''
+            WHERE form_slug = $1 AND btrim(coalesce(data->>'${field}', '')) <> '' ${mine}
             GROUP BY lower(btrim(data->>'${field}')) ORDER BY 1 LIMIT 300`,
-          [def.slug],
+          dp,
         )
       ).rows.map((r) => r.v);
+    };
     const clientChoices = opts.client ? await distinct(opts.client.field) : [];
     const personChoices = opts.person ? await distinct(opts.person.field) : [];
     const pickSelect = (name: string, pick: ListPick | undefined, choices: string[], current: string) => {
@@ -260,15 +300,30 @@ export default async function adminPages(app: FastifyInstance) {
       return displayValue(f?.type ?? 'text', r.data[c]) || '—';
     };
 
+    // Where a row opens: a site report the service provider started, not final yet, opens in their report editor.
+    const ownReport = (r: any) => tech && def.kind === 'site-report' && r.status !== 'final' && r.owner_id === user.id;
+    const rowHref = (r: any) => (ownReport(r) ? `/admin/site-reports/${r.id}` : `/admin/submissions/${r.id}`);
+    const rowAction = (r: any) =>
+      tech
+        ? r.status === 'final'
+          ? html`<a href="/admin/submissions/${r.id}/pdf" target="_blank" rel="noopener">PDF</a>`
+          : ownReport(r)
+            ? html`<a href="/admin/site-reports/${r.id}">Continue</a>`
+            : html`<a href="/admin/submissions/${r.id}">${r.status === 'draft' ? 'In progress' : 'Waiting for review'}</a>`
+        : r.status === 'review'
+          ? html`<a href="/admin/submissions/${r.id}/edit">Review</a>`
+          : r.status === 'draft'
+            ? html`<a href="/admin/submissions/${r.id}">In progress</a>`
+            : html`<a href="/admin/submissions/${r.id}/pdf" target="_blank" rel="noopener">PDF</a>`;
     const body = html`
-      <div class="stats">
+      ${tech ? html`<p class="hint">Your own submissions: the ones you sent while signed in, and the ones that name you as the technician or trainer. Open one to see it, or its PDF once the final submit is done.</p>` : html`<div class="stats">
         ${statCard({ value: s.week, label: 'This week', sub: `${s.total} ${def.title} kept in total`, part: s.week, whole: Math.max(s.total, 1) })}
         ${statCard({ value: s.sent, label: 'Emailed', sub: s.total ? `${Math.round((s.sent / s.total) * 100)}% of submissions` : 'nothing yet', part: s.sent, whole: Math.max(s.total, 1), tone: 'green' })}
         ${statCard({ value: unsent, label: 'Not emailed', sub: unsent ? 'finalised, not sent yet' : 'all clear', part: unsent, whole: Math.max(s.total, 1), tone: unsent ? 'amber' : 'grey' })}
         ${def.kind === 'site-report'
           ? statCard({ value: s.draft + s.review, label: 'Not final yet', sub: s.draft + s.review ? `${s.draft} in progress · ${s.review} submitted, waiting for final submit` : 'nothing open', part: s.draft + s.review, whole: Math.max(s.total, 1), tone: s.draft + s.review ? 'amber' : 'grey' })
           : statCard({ value: s.review, label: 'Awaiting review', sub: s.review ? 'project manager to check and send' : 'nothing waiting', part: s.review, whole: Math.max(s.total, 1), tone: s.review ? 'amber' : 'grey' })}
-      </div>
+      </div>`}
       ${formTabs(FORMS, def.slug, counts)}
       <form class="filters" method="get" action="/admin/submissions">
         <input type="hidden" name="form" value="${def.slug}">
@@ -277,8 +332,8 @@ export default async function adminPages(app: FastifyInstance) {
         <label class="fld"><span>To</span><input type="date" name="to" value="${to}"></label>
         <button class="btn btn-dark" type="submit">Search</button>
         ${filtered || sort.key ? html`<a class="btn btn-ghost" href="/admin/submissions?form=${def.slug}">Clear</a>` : ''}
-        <a class="btn btn-ghost right" href="/admin/excel" title="One workbook, a sheet per form">${icon('download')}Excel workbook</a>
-        ${def.kind === 'site-report' ? html`<a class="btn btn-primary" href="/admin/site-reports/new">${icon('plus')}New site report</a>` : ''}
+        ${tech ? '' : html`<a class="btn btn-ghost right" href="/admin/excel" title="One workbook, a sheet per form">${icon('download')}Excel workbook</a>`}
+        ${def.kind === 'site-report' ? html`<a class="btn btn-primary${tech ? ' right' : ''}" href="/admin/site-reports/new">${icon('plus')}New site report</a>` : ''}
         <div class="filters-row">
           <span class="filters-tag">${icon('filter')}Filter</span>
           <label class="fld"><span>Status</span><select name="status" data-autosubmit>
@@ -306,19 +361,13 @@ export default async function adminPages(app: FastifyInstance) {
         <tbody>${
           rows.length
             ? rows.map(
-                (r) => html`<tr data-href="/admin/submissions/${r.id}">
-                  <td><a href="/admin/submissions/${r.id}" class="ref">${r.reference}</a></td>
+                (r) => html`<tr data-href="${rowHref(r)}">
+                  <td><a href="${rowHref(r)}" class="ref">${r.reference}</a></td>
                   <td>${companyPill(r.company)}</td>
                   <td class="nowrap">${fmtDateTime(r.created_at)}</td>
                   ${def.listColumns.map((c) => html`<td>${cell(r, c)}</td>`)}
                   <td>${badge(r.email_status)}</td>
-                  <td class="nowrap">${
-                    r.status === 'review'
-                      ? html`<a href="/admin/submissions/${r.id}/edit">Review</a>`
-                      : r.status === 'draft'
-                        ? html`<a href="/admin/submissions/${r.id}">In progress</a>`
-                        : html`<a href="/admin/submissions/${r.id}/pdf" target="_blank" rel="noopener">PDF</a>`
-                  }</td></tr>`,
+                  <td class="nowrap">${rowAction(r)}</td></tr>`,
               )
             : html`<tr><td colspan="${def.listColumns.length + 5}" class="empty">No submissions${filtered ? ' match your search and filters' : ' yet'}.</td></tr>`
         }</tbody></table></div>
@@ -331,13 +380,14 @@ export default async function adminPages(app: FastifyInstance) {
     if (!user) return;
     const sub = await getSubmission(req.params.id);
     const def = sub && getForm(sub.form_slug);
-    if (!sub || !def) return reply.status(404).send('Not found');
+    if (!sub || !def || (user.isTechnician && !isMine(user, sub))) return reply.status(404).send('Not found');
+    if (user.isTechnician) return sendPage(reply, techSubmissionPage(user, def, sub));
     const draft = sub.status === 'review';
     // A site report the technician is still working on (only they make the final submit).
     const inProgress = sub.status === 'draft';
     const deleteBtn = html`<button class="btn btn-danger" data-api="/api/admin/submissions/${sub.id}" data-method="DELETE" data-confirm="Delete ${sub.reference} permanently?${draft ? '' : ' Its PDF and Excel row are removed too.'}" data-done="/admin/submissions?form=${def.slug}">Delete</button>`;
     const techTo = technicianEmail(sub);
-    const owner = def.kind === 'site-report' ? await ownerName(sub) : null;
+    const owner = await ownerName(sub); // site reports, and other forms sent while signed in (v0.1.117)
     // A job card linked to callouts (v0.1.78): link back to each callout.
     const linkedCallouts = def.slug === JOBCARD_FORM ? await calloutsFor(sub.id) : [];
     const emailBtn =
@@ -403,7 +453,7 @@ export default async function adminPages(app: FastifyInstance) {
     const sub = await getSubmission(req.params.id);
     const def = sub && getForm(sub.form_slug);
     if (!sub || !def) return reply.status(404).send('Not found');
-    if (sub.status !== 'review') return reply.redirect(`/admin/submissions/${sub.id}`);
+    if (sub.status !== 'review' || user.isTechnician) return reply.redirect(`/admin/submissions/${sub.id}`);
     if (def.kind === 'site-report') return reply.redirect(`/admin/site-reports/${sub.id}`);
     const body = html`
       <div class="toolbar">
@@ -430,7 +480,7 @@ export default async function adminPages(app: FastifyInstance) {
     if (!user) return;
     const sub = await getSubmission(req.params.id);
     const def = sub && getForm(sub.form_slug);
-    if (!sub || !def) return reply.status(404).send('Not found');
+    if (!sub || !def || (user.isTechnician && !isMine(user, sub))) return reply.status(404).send('Not found');
     return reply
       .type('text/html; charset=utf-8')
       .header('content-security-policy', "default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'self'")
@@ -442,7 +492,7 @@ export default async function adminPages(app: FastifyInstance) {
     if (!user) return;
     const sub = await getSubmission(req.params.id);
     const def = sub && getForm(sub.form_slug);
-    if (!sub || !def) return reply.status(404).send('Not found');
+    if (!sub || !def || (user.isTechnician && !isMine(user, sub))) return reply.status(404).send('Not found');
     if (sub.status !== 'final') return reply.redirect(`/admin/submissions/${sub.id}`);
     const pdf = await ensurePdf(sub);
     const name = pdfFileName(def, sub);
@@ -596,7 +646,7 @@ export default async function adminPages(app: FastifyInstance) {
       </section>
       <section class="card user-box">
         <div class="card-h"><h2>Service Providers</h2><span class="pill tech">${techs.length}</span></div>
-        <p class="hint">Service Providers see their own Site Reports, their Service Provider portal and the projects they are on: they save reports as they go, Submit when done, and a Tally Employee makes the final submit.</p>
+        <p class="hint">Service Providers see their Service Provider portal, their own submissions (site reports included), the callouts they are added to, the projects they are on, and Forms &amp; Links. They save site reports as they go, Submit when done, and a Tally Employee makes the final submit.</p>
         <div class="table-wrap"><table class="grid">
           <thead><tr><th>Name</th><th class="hide-sm">Email</th><th class="hide-sm">Access</th><th class="hide-sm">Status</th><th class="hide-sm">Last sign-in</th><th></th></tr></thead>
           <tbody>${techs.length ? techs.map(row) : html`<tr><td colspan="6" class="empty">No service providers yet. Add one below and choose Service Provider.</td></tr>`}</tbody></table></div>
@@ -609,7 +659,7 @@ export default async function adminPages(app: FastifyInstance) {
           <label class="fld"><span>Job title <small class="muted">(optional)</small></span><input name="job_title" maxlength="100" placeholder="e.g. Project manager"></label>
           <label class="fld"><span>Access</span><select name="role">
             <option value="user">Tally Employee: everything in the backend</option>
-            <option value="technician">Service Provider: only their own site reports and the Service Provider portal</option></select></label>
+            <option value="technician">Service Provider: their own portal, submissions, callouts and projects, and Forms &amp; Links</option></select></label>
           <label class="fld"><span>Temporary password</span><input name="password" type="password" required minlength="10" autocomplete="new-password"></label>
           <label class="fld"><span>Confirm temporary password</span><input type="password" data-match="password" required autocomplete="new-password"></label>
           <p class="hint">Give them this password; they can change it under their name at the top right.</p>
@@ -660,7 +710,7 @@ export default async function adminPages(app: FastifyInstance) {
       : u.is_super_manager
         ? html`<div class="mgr-role"><p class="hint">${me ? 'You are' : `${first} is`} the <b>Manager</b>: every Manager portal card, and sets Manager Portal Rights.</p>${user.isDeveloper ? html`<button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/super-manager" data-body='${raw(JSON.stringify({ on: false }))}' data-confirm="Remove ${me ? 'yourself' : u.name.replace(/"/g, '')} as Manager? Nobody will be Manager until you choose someone." data-done="reload" data-ok="Manager removed">Remove Manager role</button>` : ''}</div>`
         : html`<div class="mgr-role"><p class="hint">Manager: <b>${sup ? (sup.id === user.id ? 'you' : sup.name) : 'nobody yet'}</b>.</p><button class="btn btn-ghost" data-api="/api/admin/users/${u.id}/super-manager" data-body='${raw(JSON.stringify({ on: true }))}' data-confirm="Make ${u.name.replace(/"/g, '')} the Manager? ${sup ? `${sup.id === user.id ? 'You' : sup.name.replace(/"/g, '')} will no longer be Manager. ` : ''}${u.is_manager ? `${first} leaves their Portal Admin slot. ` : ''}The Manager has every right and chooses each Portal Admin's cards." data-done="reload" data-ok="Manager changed">Make Manager</button></div>`;
-    const roleText = u.role === 'technician' ? 'Service Provider: only their own site reports, the Service Provider portal and their projects.' : 'Tally Employee: everything in the backend, and the Employee portal.';
+    const roleText = u.role === 'technician' ? 'Service Provider: the Service Provider portal, their own submissions, the callouts they are added to, their projects, and Forms & Links.' : 'Tally Employee: everything in the backend, and the Employee portal.';
     const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/users">← Users</a></div>
       <div class="edit-user">

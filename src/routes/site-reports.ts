@@ -9,14 +9,13 @@ import { one } from '../db.js';
 import { siteReport } from '../forms/site-report.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
-import { html, jsonForScript, raw } from '../lib/html.js';
+import { jsonForScript, raw } from '../lib/html.js';
 import { ensurePdf, getSubmission, pdfFileName, refreshExcel, type SubmissionRow } from '../lib/submissions.js';
 import { imageInfo } from '../site-report/image.js';
 import {
   MAX_DRAWINGS, MAX_FILE_BYTES, MAX_PHOTOS, ReportError, addFile, cleanDetails, createReport, deleteFile, finaliseReport,
-  cleanStamp, getFile, listFiles, listOwnReports, saveReport, submitForReview,
+  cleanStamp, getFile, listFiles, saveReport, submitForReview,
 } from '../site-report/model.js';
-import { adminPage, fmtDateTime, icon } from '../views/layout.js';
 import { sendPage, toLogin } from '../lib/pages.js';
 import { SlidingWindow } from '../lib/rate-limit.js';
 
@@ -87,12 +86,6 @@ async function editorPage(cfg: Record<string, unknown>): Promise<string> {
   return page.replace('<!--FORM_CONFIG-->', raw(`<script>window.TALLY_FORM=${jsonForScript(cfg)};</script>`).value);
 }
 
-const STATUS: Record<string, [string, string]> = {
-  draft: ['wait', 'In progress'],
-  review: ['warn', 'Submitted · awaiting PM'],
-  final: ['ok', 'Final'],
-};
-
 export default async function siteReportRoutes(app: FastifyInstance) {
   const allowUpload = limiter(600);
 
@@ -109,38 +102,11 @@ export default async function siteReportRoutes(app: FastifyInstance) {
   app.get(`/f/${siteReport.slug}/:token`, async (_req, reply) => reply.redirect('/admin/site-reports'));
 
   // ------------------------------------------------------------------ pages
-  // Technician: their own reports. Project managers find site reports under Submissions.
+  // Everyone finds site reports under Submissions, service providers too since v0.1.117 (only their own).
+  // The old "My site reports" page is kept for links but redirects.
   app.get('/admin/site-reports', async (req, reply) => {
     if (!req.user) return toLogin(req, reply);
-    const user = req.user;
-    if (!user.isTechnician) return reply.redirect(`/admin/submissions?form=${siteReport.slug}`);
-    const rows = await listOwnReports(user.id);
-    const open = rows.filter((r) => r.status !== 'final').length;
-    const body = html`
-      <div class="toolbar">
-        <p class="muted">${rows.length ? `${rows.length} report${rows.length === 1 ? '' : 's'}, ${open} still open` : 'You have not started a site report yet.'}</p>
-        <span class="grow"></span>
-        <a class="btn btn-primary" href="/admin/site-reports/new">${icon('plus')}New site report</a>
-      </div>
-      <p class="hint">Reports save as you go, so you can carry on another day. Press <b>Submit</b> when you are done: the project manager checks it and makes the final submit, which makes the PDF. Until then you can still make changes.</p>
-      <div class="table-wrap"><table class="grid sr-list">
-        <thead><tr><th>Site</th><th>Client</th><th>Report date</th><th>Photos</th><th>Reference</th><th>Status</th><th></th></tr></thead>
-        <tbody>${
-          rows.length
-            ? rows.map((r) => {
-                const [cls, label] = STATUS[r.status] ?? ['warn', r.status];
-                return html`<tr data-href="/admin/site-reports/${r.id}">
-                  <td><b>${String(r.data.site_name ?? '') || '—'}</b><span class="muted">Started ${fmtDateTime(r.created_at)}</span></td>
-                  <td>${String(r.data.client ?? '') || '—'}</td>
-                  <td class="nowrap">${String(r.data.report_date ?? '') || '—'}</td>
-                  <td>${String(r.data.photo_count ?? 0)}</td>
-                  <td class="ref nowrap">${r.reference}</td>
-                  <td><span class="pill ${cls}">${label}</span></td>
-                  <td class="nowrap"><a href="/admin/site-reports/${r.id}">${r.status === 'final' ? 'Open PDF' : 'Continue'}</a></td></tr>`;
-              })
-            : html`<tr><td colspan="7" class="empty">No site reports yet. Press <b>New site report</b> to start one.</td></tr>`
-        }</tbody></table></div>`;
-    return sendPage(reply, adminPage({ title: 'My site reports', active: 'site-reports', user, body }));
+    return reply.redirect(`/admin/submissions?form=${siteReport.slug}`);
   });
 
   // Start a report (technician or project manager).
@@ -149,7 +115,7 @@ export default async function siteReportRoutes(app: FastifyInstance) {
     if (!req.user) return toLogin(req, reply);
     const u = req.user;
     const co = companyOf(req.query.company);
-    const back = u.isTechnician ? '/admin/site-reports' : `/admin/submissions?form=${siteReport.slug}`;
+    const back = `/admin/submissions?form=${siteReport.slug}`;
     return sendPage(reply, await editorPage({ slug: siteReport.slug, title: siteReport.title, mode: modeOf(u), id: null, user: u.name, email: u.email, technician: u.isTechnician ? u.name : '', back, company: co.id, companyName: co.name }));
   });
 
@@ -159,7 +125,7 @@ export default async function siteReportRoutes(app: FastifyInstance) {
     const sub = await findReport(u, req.params.id);
     if (!sub) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin">Back to Tally Smart Portal</a></p>');
     if (!u.isTechnician && sub.status === 'final') return reply.redirect(`/admin/submissions/${sub.id}`);
-    const back = u.isTechnician ? '/admin/site-reports' : `/admin/submissions/${sub.id}`;
+    const back = u.isTechnician ? `/admin/submissions?form=${siteReport.slug}` : `/admin/submissions/${sub.id}`;
     const co = companyOf(sub.company);
     return sendPage(reply, await editorPage({ slug: siteReport.slug, title: siteReport.title, mode: modeOf(u), id: sub.id, user: u.name, email: u.email, back, company: co.id, companyName: co.name }));
   });

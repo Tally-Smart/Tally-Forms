@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { config } from '../config.js';
+import { query } from '../db.js';
 import { FORMS, getForm } from '../forms/registry.js';
 import { normalizeSubmission } from '../forms/validate.js';
 import { HttpError } from '../lib/errors.js';
@@ -102,6 +103,17 @@ export default async function publicRoutes(app: FastifyInstance) {
     return sendForm(reply, def, company);
   });
 
+  // Names for the Technician / Trainer boxes on the forms (public/assets/people-list.js, v0.1.117): everyone
+  // with an active portal login, Tally employees and service providers. Names only. Signed-in people only, so
+  // a public link opened by a client shows no staff names.
+  app.get('/api/people', async (req, reply) => {
+    if (!req.user) return reply.status(401).send({ names: [] });
+    const rows = await query<{ name: string }>(
+      `SELECT min(btrim(name)) AS name FROM users WHERE active AND btrim(name) <> '' GROUP BY lower(btrim(name)) ORDER BY 1`,
+    );
+    return reply.header('cache-control', 'no-store').send({ names: rows.rows.map((r) => r.name) });
+  });
+
   app.post<{ Params: { slug: string } }>('/api/forms/:slug/submissions', async (req, reply) => {
     const def = getForm(req.params.slug);
     if (!def || def.kind === 'site-report') throw new HttpError(404, 'Form not found');
@@ -128,7 +140,8 @@ export default async function publicRoutes(app: FastifyInstance) {
     }
     const { data, errors } = normalizeSubmission(def, body.data);
     if (errors.length) throw new HttpError(400, 'Please check the form', errors);
-    const sub = await createSubmission(def, data, { ip: req.ip, userAgent: String(req.headers['user-agent'] ?? '') }, company.id);
+    // Sent from a signed-in browser: remember who, so it shows under their Submissions (v0.1.117).
+    const sub = await createSubmission(def, data, { ip: req.ip, userAgent: String(req.headers['user-agent'] ?? ''), ownerId: req.user?.id ?? null }, company.id);
     req.log.info({ reference: sub.reference, review: sub.review }, 'Form submitted');
     // Forms that need review stop here: a project manager makes the final submit and sends it.
     // Otherwise PDF, email and Excel happen in the background so the person is not kept waiting.
