@@ -262,7 +262,7 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
         <div class="review-actions"><a class="btn btn-ghost" href="${back}">Cancel</a><button class="btn btn-primary" type="submit">${s ? 'Save changes' : type === 'claim' ? 'Submit claim' : 'Submit slip'}</button></div>
       </form>`;
     const title = s ? `Edit ${refOf(s)}` : type === 'claim' ? 'New personal claim' : 'Add a credit card slip';
-    return sendPage(reply, adminPage({ title, kicker: 'Employee portal', active: 'portal', user, body, scripts: ['/assets/card-slips.js'] }));
+    return sendPage(reply, adminPage({ title, kicker: 'Employee portal', active: 'portal', user, body, scripts: ['/assets/project-combo.js', '/assets/card-slips.js'] }));
   }
 
   for (const type of BOTH) {

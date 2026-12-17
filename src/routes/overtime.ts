@@ -4,7 +4,8 @@ import { can, requireCard, requireStaff, type SessionUser } from '../auth.js';
 import { query } from '../db.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
-import { html } from '../lib/html.js';
+import { html, jsonForScript } from '../lib/html.js';
+import { projectChoices, talqFor } from '../card-slips/model.js';
 import { renderPdf } from '../lib/pdf.js';
 import { publicHolidays } from '../leave/holidays.js';
 import { addDays, listManagers, joinNames, managersLabel, fmtDay, todaySA } from '../leave/model.js';
@@ -22,7 +23,7 @@ import { sendPage, staffPageUser } from '../lib/pages.js';
 // A request is seen only by the employee who asked and by the manager.
 
 const PAGE_SIZE = 50;
-const SCRIPTS = ['/assets/sigpad.js', '/assets/overtime.js'];
+const SCRIPTS = ['/assets/sigpad.js', '/assets/project-combo.js', '/assets/overtime.js'];
 
 function check<T extends z.ZodTypeAny>(schema: T, body: unknown): z.infer<T> {
   const r = schema.safeParse(body);
@@ -167,16 +168,17 @@ export default async function overtimeRoutes(app: FastifyInstance) {
     const y = Number(today.slice(0, 4));
     const holidays = [y - 1, y, y + 1, y + 2].flatMap((yr) => publicHolidays(yr));
     const managers = await listManagers('overtime');
+    const projects = await projectChoices();
     const body = html`
       <div class="toolbar"><a class="btn btn-ghost" href="/admin/portal">← Employee portal</a></div>
       <form class="ot-form" data-api="/api/admin/overtime" data-custom data-today="${today}" data-max="${MAX_DAYS}" data-ahead="${AHEAD_DAYS}" data-holidays="${JSON.stringify(holidays)}" data-done="/admin/overtime/{id}">
         <section class="card">
           <h2>Overtime information</h2>
           <div class="stack-form wide">
-            <div class="row2">
-              <label class="fld"><span>Project or job</span><input name="project" required maxlength="200" placeholder="e.g. Sandton City CCTV upgrade"></label>
-              <label class="fld"><span>TALQ / job number <small class="muted">(optional)</small></span><input name="job_ref" maxlength="60" placeholder="e.g. TALQ8250"></label>
-            </div>
+            
+              <label class="fld span"><span>Project or job</span><span class="combo"><input name="project" required maxlength="200" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ot-project-menu" placeholder="Type part of the name, TALQ or PRJ number"><div class="combo-menu" id="ot-project-menu" role="listbox" hidden data-projects="${jsonForScript(projects)}"></div></span>
+                <small class="muted proj-hint">Pick a project or small job from the list. One that isn't listed can be typed in.</small><input type="hidden" name="job_ref" value=""></label>
+            
             <label class="fld"><span>Work to be done</span><textarea name="work_done" rows="4" maxlength="3000" required placeholder="What work is planned, and why it has to be done after hours"></textarea></label>
           </div>
         </section>
@@ -322,6 +324,9 @@ export default async function overtimeRoutes(app: FastifyInstance) {
   app.post('/api/admin/overtime', async (req) => {
     const user = requireStaff(req);
     const body = check(newOvertimeSchema, req.body);
+    // The TALQ / job number is hidden on the form: take it from the picked project (v0.1.108).
+    const talq = talqFor(await projectChoices(), body.project);
+    if (talq !== null) body.job_ref = talq;
     const o = await createOvertime(body, user);
     const mail = await notify(o, 'new');
     const managers = await listManagers('overtime');

@@ -6,6 +6,11 @@
   const form = $('form.ot-form');
   if (!form) return;
 
+  /* Project or job: shared search of Projects & small jobs; the TALQ / job number is hidden and follows the pick */
+  if (TF.projectCombo && $('#ot-project-menu', form)) {
+    TF.projectCombo({ input: form.elements.project, menu: $('#ot-project-menu', form), jobRef: form.elements.job_ref, hint: $('.proj-hint', form) });
+  }
+
   const max = Number(form.dataset.max) || 31;
   const body = $('.ot-days tbody', form), tmpl = $('tr.ot-day', body).cloneNode(true);
   const sumOut = $('.ot-sum', form), addBtn = $('.ot-add', form);
