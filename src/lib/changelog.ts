@@ -109,6 +109,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.98': 'Refresh is a small round icon beside your name instead of a top tab',
   'v0.1.99': 'Employee and Manager portal cards are square tiles (Employee: open a new form; Manager: open the lists, red number for what waits), dropdowns renamed Leave / Overtime / Credit Card / Claims + Suggestion Box; Tally Smart Portal label and Manager portal intro removed',
   'v0.1.100': 'Manager portal: tiles have a red outline; a tile with something waiting has a stronger outline and the red number',
+  'v0.1.101': 'Manager portal: red outline only on tiles with something waiting',
 };
 
 /** The changelog line for one release, or '' when none was written. */
