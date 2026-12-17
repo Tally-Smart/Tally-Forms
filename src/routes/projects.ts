@@ -41,22 +41,29 @@ type View = keyof typeof VIEWS;
 
 export default async function projectRoutes(app: FastifyInstance) {
   // ------------------------------------------------------------------ "Projects" tab: only what you are on
-  app.get('/admin/my-projects', async (req, reply) => {
+  app.get<{ Querystring: { kind?: string } }>('/admin/my-projects', async (req, reply) => {
     const user = signedIn(req, reply);
     if (!user) return;
-    const rows = await myProjects(user.id);
+    const all = await myProjects(user.id);
+    // Two sub-tabs: Projects and Small jobs. With no ?kind, open on Projects, unless you are only on small jobs.
+    const openOf = (k: Kind) => all.filter((r) => r.kind === k && r.status !== 'completed').length;
+    const kind: Kind =
+      req.query.kind === 'small_job' || req.query.kind === 'project'
+        ? req.query.kind
+        : !all.some((r) => r.kind === 'project') && all.some((r) => r.kind === 'small_job') ? 'small_job' : 'project';
+    const rows = all.filter((r) => r.kind === kind);
+    const what = KINDS[kind].toLowerCase();
     const open = rows.filter((r) => r.status !== 'completed');
     const done = rows.filter((r) => r.status === 'completed');
     const lead = open.filter((r) => r.role === 'lead').length;
     const table = (list: typeof rows, empty: string) =>
       list.length
         ? html`<div class="table-wrap"><table class="grid">
-            <thead><tr><th>Ref</th><th>Name</th><th>Type</th><th>Client / site</th><th>Your part</th><th>In charge</th><th>Due</th><th>Status</th></tr></thead>
+            <thead><tr><th>Ref</th><th>Name</th><th>Client / site</th><th>Your part</th><th>In charge</th><th>Due</th><th>Status</th></tr></thead>
             <tbody>${list.map(
               (p) => html`<tr data-href="/admin/projects/${p.id}" class="${p.status === 'completed' ? 'dim' : ''}">
                 <td><a class="ref" href="/admin/projects/${p.id}">${reference(p)}</a></td>
                 <td><b>${p.name}</b>${p.job_ref ? html`<small class="job">${p.job_ref}</small>` : ''}</td>
-                <td>${KIND_ONE[p.kind]}</td>
                 <td>${p.client || html`<span class="muted">—</span>`}${p.site ? html`<small class="job">${p.site}</small>` : ''}</td>
                 <td>${p.role === 'lead' ? html`<span class="pill mgr">In charge</span>` : html`<span class="pill">Contributor</span>`}</td>
                 <td>${p.role === 'lead' ? html`<span class="muted">You</span>` : p.lead_name ?? html`<span class="muted">—</span>`}</td>
@@ -66,14 +73,15 @@ export default async function projectRoutes(app: FastifyInstance) {
         : html`<p class="muted">${empty}</p>`;
     const body = html`
       ${can(user, 'projects') && !user.isTechnician ? html`<div class="toolbar"><span class="grow"></span><a class="btn btn-ghost" href="/admin/projects">${icon('projects')}All projects &amp; small jobs</a></div>` : ''}
-      <p class="hint">Only the projects and small jobs you are on: in charge of, or added to as a contributor. The manager assigns them.</p>
+      <div class="seg kind-seg" aria-label="Projects or small jobs">${(Object.keys(KINDS) as Kind[]).map((k) => html`<a href="?kind=${k}" class="${k === kind ? 'on' : ''}">${KINDS[k]} <i>${openOf(k)}</i></a>`)}</div>
+      <p class="hint">Only the ${what} you are on: in charge of, or added to as a contributor. The manager assigns them.</p>
       <div class="stats">
-        ${statCard({ value: open.length, label: 'Open', sub: 'projects and small jobs you are on', part: open.length, whole: Math.max(rows.length, 1), tone: open.length ? 'green' : 'grey' })}
+        ${statCard({ value: open.length, label: 'Open', sub: `${what} you are on`, part: open.length, whole: Math.max(rows.length, 1), tone: open.length ? 'green' : 'grey' })}
         ${statCard({ value: lead, label: 'In charge', sub: 'open ones you lead', part: lead, whole: Math.max(open.length, 1), tone: 'grey' })}
         ${statCard({ value: open.filter(overdue).length, label: 'Overdue', sub: 'past the due date', part: open.filter(overdue).length, whole: Math.max(open.length, 1), tone: open.some(overdue) ? 'red' : 'grey' })}
       </div>
       <section class="card my-projects"><div class="card-h"><h2>${icon('projects')} Open</h2><span class="right muted">${open.length}</span></div>
-        ${table(open, "You're not on any open projects or small jobs yet.")}</section>
+        ${table(open, `You're not on any open ${what} yet.`)}</section>
       ${done.length ? html`<section class="card my-projects"><div class="card-h"><h2>Completed</h2><span class="right muted">${done.length}</span></div>${table(done, '')}</section>` : ''}`;
     return sendPage(reply, adminPage({ title: user.isTechnician ? 'My projects' : 'Projects', active: 'projects', user, body }));
   });
