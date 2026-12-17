@@ -10,7 +10,7 @@ import { addDays, fmtDay, todaySA } from '../leave/model.js';
 import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
 import {
   BACK_DAYS, CHECKED_FILTERS, CLAIM_STATUSES, CLAIM_TONE, KINDS, MAX_CARDS, MAX_FILES_EACH, SORTS, STATUS_FILTERS, cancelClaim, cardText, cardUsers, cardsFromForm, cardsOf, cleanSlip,
-  createSlip, decideClaim, deleteSlip, editable, emailClaim, excelName, fmtRand, getFile, getSlip, listSlips, markPaid, projectChoices, readFilter, refOf, setChecked, setHolder,
+  createSlip, decideClaim, deleteSlip, editable, emailClaim, excelName, fmtRand, getFile, getSlip, listSlips, markPaid, projectChoices, talqFor, readFilter, refOf, setChecked, setHolder,
   slipFiles, slipsWorkbook, staffWithCards, updateSlip, type RecordType, type SlipFile, type SlipFilter, type SlipRow, type SortKey,
 } from '../card-slips/model.js';
 
@@ -94,7 +94,7 @@ export function slipTable(type: RecordType, rows: SlipRow[], o: { showEmployee: 
               ${o.showEmployee ? html`<td><b>${s.employee_name}</b>${s.user_id && s.user_id === o.me ? html` <span class="pill">You</span>` : ''}</td>` : ''}
               <td class="nowrap">${fmtDay(s.tx_date)}</td>
               <td class="nowrap">${claim ? kindPill(s) : `…${s.card_last4}`}</td>
-              <td class="nowrap">${s.job_ref}</td>
+              <td class="nowrap">${s.job_ref || '—'}</td>
               <td>${s.project}</td>
               <td>${s.supplier}${claim ? '' : html` ${kindPill(s)}`}<small class="clip muted">${whatText(s)}</small></td>
               <td class="num nowrap"><b>${fmtRand(s.amount_cents)}</b></td>
@@ -227,18 +227,17 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
           <div class="stack-form wide slip-grid">
             ${
               type === 'card'
-                ? html`<label class="fld"><span>Card used</span>${
+                ? html`<label class="fld half"><span>Card used</span>${
                     cardChoices.length
                       ? html`<select name="card_last4" required>${cardChoices.length > 1 && !s ? html`<option value="">Choose the card you used</option>` : ''}${cardChoices.map((c) => html`<option value="${c}" ${s?.card_last4 === c ? raw('selected') : ''}>${cardText(c)}</option>`)}</select>`
                       : html`<input name="card_last4" required inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="Last 4 digits, e.g. 5040" value="${v('card_last4')}">`
                   }</label>`
                 : ''
             }
-            <label class="fld"><span>Date of transaction</span><input type="date" name="tx_date" value="${s ? s.tx_date : today}" max="${today}" min="${addDays(today, -BACK_DAYS)}" required></label>
+            <label class="fld${type === 'card' ? ' half' : ''}"><span>Date of transaction</span><input type="date" name="tx_date" value="${s ? s.tx_date : today}" max="${today}" min="${addDays(today, -BACK_DAYS)}" required></label>
             <label class="fld span" data-for="job"><span>Project name</span><span class="combo"><input name="project" required maxlength="200" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="project-menu" placeholder="Type part of the name, TALQ or PRJ number" value="${v('project')}"><div class="combo-menu" id="project-menu" role="listbox" hidden data-projects="${jsonForScript(projects)}"></div></span>
-              <small class="muted proj-hint">Pick a project from the list to fill in its TALQ number. A project that isn't listed can be typed in; then fill in the TALQ number yourself.</small></label>
-            <label class="fld" data-for="job"><span>TALQ / TS number</span><input name="job_ref" required maxlength="60" placeholder="e.g. TALQ 8518" value="${v('job_ref')}"></label>
-            <p class="muted fuel-job span" data-for="fuel-job" hidden>Fuel is not booked to a project: Project name and TALQ / TS number are saved as <b>Fuel</b>.</p>
+              <small class="muted proj-hint">Pick a project from the list. A project that isn't listed can be typed in.</small><input type="hidden" name="job_ref" value="${v('job_ref')}"></label>
+            <p class="muted fuel-job span" data-for="fuel-job" hidden>Fuel is not booked to a project: it is saved as <b>Fuel</b>.</p>
             <label class="fld"><span>Rand value incl. VAT</span><span class="money"><b>R</b><input name="amount" required inputmode="decimal" maxlength="20" placeholder="176.10" autocomplete="off" value="${s ? (s.amount_cents / 100).toFixed(2) : ''}"></span></label>
             <label class="fld"><span>Supplier</span><input name="supplier" required maxlength="200" placeholder="e.g. Main Electric Wholesalers" value="${v('supplier')}"></label>
           </div>
@@ -554,7 +553,7 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
               <h2>Details</h2>
               <div class="track-view slip-view">
                 <div><span>Project name</span><b>${s.project}</b></div>
-                <div><span>TALQ / TS number</span><b>${s.job_ref}</b></div>
+                <div><span>TALQ / TS number</span><b>${s.job_ref || '—'}</b></div>
                 <div><span>Supplier</span><b>${s.supplier}</b></div>
                 <div><span>Type</span>${kindPill(s)}</div>
                 ${s.kind === 'fuel'
@@ -603,6 +602,12 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
       keepIds = keep.map((f) => f.id);
       for (const f of keep) kept[f.kind]++;
     }
+    // The TALQ / TS number is hidden on the form: take it from the project picked (server side, so
+    // it can't be stale); a project typed in by hand keeps what the form had (empty for a new one).
+    if (String(b.kind ?? '') !== 'fuel') {
+      const talq = talqFor(await projectChoices(), b.project);
+      if (talq !== null) b.job_ref = talq;
+    }
     const r = cleanSlip(b, cards, todaySA(), kept);
     if ('errors' in r) throw new HttpError(400, r.errors[0], r.errors.length > 1 ? r.errors.slice(1) : undefined);
     return { input: r.slip, keepIds };
@@ -615,7 +620,7 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
       const { input } = await check(type, user.id, req.body, null);
       const s = await createSlip(input, user, type);
       const message = type === 'claim' ? emailNote(await emailClaim(s, 'new', logError), 'the manager') : '';
-      await audit(req, { action: `${T.audit}.create`, summary: `${user.name} added ${T.one} ${refOf(s)}: ${fmtRand(s.amount_cents)} at ${s.supplier} on ${s.tx_date}${s.card_last4 ? ` (card …${s.card_last4})` : ''}, ${s.job_ref}` });
+      await audit(req, { action: `${T.audit}.create`, summary: `${user.name} added ${T.one} ${refOf(s)}: ${fmtRand(s.amount_cents)} at ${s.supplier} on ${s.tx_date}${s.card_last4 ? ` (card …${s.card_last4})` : ''}, ${s.project}${s.job_ref ? ` · ${s.job_ref}` : ''}` });
       return { ok: true, id: s.id, reference: refOf(s), message };
     });
 

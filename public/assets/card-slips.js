@@ -42,7 +42,6 @@
     form.elements.odo.required = fuel;
     form.elements.items.required = !fuel;
     project.required = !fuel;
-    jobRef.required = !fuel;
     if (fuel) { project.value = FUEL; jobRef.value = FUEL; closeMenu(); }
     else if (wasFuel !== false) {
       if (project.value === FUEL) project.value = '';
@@ -109,14 +108,16 @@
     opts[active].scrollIntoView({ block: 'nearest' });
   }
   const hintText = hint.textContent;
-  let autoFilled = '';
+  // TALQ / TS number is a hidden field: it follows the picked project (the server checks it again).
+  // A project typed in by hand saves no TALQ; an edited slip keeps its own until the project changes.
+  const startProject = project.value, startRef = jobRef.value;
   function setProject(p) {
     if (p) {
-      if (p.job_ref && (!jobRef.value || jobRef.value === autoFilled)) { jobRef.value = p.job_ref; autoFilled = p.job_ref; }
-      hint.textContent = p.job_ref ? `${p.ref}: TALQ number filled in from the project.` : `${p.ref} has no TALQ number yet: fill it in.`;
+      jobRef.value = p.job_ref || '';
+      hint.textContent = `${p.ref} picked.`;
       hint.classList.add('ok');
     } else {
-      if (autoFilled && jobRef.value === autoFilled) { jobRef.value = ''; autoFilled = ''; }
+      jobRef.value = project.value === startProject ? startRef : '';
       hint.textContent = hintText; hint.classList.remove('ok');
     }
   }
