@@ -10,7 +10,7 @@ import { addDays, fmtDay, todaySA } from '../leave/model.js';
 import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
 import {
   BACK_DAYS, CHECKED_FILTERS, CLAIM_STATUSES, CLAIM_TONE, KINDS, MAX_CARDS, MAX_FILES_EACH, SORTS, STATUS_FILTERS, cancelClaim, cardText, cardUsers, cardsFromForm, cardsOf, cleanSlip,
-  createSlip, decideClaim, deleteSlip, editable, emailClaim, excelName, fmtRand, getFile, getSlip, listSlips, markPaid, projectChoices, talqFor, readFilter, refOf, setChecked, setHolder,
+  createSlip, decideClaim, deleteSlip, editable, emailClaim, excelName, fmtRand, getFile, getSlip, listSlips, markPaid, projectChoices, randRing, talqFor, readFilter, refOf, setChecked, setHolder,
   slipFiles, slipsWorkbook, staffWithCards, updateSlip, type RecordType, type SlipFile, type SlipFilter, type SlipRow, type SortKey,
 } from '../card-slips/model.js';
 
@@ -59,7 +59,6 @@ export const statePill = (s: SlipRow) =>
       : html`<span class="pill wait">Not checked</span>`;
 const whatText = (s: SlipRow) => (s.kind === 'fuel' ? `${s.vehicle}${s.odo !== null ? ` · ODO ${s.odo.toLocaleString('en-ZA')} km` : ''}` : s.items);
 const monthNameOf = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString('en-ZA', { month: 'long', timeZone: 'UTC' });
-const randShort = (cents: number) => fmtRand(cents).replace('R ', 'R').replace(/\.\d\d$/, '');
 const changedText = (s: SlipRow) => `Submitted ${fmtDateTime(s.created_at)}${s.updated_at.getTime() - s.created_at.getTime() > 5000 ? `, last changed ${fmtDateTime(s.updated_at)}` : ''}.`;
 
 const notFound = (reply: FastifyReply) => reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/portal">Employee portal</a></p>');
@@ -138,7 +137,7 @@ export async function portalBoxes(user: SessionUser, holder: boolean): Promise<R
         <div class="pdrop-b">
         <div class="stats">
           ${statCard({ value: c.card_month, label: 'Slips', sub: `transactions in ${monthNameOf(month)}`, part: c.card_month, whole: Math.max(c.card_month, 1), tone: c.card_month ? 'green' : 'grey' })}
-          ${statCard({ value: randShort(Number(c.card_month_sum)), label: 'Spent', sub: `on the company card in ${monthNameOf(month)}`, part: 1, whole: 1, tone: 'grey' })}
+          ${statCard({ value: randRing(Number(c.card_month_sum)), label: 'Spent', sub: `${fmtRand(Number(c.card_month_sum))} on the company card in ${monthNameOf(month)}`, part: 1, whole: 1, tone: 'grey' })}
           ${statCard({ value: c.unchecked, label: 'Not checked yet', sub: c.unchecked ? 'you can still edit these' : 'all checked by the manager', part: c.unchecked, whole: Math.max(c.cards, 1), tone: c.unchecked ? 'amber' : 'grey' })}
         </div>
         ${slipTable('card', cards, { showEmployee: false, empty: holder ? html`No slips yet. <a href="${TYPES.card.newPath}">Add a slip</a>` : 'No slips.' })}
@@ -154,7 +153,7 @@ export async function portalBoxes(user: SessionUser, holder: boolean): Promise<R
       <div class="stats">
         ${statCard({ value: c.review, label: 'In review', sub: c.review ? `${fmtRand(Number(c.review_sum))} waiting for the manager` : 'nothing waiting', part: c.review, whole: Math.max(c.review, 1), tone: c.review ? 'amber' : 'grey' })}
         ${statCard({ value: c.to_pay, label: 'To be paid', sub: c.to_pay ? `${fmtRand(Number(c.to_pay_sum))} approved, not paid yet` : 'nothing owed to you', part: c.to_pay, whole: Math.max(c.to_pay, 1), tone: c.to_pay ? 'green' : 'grey' })}
-        ${statCard({ value: randShort(Number(c.paid_year)), label: 'Paid back', sub: `in ${year}`, part: 1, whole: 1, tone: Number(c.paid_year) ? 'green' : 'grey' })}
+        ${statCard({ value: randRing(Number(c.paid_year)), label: 'Paid back', sub: `${fmtRand(Number(c.paid_year))} in ${year}`, part: 1, whole: 1, tone: Number(c.paid_year) ? 'green' : 'grey' })}
       </div>
       ${slipTable('claim', claims, { showEmployee: false, empty: html`No claims yet. <a href="${TYPES.claim.newPath}">Claim back money you spent</a>` })}
       ${more(c.claims, claims.length, TYPES.claim.own)}
@@ -337,13 +336,13 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
         type === 'card'
           ? html`
             ${statCard({ value: c.month_n, label: 'Slips', sub: `everyone, transactions in ${mn}`, part: c.month_n, whole: Math.max(c.month_n, 1), tone: c.month_n ? 'green' : 'grey' })}
-            ${statCard({ value: randShort(Number(c.month_sum)), label: 'Spent', sub: `in ${mn}, incl. VAT`, part: 1, whole: 1, tone: 'grey' })}
+            ${statCard({ value: randRing(Number(c.month_sum)), label: 'Spent', sub: `${fmtRand(Number(c.month_sum))} in ${mn}, incl. VAT`, part: 1, whole: 1, tone: 'grey' })}
             ${statCard({ value: c.unchecked, label: 'Not checked', sub: 'tick them off against the statement', part: c.unchecked, whole: Math.max(c.unchecked, 1), tone: c.unchecked ? 'amber' : 'grey' })}
             ${statCard({ value: c.holders, label: 'Card holders', sub: 'employees with a company card', part: c.holders, whole: Math.max(c.holders, 1), tone: 'grey' })}`
           : html`
             ${statCard({ value: c.review, label: 'In review', sub: c.review ? `${fmtRand(Number(c.review_sum))} waiting for you` : 'nothing waiting', part: c.review, whole: Math.max(c.review, 1), tone: c.review ? 'amber' : 'grey' })}
             ${statCard({ value: c.to_pay, label: 'To pay', sub: c.to_pay ? `${fmtRand(Number(c.to_pay_sum))} approved, not paid yet` : 'nothing owed', part: c.to_pay, whole: Math.max(c.to_pay, 1), tone: c.to_pay ? 'green' : 'grey' })}
-            ${statCard({ value: randShort(Number(c.paid_month)), label: 'Paid', sub: `paid back in ${mn}`, part: 1, whole: 1, tone: 'grey' })}
+            ${statCard({ value: randRing(Number(c.paid_month)), label: 'Paid', sub: `${fmtRand(Number(c.paid_month))} paid back in ${mn}`, part: 1, whole: 1, tone: 'grey' })}
             ${statCard({ value: c.month_n, label: 'Claims', sub: `transactions in ${mn}`, part: c.month_n, whole: Math.max(c.month_n, 1), tone: 'grey' })}`;
       const noun = type === 'claim' ? (total === 1 ? 'claim' : 'claims') : total === 1 ? 'slip' : 'slips';
       const body = html`

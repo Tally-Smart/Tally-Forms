@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addDays, todaySA } from '../src/leave/model.js';
-import { cleanSlip, filterSql, fmtRand, parseCards, parseRand, readFilter, reference, sniffFile, talqFor } from '../src/card-slips/model.js';
+import { cleanSlip, filterSql, fmtRand, parseCards, parseRand, readFilter, reference, sniffFile, talqFor, randRing } from '../src/card-slips/model.js';
 
 const today = todaySA();
 const JPEG = `data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(40)]).toString('base64')}`;
@@ -123,4 +123,15 @@ test('TALQ / TS number is optional and comes from the picked project (v0.1.88)',
   assert.equal(talqFor(list, 'No ref yet'), '');
   assert.equal(talqFor(list, 'Something else'), null);
   assert.equal(talqFor(list, ''), null);
+});
+
+test('randRing: short Rand amounts that fit a stat ring (v0.1.107)', () => {
+  assert.equal(randRing(0), 'R0');
+  assert.equal(randRing(95_049), 'R950');
+  assert.equal(randRing(950_000), 'R9.5k');
+  assert.equal(randRing(2_596_640), 'R26k');
+  assert.equal(randRing(99_960_000), 'R1m');
+  assert.equal(randRing(996_000), 'R10k');
+  assert.equal(randRing(123_456_789), 'R1.2m');
+  for (const c of [0, 99_999, 2_596_640, 50_000_000, 123_456_789]) assert.ok(randRing(c).length <= 5, randRing(c));
 });

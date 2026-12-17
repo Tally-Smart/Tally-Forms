@@ -90,6 +90,16 @@ export interface NewFile {
 // ------------------------------------------------------------------ formatting
 
 /** "R 1 176.10" (South African style, space between thousands). */
+/** Short Rand amount that fits inside a stat ring: R950, R9.5k, R26k, R1.2m (full amount goes in the label). */
+export function randRing(cents: number): string {
+  const r = Math.round(Math.abs(cents) / 100);
+  const neg = cents < 0 && r > 0 ? '-' : '';
+  const one = (n: number) => (n < 10 ? String(Math.round(n * 10) / 10) : String(Math.round(n)));
+  if (r < 1000) return `${neg}R${r}`;
+  if (r < 999_500) return `${neg}R${one(r / 1000)}k`;
+  return `${neg}R${one(r / 1_000_000)}m`;
+}
+
 export function fmtRand(cents: number): string {
   const neg = cents < 0;
   const c = Math.abs(Math.round(cents));
