@@ -91,6 +91,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.80': 'Sign-off & Handover: Add work days (pick days on a calendar, times for each day, total hours)',
   'v0.1.81': 'Employee portal "News of the week" card is now just "News"',
   'v0.1.82': 'Refresh button on the top bar, after the Settings gear (reloads the page, handy in the installed app)',
+  'v0.1.83': 'Projects tab split into two sub-tabs: Projects and Small jobs (only the ones you are on)',
 };
 
 /** The changelog line for one release, or '' when none was written. */
