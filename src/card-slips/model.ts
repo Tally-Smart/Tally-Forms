@@ -209,9 +209,10 @@ export function cleanSlip(body: unknown, cards: string[] | 'claim', today = toda
   else if (date < addDays(today, -BACK_DAYS)) errors.push('The transaction is more than a year ago');
   // Fuel is not booked to a job: project and TALQ / TS number are both "Fuel" (Jandre, v0.1.53).
   const isFuel = String(b.kind ?? '') === 'fuel';
+  // TALQ / TS number is not asked on the form any more: it comes from the picked project, and is
+  // left empty for a project typed in by hand (Jandre, v0.1.88).
   const job = isFuel ? FUEL_JOB : text(b.job_ref, 60);
-  if (job.length < 2) errors.push('Give the TALQ / TS number');
-  else if (job.length > 60) errors.push('The TALQ / TS number is too long');
+  if (job.length > 60) errors.push('The TALQ / TS number is too long');
   const project = isFuel ? FUEL_JOB : text(b.project, 200);
   if (project.length < 2) errors.push('Give the project name');
   else if (project.length > 200) errors.push('The project name is too long');
@@ -579,7 +580,7 @@ export function claimMail(c: SlipRow, kind: ClaimMailKind, link: string) {
     ['Employee', c.employee_name],
     ['Amount incl. VAT', fmtRand(c.amount_cents)],
     ['Date of transaction', c.tx_date],
-    ['Project / TALQ', `${c.project} · ${c.job_ref}`],
+    ['Project / TALQ', c.job_ref ? `${c.project} · ${c.job_ref}` : c.project],
     ['Supplier', c.supplier],
     [c.kind === 'fuel' ? 'Fuel' : 'Items', c.kind === 'fuel' ? `${c.vehicle}${c.odo !== null ? `, ODO ${c.odo} km` : ''}` : c.items],
   ];
@@ -611,6 +612,14 @@ export async function emailClaim(c: SlipRow, kind: ClaimMailKind, log: (e: unkno
     log(e, `Claim email (${kind}) for ${refOf(c)} failed`);
     return 'failed';
   }
+}
+
+/** TALQ / job number of the open project or small job with exactly this name ('' when none matches). */
+export function talqFor(projects: { name: string; job_ref: string }[], name: unknown): string | null {
+  const want = String(name ?? '').trim().toLowerCase();
+  if (!want) return null;
+  const p = projects.find((x) => x.name.trim().toLowerCase() === want);
+  return p ? p.job_ref || '' : null;
 }
 
 /** Active projects and small jobs for the type-ahead on the slip / claim form (name + TALQ / job number). */

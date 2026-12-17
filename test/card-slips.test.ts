@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addDays, todaySA } from '../src/leave/model.js';
-import { cleanSlip, filterSql, fmtRand, parseCards, parseRand, readFilter, reference, sniffFile } from '../src/card-slips/model.js';
+import { cleanSlip, filterSql, fmtRand, parseCards, parseRand, readFilter, reference, sniffFile, talqFor } from '../src/card-slips/model.js';
 
 const today = todaySA();
 const JPEG = `data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(40)]).toString('base64')}`;
@@ -112,4 +112,15 @@ test('fuel slips and claims book project and TALQ as "Fuel"', () => {
   if ('slip' in c) assert.equal(c.slip.project, 'Fuel'); else assert.fail(JSON.stringify(c));
   const n = cleanSlip({ ...base, kind: 'other', project: '', job_ref: '' }, ['5040']);
   assert.ok('errors' in n || !('slip' in n), 'a normal transaction still needs project + TALQ');
+});
+
+test('TALQ / TS number is optional and comes from the picked project (v0.1.88)', () => {
+  const r = cleanSlip({ ...base, kind: 'other', project: 'Hand typed job', job_ref: '' }, ['5040']);
+  assert.ok('slip' in r, JSON.stringify(r));
+  if ('slip' in r) assert.equal(r.slip.job_ref, '');
+  const list = [{ name: '155 West Access Control', job_ref: 'TALQ8339' }, { name: 'No ref yet', job_ref: '' }];
+  assert.equal(talqFor(list, ' 155 west access control '), 'TALQ8339');
+  assert.equal(talqFor(list, 'No ref yet'), '');
+  assert.equal(talqFor(list, 'Something else'), null);
+  assert.equal(talqFor(list, ''), null);
 });
