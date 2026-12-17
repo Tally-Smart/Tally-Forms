@@ -4,13 +4,13 @@ import { query } from '../db.js';
 import { audit } from '../lib/audit.js';
 import type { z } from 'zod';
 import { HttpError } from '../lib/errors.js';
-import { html, raw } from '../lib/html.js';
+import { html, jsonForScript, raw } from '../lib/html.js';
 import { renderPdf } from '../lib/pdf.js';
 import { leaveDocumentHtml, leavePdfName } from '../leave/document.js';
 import { publicHolidays } from '../leave/holidays.js';
 import { NO_BALANCE, fmtDays, leaveBalances } from '../employees/model.js';
 import {
-  BALANCE_TYPES, EDITABLE, LEAVE_EXCEL_NAME, NOTICE_DAYS, STATUSES, STATUS_TONE, TYPES, cancelLeave, changesText, createLeave, listManagers, joinNames, managersLabel, editLeave, datesText, daysText, decide, decisionSchema,
+  ADDED_NOTE, BALANCE_TYPES, EDITABLE, leaveEmployee, leaveEmployees, LEAVE_EXCEL_NAME, NOTICE_DAYS, STATUSES, STATUS_TONE, TYPES, cancelLeave, changesText, createLeave, listManagers, joinNames, managersLabel, editLeave, datesText, daysText, decide, decisionSchema,
   emailLeave, fmtDay, managerEditLeave, managerEditSchema, getLeave, isoOf, leaveEvents, leaveWorkbook, newLeaveSchema, reference, todaySA, workingDays, type LeaveMailKind, type LeaveRow, type LeaveStatus, type LeaveType,
 } from '../leave/model.js';
 import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
@@ -119,7 +119,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
     const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
     const qs = (o: Record<string, string>) => `?${new URLSearchParams({ view, type, q, ...o })}`;
     const body = html`
-      <div class="toolbar"><a class="btn btn-ghost" href="/admin/manager">← Manager portal</a></div>
+      <div class="toolbar"><a class="btn btn-ghost" href="/admin/manager">← Manager portal</a><a class="btn btn-primary" href="/admin/leave/add" title="Add leave for an employee who can't use the portal themselves">${icon('plus')}Add Leave Request</a></div>
       <div class="stats">
         ${statCard({ value: c.in_review, label: 'In review', sub: c.in_review ? 'waiting for you' : 'nothing waiting', part: c.in_review, whole: Math.max(c.total, 1), tone: c.in_review ? 'amber' : 'grey' })}
         ${statCard({ value: c.away_today, label: 'On leave today', sub: c.away_today === 1 ? 'person, accepted leave' : 'people, accepted leave', part: c.away_today, whole: Math.max(c.away_today, 1), tone: 'grey' })}
@@ -127,7 +127,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
         ${statCard({ value: c.days_year, label: 'Days accepted', sub: `everyone, in ${year}`, part: c.days_year, whole: Math.max(c.days_year, 1), tone: 'green' })}
       </div>
       <p class="hint">Everyone's leave requests. Only managers see this page: open a request to accept or deny it, and the employee is emailed.
-        Nobody applies here: everyone, you too, applies and sees their own requests in the <a href="/admin/portal">Employee portal</a>. Days count weekdays, less public holidays.</p>
+        Everyone, you too, applies and sees their own requests in the <a href="/admin/portal">Employee portal</a>; use Add Leave Request only for someone who can't. Days count weekdays, less public holidays.</p>
       <div class="tabs">${(Object.keys(VIEWS) as View[]).map(
         (v) => html`<a href="${qs({ view: v, page: '1' })}" class="${v === view ? 'on' : ''}">${VIEWS[v].label}<i>${viewCount[v]}</i></a>`,
       )}</div>
@@ -168,45 +168,54 @@ export default async function leaveRoutes(app: FastifyInstance) {
 
   /** The leave form: blank for a new request, or filled in with one of the employee's own requests to edit. */
   /** asManager: the manager corrects someone's request (no signature; status kept; the employee is emailed). */
-  async function leaveForm(user: SessionUser, l: LeaveRow | null, asManager = false) {
+  /** employees: a Manager or Portal Admin adds a request for one of these employees and signs on their behalf. */
+  async function leaveForm(user: SessionUser, l: LeaveRow | null, asManager = false, employees: Awaited<ReturnType<typeof leaveEmployees>> | null = null) {
+    const adding = !l && !!employees;
     const today = todaySA();
     const y = Number(today.slice(0, 4));
     const holidays = [y - 1, y, y + 1, y + 2].flatMap((yr) => publicHolidays(yr));
     const mgr = joinNames((await listManagers('leave')).map((m) => m.name), 'the manager');
     const v = l ? { type: l.leave_type, start: isoOf(l.start_date), end: isoOf(l.end_date), reason: l.reason } : { type: '', start: '', end: '', reason: '' };
-    const back = l ? `/admin/leave/${l.id}` : '/admin/portal';
+    const back = l ? `/admin/leave/${l.id}` : adding ? '/admin/leave' : '/admin/portal';
     const first = l ? l.employee_name.split(' ')[0] : '';
-    const banner = !l
+    const banner = adding
+      ? html`<p class="hint">For an employee who can't use the portal. Pick them below and fill in the leave for them; you sign on their behalf.
+          It is saved under their name and shows in their Employee portal, with History saying you added it.</p>`
+      : !l
       ? ''
       : asManager
         ? html`<p class="hint">Correct ${l.employee_name}'s request, for example a wrong date. It stays <b>${STATUSES[l.status].toLowerCase()}</b>, the days are counted again, ${first} is emailed and History shows what you changed.${l.status === 'accepted' ? ' Leave days left follows the new number of days.' : ''}</p>`
         : l.status !== 'in_review'
           ? html`<p class="warn-text">This request is <b>${STATUSES[l.status].toLowerCase()}</b>. When you save your changes it goes back to <b>In review</b> and ${mgr.includes(' and ') ? `one of ${mgr}` : mgr} must ${l.status === 'accepted' ? 'accept it again' : 'decide on it again'}.${l.status === 'accepted' ? ' Until then it does not count as accepted leave.' : ''}</p>`
           : '';
-    const api = !l ? '/api/admin/leave' : asManager ? `/api/admin/leave/${l.id}/manager-edit` : `/api/admin/leave/${l.id}/edit`;
+    const api = adding ? '/api/admin/leave/add' : !l ? '/api/admin/leave' : asManager ? `/api/admin/leave/${l.id}/manager-edit` : `/api/admin/leave/${l.id}/edit`;
     return html`
-      <div class="toolbar"><a class="btn btn-ghost" href="${back}">← ${l ? reference(l.number) : 'Employee portal'}</a></div>
+      <div class="toolbar"><a class="btn btn-ghost" href="${back}">← ${l ? reference(l.number) : adding ? 'Leave requests' : 'Employee portal'}</a></div>
       ${banner}
-      <form class="leave-form" data-api="${api}" data-custom data-today="${today}" data-notice="${NOTICE_DAYS}" data-holidays="${JSON.stringify(holidays)}" data-done="/admin/leave/{id}"${l ? raw(asManager ? ' data-edit data-manager' : ' data-edit') : ''}>
+      <form class="leave-form" data-api="${api}" data-custom data-today="${today}" data-notice="${NOTICE_DAYS}" data-holidays="${JSON.stringify(holidays)}" data-done="/admin/leave/{id}"${l ? raw(asManager ? ' data-edit data-manager' : ' data-edit') : adding ? raw(' data-add') : ''}>
         <section class="card">
           <h2>Leave information</h2>
           <div class="stack-form wide">
             ${asManager && l ? html`<label class="fld"><span>Employee name</span><input value="${l.employee_name}" readonly tabindex="-1" class="ro"></label>` : ''}
+            ${adding
+              ? html`<div class="fld"><span>Employee</span><span class="combo"><input class="emp-search" required maxlength="200" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="lv-emp-menu" placeholder="Type part of the employee's name"><div class="combo-menu" id="lv-emp-menu" role="listbox" hidden data-employees="${jsonForScript(employees!.map((e) => ({ id: e.id, name: e.name, sub: [e.job_title, e.email].filter(Boolean).join(' · ') })))}"></div></span>
+                  <input type="hidden" name="user_id"><small class="muted emp-hint">Pick from the list. ${employees!.length} ${employees!.length === 1 ? 'employee' : 'employees'} (service providers are not listed).</small></div>`
+              : ''}
             <div class="fld"><span>Type of absence requested</span>
               <div class="leave-types">${(Object.keys(TYPES) as LeaveType[]).map(
                 (t) => html`<label class="ltype"><input type="radio" name="leave_type" value="${t}" required${t === v.type ? raw(' checked') : ''}><span>${TYPES[t]}${t === 'other' ? '*' : ''}</span></label>`,
               )}</div></div>
             <div class="row2">
-              <label class="fld"><span>First day of leave</span><input type="date" name="start_date" value="${v.start}" required><small class="muted">The first day you are on leave.</small></label>
-              <label class="fld"><span>Last day of leave</span><input type="date" name="end_date" value="${v.end}" required><small class="muted">The last day you are on leave. For one day, pick the same date.</small></label>
+              <label class="fld"><span>First day of leave</span><input type="date" name="start_date" value="${v.start}" required><small class="muted">The first day ${adding ? 'they are' : 'you are'} on leave.</small></label>
+              <label class="fld"><span>Last day of leave</span><input type="date" name="end_date" value="${v.end}" required><small class="muted">The last day ${adding ? 'they are' : 'you are'} on leave. For one day, pick the same date.</small></label>
             </div>
             <div class="fld"><span>No. of days</span><div class="days-out" aria-live="polite"><b data-days>—</b> <small class="muted off-out"></small></div>
               <small class="muted">Counted automatically: the working days from the first to the last day of leave, both included (Monday to Friday, less South African public holidays).</small>
               <small class="muted hol-out" hidden></small></div>
-            <p class="warn-text notice-warn" hidden>Leave other than sick leave must be asked for at least ${NOTICE_DAYS} days before the first day. You can still apply, but ${mgr} will see it was short notice.</p>
+            ${adding ? '' : html`<p class="warn-text notice-warn" hidden>Leave other than sick leave must be asked for at least ${NOTICE_DAYS} days before the first day. You can still apply, but ${mgr} will see it was short notice.</p>`}
             <label class="fld"><span>Reason for absence<b class="reason-req" hidden> (required for Other)</b></span><textarea name="reason" rows="4" maxlength="3000" placeholder="Optional, except for Other">${v.reason}</textarea></label>
           </div>
-          <p class="hint"><i>You must submit requests for absences, other than sick leave, two days prior to the first day you will be absent.</i></p>
+          ${adding ? '' : html`<p class="hint"><i>You must submit requests for absences, other than sick leave, two days prior to the first day you will be absent.</i></p>`}
         </section>
         ${asManager && l
           ? html`<section class="card">
@@ -215,16 +224,22 @@ export default async function leaveRoutes(app: FastifyInstance) {
               <p class="muted">${first}'s signature stays as it was. The note goes in the email and in History.</p>
             </section>`
           : html`<section class="card">
-          <h2>Employee signature</h2>
-          ${l ? html`<p class="muted">Please sign again to confirm the changed request.</p>` : ''}
+          <h2>${adding ? 'Your signature, on behalf of the employee' : 'Employee signature'}</h2>
+          ${l ? html`<p class="muted">Please sign again to confirm the changed request.</p>` : adding ? html`<p class="muted">The PDF and the request show it was signed by ${user.name} on the employee's behalf.</p>` : ''}
           <div class="lsig" data-name="signature">
             <div class="lsig-tools"><div class="seg"><button type="button" class="on" data-m="draw">Draw</button><button type="button" data-m="type">Type</button></div><button type="button" class="btn btn-ghost btn-sm lsig-clear">Clear</button></div>
-            <div class="lsig-pad"><canvas aria-label="Signature drawing area"></canvas><input class="lsig-typed" type="text" maxlength="120" placeholder="Type your full name" aria-label="Typed signature"><span class="lsig-ph">Sign here with your finger, stylus or mouse</span><span class="lsig-line"></span></div>
+            <div class="lsig-pad"><canvas aria-label="Signature drawing area"></canvas><input class="lsig-typed" type="text" maxlength="120" placeholder="${adding ? 'Type your own full name' : 'Type your full name'}" aria-label="Typed signature"><span class="lsig-ph">Sign here with your finger, stylus or mouse</span><span class="lsig-line"></span></div>
           </div>
           <p class="muted">Date: <b>${fmtDay(today)}</b></p>
         </section>`}
+        ${adding
+          ? html`<section class="card">
+              <h2>Decision</h2>
+              <label class="tk-np-check"><input type="checkbox" name="accept_now"><span>Accept it straight away<small class="muted">The employee is emailed that it was accepted. Leave it unticked to accept or deny it later, like any other request.</small></span></label>
+            </section>`
+          : ''}
         <p class="form-msg"></p>
-        <div class="review-actions"><a class="btn btn-ghost" href="${back}">Cancel</a><button class="btn btn-primary" type="submit">${asManager ? `Save correction and email ${first}` : l ? 'Save changes and send for approval' : 'Submit leave request'}</button></div>
+        <div class="review-actions"><a class="btn btn-ghost" href="${back}">Cancel</a><button class="btn btn-primary" type="submit">${asManager ? `Save correction and email ${first}` : l ? 'Save changes and send for approval' : adding ? 'Add leave request' : 'Submit leave request'}</button></div>
       </form>`;
   }
 
@@ -236,6 +251,15 @@ export default async function leaveRoutes(app: FastifyInstance) {
     if (!l) return reply.status(404).type('text/html; charset=utf-8').send('<h1>Not found</h1><p><a href="/admin/leave">Leave requests</a></p>');
     if (l.status === 'cancelled') return reply.redirect(`/admin/leave/${l.id}`);
     return sendPage(reply, adminPage({ title: `Correct ${reference(l.number)} · ${l.employee_name}`, kicker: 'Leave requests', active: 'manager', user, body: await leaveForm(user, l, true), scripts: SCRIPTS }));
+  });
+
+  // A Manager or Portal Admin adds leave for an employee who can't use the portal (Jandre, 17 Dec 2026).
+  app.get('/admin/leave/add', async (req, reply) => {
+    const user = staffPageUser(req, reply);
+    if (!user) return;
+    if (!can(user, 'leave')) return reply.redirect('/admin/portal/leave/new');
+    const body = await leaveForm(user, null, false, await leaveEmployees());
+    return sendPage(reply, adminPage({ title: 'Add leave request', kicker: 'Leave requests', active: 'manager', user, body, scripts: SCRIPTS }));
   });
 
   app.get('/admin/portal/leave/new', async (req, reply) => {
@@ -315,7 +339,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
       <div class="sugg-cols">
         <div>
           <div class="info">
-            <div><span>Employee</span><b>${l.employee_name}</b><small>${l.employee_email}</small></div>
+            <div><span>Employee</span><b>${l.employee_name}</b><small>${l.employee_email}</small>${l.added_by_name ? html`<small class="muted">Added by ${l.added_by_name}</small>` : ''}</div>
             <div><span>Type</span><b>${TYPES[l.leave_type]}</b></div>
             <div><span>Days</span><b>${daysText(l.days)}</b>${l.short_notice ? html`<small>${shortFlag(l)}</small>` : ''}${can(user, 'leave') ? html`<small>${bal.left === null ? html`Leave days left not set (<a href="/admin/employees">Employees</a>)` : html`${fmtDays(bal.left)} leave days left${counts && l.status === 'in_review' ? `, ${fmtDays(bal.left - net)} if accepted` : ''} (<a href="/admin/employees">Employees</a>)`}</small>` : ''}</div>
           </div>
@@ -330,9 +354,9 @@ export default async function leaveRoutes(app: FastifyInstance) {
             </dl>
           </section>
           <section class="card">
-            <h2>Employee signature</h2>
+            <h2>${l.added_by_name ? 'Signature, on behalf of the employee' : 'Employee signature'}</h2>
             <div class="sig-view">${sig}</div>
-            <p class="muted">Signed by ${l.employee_name} on ${fmtDay(l.created_at)}</p>
+            <p class="muted">${l.added_by_name ? `Signed by ${l.added_by_name} on behalf of ${l.employee_name}` : `Signed by ${l.employee_name}`} on ${fmtDay(l.created_at)}</p>
           </section>
         </div>
         <aside>
@@ -343,7 +367,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
           <section class="card">
             <h2>History</h2>
             <ol class="history">${events.map(
-              (e) => html`<li><span class="dot tone-${STATUS_TONE[e.status] || 'grey'}"></span><div><b>${e.user_name === 'System' ? 'Updated' : e.status === 'in_review' ? (e.note.startsWith('Changed:') ? 'Edited' : 'Applied') : e.note.startsWith('Changed by the manager') ? 'Corrected by the manager' : STATUSES[e.status]}</b> <small class="muted">${e.user_name} · ${fmtDateTime(e.at)}</small>
+              (e) => html`<li><span class="dot tone-${STATUS_TONE[e.status] || 'grey'}"></span><div><b>${e.user_name === 'System' ? 'Updated' : e.status === 'in_review' ? (e.note.startsWith('Changed:') ? 'Edited' : e.note.startsWith(ADDED_NOTE) ? 'Added for the employee' : 'Applied') : e.note.startsWith('Changed by the manager') ? 'Corrected by the manager' : STATUSES[e.status]}</b> <small class="muted">${e.user_name} · ${fmtDateTime(e.at)}</small>
                 ${e.note && e.note !== 'Applied' ? html`<small class="h-note pre">${e.note}</small>` : ''}</div></li>`,
             )}</ol>
           </section>
@@ -377,6 +401,24 @@ export default async function leaveRoutes(app: FastifyInstance) {
       summary: `${user.name} applied for ${TYPES[l.leave_type].toLowerCase()} leave ${reference(l.number)}: ${datesText(l)} (${daysText(l.days)})${l.short_notice ? ', short notice' : ''}. Manager email: ${mail}`,
     });
     return { ok: true, id: l.id, reference: reference(l.number), email: mail, message: emailNote(mail, managersLabel(managers, 'manager')) };
+  });
+
+  app.post('/api/admin/leave/add', async (req) => {
+    const user = requireCard(req, 'leave');
+    const raw = (req.body ?? {}) as { user_id?: unknown; accept_now?: unknown };
+    const emp = await leaveEmployee(String(raw.user_id ?? ''));
+    if (!emp) throw new HttpError(400, 'Pick the employee from the list');
+    const body = check(newLeaveSchema, req.body);
+    let l = await createLeave(body, emp, { name: user.name });
+    const acceptNow = raw.accept_now === true;
+    if (acceptNow) l = await decide(l, { status: 'accepted', note: '' }, user.name);
+    const mail = await notify(l, acceptNow ? 'decided' : 'new');
+    const managers = await listManagers('leave');
+    await audit(req, {
+      action: 'leave.add',
+      summary: `${user.name} added ${TYPES[l.leave_type].toLowerCase()} leave ${reference(l.number)} for ${emp.name}: ${datesText(l)} (${daysText(l.days)})${acceptNow ? ', accepted straight away' : ''}. ${acceptNow ? 'Employee' : 'Manager'} email: ${mail}`,
+    });
+    return { ok: true, id: l.id, reference: reference(l.number), email: mail, message: emailNote(mail, acceptNow ? emp.name : managersLabel(managers, 'manager')) };
   });
 
   app.post<{ Params: { id: string } }>('/api/admin/leave/:id/edit', async (req) => {

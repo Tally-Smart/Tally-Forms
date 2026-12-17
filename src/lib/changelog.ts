@@ -126,6 +126,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.115': 'Callouts: red count on the Callouts tab, phone notifications for new callouts and any change (subcontractors too), same statuses as Tasks with Remind me (Scheduled removed), notification settings on the Settings tab',
   'v0.1.116': 'Subcontractor role renamed to Service Provider everywhere (tabs, pages, labels, messages); old addresses redirect',
   'v0.1.117': 'Service Provider login: tabs Service Provider portal, Submissions (only their own, every form), Callouts, My projects, Forms & Links; name picker in the Technician/Trainer boxes (public links too)',
+  'v0.1.118': 'Leave requests: Add Leave Request button so the Manager and Portal Admins can add leave for an employee who can’t use the portal (search to pick the employee, sign on their behalf, optionally accept straight away)',
 };
 
 /** The changelog line for one release, or '' when none was written. */

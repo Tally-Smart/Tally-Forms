@@ -192,6 +192,8 @@ export interface LeaveRow {
   manager_note: string;
   decided_by_name: string;
   decided_at: Date | null;
+  /** Manager or Portal Admin who added the request for the employee and signed on their behalf; '' if the employee applied. */
+  added_by_name: string;
   created_at: Date;
   updated_at: Date;
 }
@@ -212,24 +214,50 @@ export async function leaveEvents(id: string): Promise<LeaveEvent[]> {
   return (await query<LeaveEvent>('SELECT at, user_name, status, note FROM leave_events WHERE leave_id = $1 ORDER BY at, id', [id])).rows;
 }
 
-export async function createLeave(input: z.infer<typeof newLeaveSchema>, user: { id: string; name: string; email: string }): Promise<LeaveRow> {
+/**
+ * A new leave request, In review. addedBy: a Manager or Portal Admin adds it for an employee who can't use the
+ * portal (Jandre, 17 Dec 2026); they sign on the employee's behalf and History says so. Short notice is not flagged
+ * then: the employee may well have told the manager in time.
+ */
+export async function createLeave(
+  input: z.infer<typeof newLeaveSchema>,
+  user: { id: string; name: string; email: string },
+  addedBy?: { name: string },
+): Promise<LeaveRow> {
   const sig = cleanSignature(input.signature) as Signature;
   const days = leaveDays(input.start_date, input.end_date).days;
   const off = workingSpan(input.start_date, input.end_date)!;
-  const short = isShortNotice(input.leave_type, input.start_date);
+  const short = addedBy ? false : isShortNotice(input.leave_type, input.start_date);
   return tx(async (c) => {
     const row = (
       await c.query<LeaveRow>(
-        `INSERT INTO leave_requests (user_id, employee_name, employee_email, leave_type, start_date, end_date, date_rule, off_start, off_end, days, reason, signature, short_notice)
-         VALUES ($1, $2, $3, $4, $5, $6, 'inclusive', $7, $8, $9, $10, $11, $12) RETURNING *`,
-        [user.id, user.name, user.email, input.leave_type, input.start_date, input.end_date, off.from, off.to, days, input.reason, JSON.stringify(sig), short],
+        `INSERT INTO leave_requests (user_id, employee_name, employee_email, leave_type, start_date, end_date, date_rule, off_start, off_end, days, reason, signature, short_notice, added_by_name)
+         VALUES ($1, $2, $3, $4, $5, $6, 'inclusive', $7, $8, $9, $10, $11, $12, $13) RETURNING *`,
+        [user.id, user.name, user.email, input.leave_type, input.start_date, input.end_date, off.from, off.to, days, input.reason, JSON.stringify(sig), short, addedBy?.name ?? ''],
       )
     ).rows[0];
     await c.query(`INSERT INTO leave_events (leave_id, user_name, status, note) VALUES ($1, $2, 'in_review', $3)`, [
-      row.id, user.name, short ? `Applied with less than ${NOTICE_DAYS} days' notice` : 'Applied',
+      row.id,
+      addedBy ? addedBy.name : user.name,
+      addedBy ? `${ADDED_NOTE} ${addedBy.name} for ${user.name}, signed on their behalf` : short ? `Applied with less than ${NOTICE_DAYS} days' notice` : 'Applied',
     ]);
     return row;
   });
+}
+
+/** How History marks a request a manager added for the employee. */
+export const ADDED_NOTE = 'Added by';
+
+/** Employees a manager can add leave for: active portal users (not subcontractors / technicians). */
+export async function leaveEmployees(): Promise<{ id: string; name: string; email: string; job_title: string }[]> {
+  return (await query<{ id: string; name: string; email: string; job_title: string }>(
+    `SELECT id, name, email, job_title FROM users WHERE active AND role = 'user' ORDER BY lower(name)`,
+  )).rows;
+}
+
+export async function leaveEmployee(id: string): Promise<{ id: string; name: string; email: string } | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  return one<{ id: string; name: string; email: string }>(`SELECT id, name, email FROM users WHERE id = $1 AND active AND role = 'user'`, [id]);
 }
 
 /** Statuses the employee can still edit. An edit always sends the request back to In review. */
@@ -465,7 +493,7 @@ export function leaveMail(l: LeaveRow, kind: LeaveMailKind, link: string, change
   const first = (s: string) => s.split(/\s+/)[0] || 'there';
   const head =
     kind === 'new'
-      ? { subject: `Leave request ${ref} – ${l.employee_name}, ${typeLabel(l)}`, title: 'Leave request', hi: 'Hi', intro: `${l.employee_name} has applied for leave. Please accept or deny it in Tally Smart Portal.` }
+      ? { subject: `Leave request ${ref} – ${l.employee_name}, ${typeLabel(l)}`, title: 'Leave request', hi: 'Hi', intro: l.added_by_name ? `${l.added_by_name} added this leave request for ${l.employee_name}. Please accept or deny it in Tally Smart Portal.` : `${l.employee_name} has applied for leave. Please accept or deny it in Tally Smart Portal.` }
       : kind === 'manager_edited'
         ? { subject: `Your leave request ${ref} was corrected`, title: 'Leave corrected', hi: `Hi ${first(l.employee_name)}`, intro: `${l.decided_by_name && l.status !== 'in_review' ? l.decided_by_name : 'The manager'} corrected your leave request. The details below are now on record${l.status === 'in_review' ? '; it is still waiting for a decision' : ` and it is still ${STATUSES[l.status].toLowerCase()}`}.` }
       : kind === 'edited'

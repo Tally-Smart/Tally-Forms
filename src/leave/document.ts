@@ -60,9 +60,9 @@ export function leaveDocumentHtml(l: LeaveRow): string {
       </div>
       <p class="rule">You must submit requests for absences, other than sick leave, two days prior to the first day you will be absent. The days counted are the working days from the first to the last day of leave, both included (weekdays, less South African public holidays).</p>
     </section>
-    <section class="sec"><h2 class="sec-h"><span class="badge">02</span>Employee signature</h2>
+    <section class="sec"><h2 class="sec-h"><span class="badge">02</span>${l.added_by_name ? 'Signature, on behalf of the employee' : 'Employee signature'}</h2>
       <div class="cells">
-        ${c('Employee signature', sig)}
+        ${c(l.added_by_name ? `Signed by ${l.added_by_name} on behalf of the employee` : 'Employee signature', sig)}
         ${c('Date', val(fmtDay(l.created_at)))}
       </div>
     </section>
