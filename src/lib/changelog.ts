@@ -111,6 +111,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.100': 'Manager portal: tiles have a red outline; a tile with something waiting has a stronger outline and the red number',
   'v0.1.101': 'Manager portal: red outline only on tiles with something waiting',
   'v0.1.102': 'The top bar stays on top while you scroll down; on phones the tabs are one row of small icons',
+  'v0.1.103': 'Phones: name, refresh and Sign out in the top right; tabs as two rows of small tiles with their names',
 };
 
 /** The changelog line for one release, or '' when none was written. */
