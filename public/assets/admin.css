@@ -929,3 +929,5 @@ html.fv-open-page,html.fv-open-page body{overflow:hidden}
 .psum>.pdrop-b>.pdrop:last-child{margin-bottom:0}
 @media (max-width:600px){.psum-list li{grid-template-columns:22px 1fr;row-gap:2px}.psum-list li>span{grid-column:2}}
 .psum>summary .pdrop-chev{margin-left:auto}
+.pdrop>summary h2+.pdrop-chev{margin-left:auto}
+.pdrop>summary{flex-wrap:nowrap}
