@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { query } from '../db.js';
-import { html } from '../lib/html.js';
+import { html, type Raw } from '../lib/html.js';
 import { BALANCE_TYPES, TYPES, listManagers, joinNames, datesText, fmtDay, todaySA, reference, type LeaveRow } from '../leave/model.js';
 import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
 import { MONTHLY_ACCRUAL, NO_BALANCE, fmtDays, leaveBalances } from '../employees/model.js';
@@ -8,7 +8,7 @@ import { leavePill, shortFlag } from './leave.js';
 import { BIRTHDAY_DAYS, dayMonth, upcomingBirthdays, weekday, whenText, type Birthday } from '../employees/birthdays.js';
 import { LIST_SELECT, datesText as otDates, daysCountText, fmtHours, projectText, reference as otRef, type OvertimeRow } from '../overtime/model.js';
 import { toLogin } from '../lib/pages.js';
-import { cardsOf } from '../card-slips/model.js';
+import { cardsOf, fmtRand } from '../card-slips/model.js';
 import { portalBoxes } from './card-slips.js';
 import { newsCard } from './news.js';
 import { mySuggestionsBox } from './suggestion-box.js';
@@ -92,6 +92,32 @@ export default async function portalRoutes(app: FastifyInstance) {
 
     const myCards = await cardsOf(user.id);
 
+    // Summary card at the top of the Summary dropdown: one line per section with its key numbers.
+    const sm = (
+      await query<{ cards: number; card_month: number; card_month_sum: string; unchecked: number; cl_review: number; cl_to_pay: number; box_sent: number; box_replies: number }>(
+        `SELECT count(*) FILTER (WHERE record_type = 'card')::int AS cards,
+                count(*) FILTER (WHERE record_type = 'card' AND to_char(tx_date, 'YYYY-MM') = $2)::int AS card_month,
+                coalesce(sum(amount_cents) FILTER (WHERE record_type = 'card' AND to_char(tx_date, 'YYYY-MM') = $2), 0)::bigint AS card_month_sum,
+                count(*) FILTER (WHERE record_type = 'card' AND NOT checked)::int AS unchecked,
+                count(*) FILTER (WHERE record_type = 'claim' AND status = 'in_review')::int AS cl_review,
+                count(*) FILTER (WHERE record_type = 'claim' AND status = 'approved')::int AS cl_to_pay,
+                (SELECT count(*)::int FROM box_suggestions WHERE user_id = $1) AS box_sent,
+                (SELECT count(*)::int FROM box_comments c JOIN box_suggestions b ON b.id = c.suggestion_id WHERE b.user_id = $1 AND c.body <> '') AS box_replies
+           FROM card_slips WHERE user_id = $1`,
+        [user.id, todaySA().slice(0, 7)],
+      )
+    ).rows[0];
+    const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+    const sumRow = (ico: string, name: string, facts: (string | Raw | false)[], wait = false) =>
+      html`<li${wait ? html` class="wait"` : ''}>${icon(ico)}<b>${name}</b><span>${facts.filter(Boolean).map((f, i) => html`${i ? ' · ' : ''}${f}`)}</span></li>`;
+    const summaryCard = html`<ul class="psum-list">
+          ${sumRow('leave', 'Leave', [left === null ? 'Days left not set yet' : `${fmtDays(left)} days left`, `${fmtDays(c.days)} taken in ${year}`, c.review ? html`<b class="hot">${c.review} in review</b>` : '', c.upcoming ? `${c.upcoming} coming up` : ''], c.review > 0)}
+          ${sumRow('overtime', 'Overtime', [`${fmtHours(otc.month_min)} accepted in ${monthName}`, otc.review ? html`<b class="hot">${otc.review} in review</b>` : ''], otc.review > 0)}
+          ${myCards || sm.cards ? sumRow('card', 'Credit Card', [`${plural(sm.card_month, 'slip')} in ${monthName}`, fmtRand(Number(sm.card_month_sum)), sm.unchecked ? `${sm.unchecked} not checked yet` : 'all checked']) : ''}
+          ${sumRow('wallet', 'Claims', [sm.cl_review ? html`<b class="hot">${sm.cl_review} in review</b>` : 'nothing in review', sm.cl_to_pay ? `${sm.cl_to_pay} to be paid` : ''], sm.cl_review > 0)}
+          ${sumRow('box', 'Suggestion Box', [`${sm.box_sent} sent`, sm.box_replies ? html`<b class="hot">${plural(sm.box_replies, 'comment')} back</b>` : ''])}
+        </ul>`;
+
     const body = html`
       <nav class="ptiles" aria-label="Employee forms">
         ${myCards ? html`<a class="ptile" href="/admin/portal/card-slips/new">${icon('card')}<span>Credit Card</span></a>` : ''}
@@ -116,6 +142,10 @@ export default async function portalRoutes(app: FastifyInstance) {
       </section>
       ${await newsCard(user)}
 
+      <details class="card pdrop psum">
+        <summary class="card-h pdrop-h"><h2>Summary</h2><span class="pdrop-chev" aria-hidden="true"></span></summary>
+        <div class="pdrop-b">
+        ${summaryCard}
       <details class="card pdrop">
         <summary class="card-h pdrop-h"><h2>Leave</h2><span class="pdrop-chev" aria-hidden="true"></span></summary>
         <div class="pdrop-b">
@@ -167,7 +197,9 @@ export default async function portalRoutes(app: FastifyInstance) {
       </div>
       </details>
       ${await portalBoxes(user, !!myCards)}
-      ${await mySuggestionsBox(user.id)}`;
+      ${await mySuggestionsBox(user.id)}
+        </div>
+      </details>`;
     return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(adminPage({ title: 'Employee portal', active: 'portal', user, body }));
   });
 }
