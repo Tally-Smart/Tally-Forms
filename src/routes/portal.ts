@@ -121,7 +121,7 @@ export default async function portalRoutes(app: FastifyInstance) {
         <a class="pcard" href="/admin/portal/claims/new">
           <span class="pcard-ico">${icon('wallet')}</span>
           <span><b>Personal Claim</b><small>Spent your own money on work (fuel, materials, tolls…)? Claim it back with a photo of the invoice.</small></span>
-          <span class="btn btn-primary">${icon('plus')}Claim</span>
+          <span class="btn btn-primary">${icon('plus')}Apply</span>
         </a>
         <a class="pcard" href="/admin/portal/leave/new">
           <span class="pcard-ico">${icon('leave')}</span>
@@ -169,7 +169,6 @@ export default async function portalRoutes(app: FastifyInstance) {
               )}</ul>`
             : html`<p class="muted">No birthdays in the next ${BIRTHDAY_DAYS} days.</p>`
         }
-        <p class="hint">From the date of birth each person fills in under Personal information. Only the day and month are shown.</p>
       </section>
       ${await newsCard(can(user, 'news'))}
       </div>
