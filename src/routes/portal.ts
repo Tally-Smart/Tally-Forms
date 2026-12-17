@@ -158,19 +158,17 @@ export default async function portalRoutes(app: FastifyInstance) {
         </a>
       </div>
 
-      <div class="portal-duo">
-      <section class="card bdays">
-        <div class="card-h"><h2>${icon('cake')} Upcoming birthdays</h2><a class="btn btn-ghost sm right" href="/admin/portal/birthdays">${icon('cake')}All birthdays</a><span class="muted">next ${BIRTHDAY_DAYS} days</span></div>
+      <section class="card bdays bdays-mini">
+        <div class="card-h"><h2>${icon('cake')} Upcoming birthdays</h2><span class="muted">next ${BIRTHDAY_DAYS} days</span><a class="right" href="/admin/portal/birthdays">All birthdays</a></div>
         ${
           bdays.length
-            ? html`<ul class="bday-list">${bdays.map(
-                (b) => bdayItem(b, user.id),
+            ? html`<ul class="bday-chips">${bdays.map(
+                (b) => html`<li class="${b.inDays === 0 ? 'today' : ''}"><b>${dayMonth(b.date)}</b> ${b.name}${b.userId === user.id ? ' (you)' : ''} <span class="muted">· ${whenText(b.inDays)}</span></li>`,
               )}</ul>`
             : html`<p class="muted">No birthdays in the next ${BIRTHDAY_DAYS} days.</p>`
         }
       </section>
       ${await newsCard(can(user, 'news'))}
-      </div>
 
       <details class="card pdrop">
         <summary class="card-h pdrop-h"><h2>My leave</h2><span class="pdrop-chev" aria-hidden="true"></span></summary>
