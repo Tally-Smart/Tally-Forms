@@ -107,7 +107,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.96': 'Top tabs are square tiles like the FNB app: icon on top, name underneath (Settings and Refresh too)',
   'v0.1.97': 'News: "New" shows only on posts you haven\'t seen yet; opening the News dropdown or All news marks them read',
   'v0.1.98': 'Refresh is a small round icon beside your name instead of a top tab',
-  'v0.1.99': 'Employee portal: forms as square tiles that open a new form, dropdowns renamed Leave / Overtime / Credit Card / Claims + Suggestion Box; Tally Smart Portal label and Manager portal intro removed',
+  'v0.1.99': 'Employee and Manager portal cards are square tiles (Employee: open a new form; Manager: open the lists, red number for what waits), dropdowns renamed Leave / Overtime / Credit Card / Claims + Suggestion Box; Tally Smart Portal label and Manager portal intro removed',
 };
 
 /** The changelog line for one release, or '' when none was written. */

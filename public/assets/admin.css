@@ -896,3 +896,6 @@ html.fv-open-page,html.fv-open-page body{overflow:hidden}
   .ptile{width:auto;height:auto;aspect-ratio:1;padding:12px 3px 6px;gap:6px;font-size:10.5px;border-radius:12px}
   .ptile .ico{width:24px;height:24px}
 }
+/* Manager portal tiles: small red number for what needs a manager. */
+.ptile{position:relative}
+.ptile-badge{position:absolute;top:7px;right:7px;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--red);color:#fff;font:800 11px/20px var(--font-head);font-style:normal;text-align:center}
