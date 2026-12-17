@@ -1,18 +1,17 @@
 import type { FastifyInstance } from 'fastify';
 import { query } from '../db.js';
 import { html } from '../lib/html.js';
-import { BALANCE_TYPES, NOTICE_DAYS, TYPES, listManagers, joinNames, datesText, fmtDay, todaySA, reference, type LeaveRow } from '../leave/model.js';
+import { BALANCE_TYPES, TYPES, listManagers, joinNames, datesText, fmtDay, todaySA, reference, type LeaveRow } from '../leave/model.js';
 import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
-import { MONTHLY_ACCRUAL, NO_BALANCE, completeness, fmtDays, getProfile, leaveBalances, savedBy } from '../employees/model.js';
+import { MONTHLY_ACCRUAL, NO_BALANCE, fmtDays, leaveBalances } from '../employees/model.js';
 import { leavePill, shortFlag } from './leave.js';
-import { listDocs } from '../employees/documents.js';
 import { BIRTHDAY_DAYS, dayMonth, upcomingBirthdays, weekday, whenText, type Birthday } from '../employees/birthdays.js';
 import { LIST_SELECT, datesText as otDates, daysCountText, fmtHours, projectText, reference as otRef, type OvertimeRow } from '../overtime/model.js';
-import { OPEN_STATUSES } from '../suggestions/model.js';
 import { toLogin } from '../lib/pages.js';
-import { cardText, cardsOf, fmtRand } from '../card-slips/model.js';
+import { cardsOf } from '../card-slips/model.js';
 import { portalBoxes } from './card-slips.js';
 import { newsCard } from './news.js';
+import { mySuggestionsBox } from './suggestion-box.js';
 
 // Employee portal: each signed-in employee's own forms (leave, overtime, suggestion box, personal information).
 // Everything here is the signed-in person's own: nobody else's requests are listed. The one shared card is
@@ -84,78 +83,26 @@ export default async function portalRoutes(app: FastifyInstance) {
       )
     ).rows[0];
     const monthName = new Date(`${todaySA().slice(0, 7)}-01T00:00:00Z`).toLocaleDateString('en-ZA', { month: 'long', timeZone: 'UTC' });
-    const myDocs = (await listDocs([user.id])).get(user.id) ?? [];
-    const docCount = { cv: myDocs.filter((d) => d.kind === 'cv').length, warning: myDocs.filter((d) => d.kind === 'warning').length, passport: myDocs.filter((d) => d.kind === 'passport').length };
-    // Names follow Manager Portal Rights: who handles leave, and who reads the suggestion box.
-    const [managers, boxManagers] = await Promise.all([listManagers('leave'), listManagers('suggestion_box')]);
+    // Names follow Manager Portal Rights: who handles leave.
+    const managers = await listManagers('leave');
     const mgrNames = joinNames(managers.map((m) => m.name));
-    const boxNames = joinNames(boxManagers.map((m) => m.name));
-    const profile = await getProfile(user.id);
-    const done = profile?.info_updated_at ? completeness(profile.info) : null;
     const bal = (await leaveBalances([user.id], BALANCE_TYPES)).get(user.id) ?? NO_BALANCE;
     const left = bal.left;
     const bdays = await upcomingBirthdays(todaySA());
-    const myBox = (await query<{ n: number; replies: number }>(
-      `SELECT count(*)::int AS n, (SELECT count(*)::int FROM box_comments c JOIN box_suggestions b ON b.id = c.suggestion_id WHERE b.user_id = $1 AND c.body <> '') AS replies
-         FROM box_suggestions WHERE user_id = $1`, [user.id])).rows[0];
-    const devSugg = (await query<{ open: number; mine: number }>(
-      `SELECT count(*) FILTER (WHERE status = ANY($1::text[]))::int AS open,
-              count(*) FILTER (WHERE status = ANY($1::text[]) AND submitted_by = $2)::int AS mine FROM suggestions`, [OPEN_STATUSES, user.id])).rows[0];
 
     const myCards = await cardsOf(user.id);
-    const slips = (await query<{ n: number; month_n: number; month_sum: string }>(
-      `SELECT count(*)::int AS n, count(*) FILTER (WHERE to_char(tx_date, 'YYYY-MM') = $2)::int AS month_n,
-              coalesce(sum(amount_cents) FILTER (WHERE to_char(tx_date, 'YYYY-MM') = $2), 0)::bigint AS month_sum
-         FROM card_slips WHERE user_id = $1`, [user.id, todaySA().slice(0, 7)])).rows[0];
 
     const body = html`
-      <div class="portal-forms">
-        ${myCards || slips.n ? html`<a class="pcard" href="${myCards ? '/admin/portal/card-slips/new' : '/admin/portal/card-slips'}">
-          <span class="pcard-ico">${icon('card')}</span>
-          <span><b>Credit Card</b><small>Log each purchase on your company card${myCards?.length ? ` (${myCards.map(cardText).join(', ')})` : ''} with a photo of the invoice.
-            <span class="pill">${slips.n ? `${slips.month_n} this month · ${fmtRand(Number(slips.month_sum))}` : 'None yet'}</span></small></span>
-          ${myCards ? html`<span class="btn btn-primary">${icon('plus')}Add slip</span>` : html`<span class="btn btn-ghost">Open</span>`}
-        </a>` : ''}
-        <a class="pcard" href="/admin/portal/claims/new">
-          <span class="pcard-ico">${icon('wallet')}</span>
-          <span><b>Personal Claim</b><small>Spent your own money on work (fuel, materials, tolls…)? Claim it back with a photo of the invoice.</small></span>
-          <span class="btn btn-primary">${icon('plus')}Apply</span>
-        </a>
-        <a class="pcard" href="/admin/portal/leave/new">
-          <span class="pcard-ico">${icon('leave')}</span>
-          <span><b>Apply for Leave</b><small>Sick, vacation, family responsibility, unpaid or other leave. Non-sick leave at least ${NOTICE_DAYS} days ahead.</small></span>
-          <span class="btn btn-primary">${icon('plus')}Apply</span>
-        </a>
-        <a class="pcard" href="/admin/portal/overtime/new">
-          <span class="pcard-ico">${icon('overtime')}</span>
-          <span><b>Request Overtime</b><small>Ask a manager’s permission before working overtime: project or job, dates and planned hours.</small></span>
-          <span class="btn btn-primary">${icon('plus')}Request</span>
-        </a>
-        <a class="pcard" href="/admin/portal/suggestion-box">
-          <span class="pcard-ico">${icon('box')}</span>
-          <span><b>Suggestion Box</b><small>An idea or a concern? Only ${boxNames} ${boxManagers.length > 1 ? 'read' : 'reads'} it, and you can send it anonymously.
-            ${myBox.n ? html`<span class="pill">${myBox.n} sent</span>` : ''}${myBox.replies ? html` <span class="pill wait">${myBox.replies} comment${myBox.replies === 1 ? '' : 's'} back</span>` : ''}</small></span>
-          <span class="btn btn-primary">${icon('plus')}Suggest</span>
-        </a>
-        <a class="pcard" href="/admin/suggestions">
-          <span class="pcard-ico">${icon('suggestions')}</span>
-          <span><b>Development Suggestions</b><small>Ideas, changes or problems with Tally Smart Portal and the forms. The developer tracks each one; everyone can see them.
-            ${devSugg.open ? html`<span class="pill">${devSugg.open} open</span>` : html`<span class="pill ok">Nothing open</span>`}${devSugg.mine ? html` <span class="pill wait">${devSugg.mine} of yours open</span>` : ''}</small></span>
-          <span class="btn btn-ghost">Open</span>
-        </a>
-        <a class="pcard" href="/admin/portal/documents">
-          <span class="pcard-ico">${icon('docs')}</span>
-          <span><b>My Documents</b><small>Upload your CV and passport. See your employment contract and any official warnings.
-            ${docCount.cv ? html`<span class="pill ok">CV uploaded</span>` : html`<span class="pill bad">No CV yet</span>`}${docCount.passport ? html` <span class="pill ok">Passport uploaded</span>` : html` <span class="pill bad">No passport yet</span>`}${docCount.warning ? html` <span class="pill warn">${docCount.warning} warning${docCount.warning === 1 ? '' : 's'}</span>` : ''}</small></span>
-          <span class="btn btn-ghost">Open</span>
-        </a>
-        <a class="pcard" href="/admin/portal/profile">
-          <span class="pcard-ico">${icon('profile')}</span>
-          <span><b>Personal Information</b><small>Contact details, date of birth, medical aid, next of kin and your medicals.
-            ${done ? html`<span class="pill ${done.filled === done.total ? 'ok' : 'warn'}">${done.filled === done.total ? 'Complete' : `${done.filled} of ${done.total} filled in`}</span>` : html`<span class="pill bad">Not filled in yet</span>`}${profile && done && !savedBy(profile, user.name).self ? html` <span class="pill">Last saved by ${savedBy(profile, user.name).name}</span>` : ''}</small></span>
-          <span class="btn btn-ghost">${done ? 'Update' : 'Fill in'}</span>
-        </a>
-      </div>
+      <nav class="ptiles" aria-label="Employee forms">
+        ${myCards ? html`<a class="ptile" href="/admin/portal/card-slips/new">${icon('card')}<span>Credit Card</span></a>` : ''}
+        <a class="ptile" href="/admin/portal/claims/new">${icon('wallet')}<span>Personal Claim</span></a>
+        <a class="ptile" href="/admin/portal/leave/new">${icon('leave')}<span>Apply for Leave</span></a>
+        <a class="ptile" href="/admin/portal/overtime/new">${icon('overtime')}<span>Request Overtime</span></a>
+        <a class="ptile" href="/admin/portal/suggestion-box">${icon('box')}<span>Suggestion Box</span></a>
+        <a class="ptile" href="/admin/suggestions">${icon('suggestions')}<span>Development Suggestions</span></a>
+        <a class="ptile" href="/admin/portal/documents">${icon('docs')}<span>My Documents</span></a>
+        <a class="ptile" href="/admin/portal/profile">${icon('profile')}<span>Personal Information</span></a>
+      </nav>
 
       <section class="card bdays bdays-mini">
         <div class="card-h"><h2>${icon('cake')} Upcoming birthdays</h2><span class="muted">next ${BIRTHDAY_DAYS} days</span><a class="right" href="/admin/portal/birthdays">All birthdays</a></div>
@@ -170,7 +117,7 @@ export default async function portalRoutes(app: FastifyInstance) {
       ${await newsCard(user)}
 
       <details class="card pdrop">
-        <summary class="card-h pdrop-h"><h2>My leave</h2><span class="pdrop-chev" aria-hidden="true"></span></summary>
+        <summary class="card-h pdrop-h"><h2>Leave</h2><span class="pdrop-chev" aria-hidden="true"></span></summary>
         <div class="pdrop-b">
         <div class="stats">
           ${statCard({ value: left === null ? '0' : fmtDays(left), label: 'Leave days left', sub: left === null ? `not set yet by ${managers.length > 1 ? 'a manager' : mgrNames}` : `${bal.used || bal.accrued ? `${fmtDays(bal.set)} set by ${bal.setBy || 'the manager'}${bal.accrued ? `, plus ${fmtDays(bal.accrued)} added` : ''}${bal.used ? `, less ${fmtDays(bal.used)} taken` : ''}` : `set by ${bal.setBy || 'the manager'}`}${bal.nextAccrual ? `. Next +${fmtDays(MONTHLY_ACCRUAL)} on ${fmtDay(bal.nextAccrual)}` : ''}`, part: 1, whole: 1, tone: left === null ? 'grey' : left < 0 ? 'red' : 'green' })}
@@ -199,7 +146,7 @@ export default async function portalRoutes(app: FastifyInstance) {
       </details>
 
       <details class="card pdrop">
-        <summary class="card-h pdrop-h"><h2>My overtime</h2><span class="right muted">${fmtHours(otc.month_min)} accepted in ${monthName}${otc.review ? ` · ${fmtHours(otc.review_min)} in review` : ''}</span><span class="pdrop-chev" aria-hidden="true"></span></summary>
+        <summary class="card-h pdrop-h"><h2>Overtime</h2><span class="right muted">${fmtHours(otc.month_min)} accepted in ${monthName}${otc.review ? ` · ${fmtHours(otc.review_min)} in review` : ''}</span><span class="pdrop-chev" aria-hidden="true"></span></summary>
         <div class="pdrop-b">
         <div class="table-wrap"><table class="grid leave">
           <thead><tr><th>Ref</th><th>Project / job</th><th>Dates</th><th>Hours</th><th>Submitted</th><th>Status</th><th>Manager note</th></tr></thead>
@@ -219,7 +166,8 @@ export default async function portalRoutes(app: FastifyInstance) {
           }</tbody></table></div>
       </div>
       </details>
-      ${await portalBoxes(user, !!myCards)}`;
+      ${await portalBoxes(user, !!myCards)}
+      ${await mySuggestionsBox(user.id)}`;
     return reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(adminPage({ title: 'Employee portal', active: 'portal', user, body }));
   });
 }
