@@ -105,3 +105,24 @@ test('reminder notification names the task and who set it', () => {
   assert.equal(p.detailed.body, 'Hello Eugene\nSet by SuperMan');
   assert.equal(p.detailed.url, '/admin/tasks/abc');
 });
+
+test('v0.1.113: the service worker reports a renewed push address, and signing out no longer switches notifications off', async () => {
+  const { SERVICE_WORKER } = await import('../src/routes/app-install.js');
+  assert.match(SERVICE_WORKER, /addEventListener\('pushsubscriptionchange'/);
+  assert.match(SERVICE_WORKER, /\/api\/admin\/tasks\/push\/renew/);
+  const { TASKS_JS } = await import('../src/addons/tasks/assets.js');
+  assert.doesNotMatch(TASKS_JS, /api\/auth\/logout/);
+  assert.match(TASKS_JS, /\/api\/admin\/tasks\/push\/check/);
+  // The client script lives in a template string: make sure it still parses.
+  assert.doesNotThrow(() => new Function(TASKS_JS));
+});
+
+test('removal reasons: Sign out is not one of them any more', async () => {
+  const { REMOVAL_REASONS, endpointSchema, renewSchema } = await import('../src/addons/tasks/push.js');
+  assert.deepEqual(Object.keys(REMOVAL_REASONS), ['off', 'remove', 'gone']);
+  assert.equal(endpointSchema.parse({ endpoint: 'https://x' }).reason, 'off');
+  assert.throws(() => endpointSchema.parse({ endpoint: 'https://x', reason: 'signout' }));
+  const keys = { p256dh: 'B'.repeat(80), auth: 'x'.repeat(16) };
+  assert.equal(renewSchema.parse({ oldEndpoint: null, subscription: { endpoint: 'https://push.example/new', keys } }).subscription.endpoint, 'https://push.example/new');
+  assert.throws(() => renewSchema.parse({ oldEndpoint: 'https://a', subscription: { endpoint: 'http://insecure', keys } }));
+});

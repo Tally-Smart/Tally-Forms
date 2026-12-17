@@ -42,7 +42,7 @@ export const MANIFEST = {
 };
 
 // Bump when sw.js or the offline page changes, so browsers swap the old cache out.
-const CACHE = 'tally-offline-v2';
+const CACHE = 'tally-offline-v3';
 
 // Drawn inline: the offline page cannot fetch anything else from the server.
 const ICON_SVG = fs.readFileSync(path.join(config.publicDir, 'assets', 'app', 'icon.svg'), 'utf8').replace('<svg ', '<svg width="64" height="64" aria-hidden="true" ');
@@ -90,6 +90,27 @@ self.addEventListener('push', (event) => {
     renotify: !!data.tag,
     data: { url },
   }));
+});
+
+// Now and then the browser swaps this device's push address for a new one (Chrome, Edge, Firefox and Safari
+// all do). Tell the server the new address, or the next notification goes to the old one, the push service
+// says "gone", and the device is dropped. That was the "notifications switch themselves off" bug (v0.1.113).
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil((async () => {
+    const old = event.oldSubscription || null;
+    let sub = event.newSubscription || null;
+    if (!sub) {
+      const key = old && old.options ? old.options.applicationServerKey : null;
+      sub = (await self.registration.pushManager.getSubscription()) ||
+        (key ? await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }) : null);
+    }
+    if (!sub) return;
+    const j = sub.toJSON();
+    await fetch('/api/admin/tasks/push/renew', {
+      method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ oldEndpoint: old ? old.endpoint : null, subscription: { endpoint: j.endpoint, keys: j.keys } }),
+    });
+  })().catch(() => {}));
 });
 
 // Tapping a notification opens the page it points to, reusing an open Tally Forms window when there is one.
