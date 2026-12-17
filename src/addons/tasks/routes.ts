@@ -15,7 +15,7 @@ import {
 } from './model.js';
 import { sendPage, staffPageUser } from '../../lib/pages.js';
 
-const ASSET_VERSION = '4';
+const ASSET_VERSION = '5';
 const CSS_LINK = html`<link rel="stylesheet" href="/addons/tasks/tasks.css?v=${ASSET_VERSION}">`;
 
 const me = (u: SessionUser): Me => ({ id: u.id, name: u.name });
@@ -166,7 +166,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
     const statusBlock = can.changeStatus
       ? html`<div class="tk-status" role="group" aria-label="Status">${statusChoices(t).map(
           (s) => html`<button type="button" class="tk-st ${STATUS_TONE[s]} ${t.status === s ? 'on' : ''}" aria-pressed="${t.status === s}" ${t.status === s ? '' : html`data-api="${api}/status" data-body='${JSON.stringify({ status: s })}' data-done="${back}" data-ok="${reference(t.number)} set to ${ALL_STATUSES[s]}"`}>${t.status === s ? '✓ ' : ''}${ALL_STATUSES[s]}</button>`,
-        )}</div>
+        )}<button type="button" class="tk-st tk-rem ${t.status === 'reminder' ? 'on' : ''}" aria-pressed="${t.status === 'reminder'}" aria-controls="tk-remind-box" data-remind-open title="${t.remind_at ? 'Change or cancel the reminder' : 'Pick a date and time to be reminded'}">${t.status === 'reminder' ? '✓ ' : ''}Reminder set</button></div>
         <p class="hint">${t.status === 'new' ? html`<b>New:</b> waiting for ${t.assignee_name} to acknowledge it. ` : t.status === 'reminder' && t.remind_at ? html`<b>Reminder set</b>${t.remind_by ? ` by ${t.remind_by}` : ''} for ${fmtShort(t.remind_at)}. When it goes off or is cancelled the status goes back to ${ALL_STATUSES[t.status_before_reminder ?? (shared ? 'acknowledged' : 'open')]}. ` : t.status_by ? `Set to ${ALL_STATUSES[t.status]} by ${t.status_by}, ${fmtDateTime(t.status_at)}. ` : ''}${shared ? `Only ${t.owner_name} and ${t.assignee_name} can change the status. Everyone on the task can comment.` : 'Only you can see this to-do.'}</p>`
       : html`<p class="tk-status-ro">${pill(t.status)} <span class="muted">${t.status_by ? `set by ${t.status_by}, ${fmtDateTime(t.status_at)}` : ''} · Only ${t.owner_name} and ${t.assignee_name} can change the status.</span></p>`;
 
@@ -221,7 +221,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
           ? html`<p class="tk-remind-on">${CLOCK} Reminder set for <b>${fmtShort(t.remind_at)}</b>${t.remind_by ? ` by ${t.remind_by}` : ''}.
               <button type="button" class="link danger" data-api="${api}/reminder" data-method="DELETE" data-done="reload" data-ok="Reminder cancelled">Cancel reminder</button></p>`
           : ''}
-        <details class="tk-remind-box">
+        <details class="tk-remind-box ${can.changeStatus ? 'tk-remind-via-status' : ''}" id="tk-remind-box">
           <summary class="btn btn-ghost sm">${CLOCK} ${t.remind_at ? 'Change reminder' : 'Remind me'}</summary>
           <form class="tk-inline" data-api="${api}/reminder" data-method="PUT" data-done="reload" data-ok="Reminder set">
             <label class="fld grow"><span>Remind me about this task again in</span><input type="datetime-local" name="remind_at" required step="60" value="${t.remind_at ? toSaLocal(t.remind_at) : ''}"></label>
@@ -286,9 +286,10 @@ export default async function tasksRoutes(app: FastifyInstance) {
         <section class="card tk-main">
           <p class="tk-meta"><b>${reference(t.number)}</b> · ${shared ? html`Created by <b>${t.owner_name}</b>, ${fmtDateTime(t.created_at)} · Assigned to <b>${t.assignee_name}</b>` : html`${LOCK} Private to-do · created ${fmtDateTime(t.created_at)}`}</p>
           <h2 class="tk-h">${t.title}</h2>
-          ${reminderBlock}
+          ${can.changeStatus ? '' : reminderBlock}
           ${shared ? html`<a class="btn btn-ghost sm tk-jump" href="#discussion">Go to discussion (${thread.filter((e) => e.kind === 'message').length} messages)</a>` : ''}
           ${statusBlock}
+          ${can.changeStatus ? reminderBlock : ''}
           ${details}
           ${updatesBlock}
           ${filesBlock}

@@ -52,7 +52,12 @@ export const TASKS_CSS = `
 .tk-st.wait{color:var(--info)}.tk-st.warn{color:var(--warn)}.tk-st.ok{color:var(--ok)}
 .tk-st.on{cursor:default;border:2px solid var(--text)}
 .tk-st.on.wait{background:var(--info-bg)}.tk-st.on.warn{background:var(--warn-bg)}.tk-st.on.ok{background:var(--ok-bg)}.tk-st.on.tk-fb{background:#3F3F46;color:#fff}
-.tk-st.on:not(.wait):not(.warn):not(.ok):not(.tk-fb){background:var(--grey)}
+.tk-st.on:not(.wait):not(.warn):not(.ok):not(.tk-fb):not(.tk-rem){background:var(--grey)}
+.tk-st.tk-rem{color:#B45309}.tk-st.on.tk-rem{background:#FEF3C7;color:#92400E}
+:root[data-theme="dark"] .tk-st.tk-rem{color:#FBBF24}:root[data-theme="dark"] .tk-st.on.tk-rem{background:#78350F;color:#FDE68A}
+.tk-st.tk-rem[aria-expanded=true]{border:2px solid #B45309}
+.tk-remind-box.tk-remind-via-status>summary{display:none}
+.tk-remind-box.tk-remind-via-status[open]{margin-top:4px;padding:12px;border:1px solid var(--line);border-radius:var(--radius-sm)}
 .tk-status-ro{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .tk-details{display:grid;gap:12px;margin:14px 0 4px;padding-top:14px;border-top:1px solid var(--line-2)}
 .tk-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
@@ -155,6 +160,19 @@ export const TASKS_JS = `/* Tasks add-on: count on the Tasks tab, microphone (di
     try { reopen = sessionStorage.getItem('tk-quick-open') === '1'; } catch (e) {}
     if (reopen) setQuick(true);
   }
+
+  // "Reminder set" status button opens (or closes) the reminder picker under the status buttons.
+  document.querySelectorAll('[data-remind-open]').forEach(function (b) {
+    var box = document.getElementById(b.getAttribute('aria-controls'));
+    if (!box) return;
+    var sync = function () { b.setAttribute('aria-expanded', String(box.open)); };
+    b.addEventListener('click', function () {
+      box.open = !box.open; sync();
+      if (box.open) { var i = box.querySelector('input[name=remind_at]'); if (i) i.focus(); }
+    });
+    box.addEventListener('toggle', sync);
+    sync();
+  });
 
   // Reminder quick picks fill the date-and-time box (the person still presses Set reminder).
   document.querySelectorAll('.tk-remind-box').forEach(function (box) {
