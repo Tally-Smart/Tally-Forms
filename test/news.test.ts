@@ -31,7 +31,7 @@ test('news card: this week\'s posts (at most 3), else the latest one', () => {
   assert.deepEqual(cardNews([], now), { posts: [], thisWeek: false });
 });
 
-test('subcontractors cannot reach news', () => {
+test('service providers cannot reach news', () => {
   assert.equal(technicianMay('GET', '/admin/portal/news'), false);
   assert.equal(technicianMay('GET', '/admin/news'), false);
   assert.equal(technicianMay('POST', '/api/admin/news'), false);
@@ -59,6 +59,6 @@ test('news "New": only this week\'s posts the person has not seen yet', () => {
   assert.equal(isNewFor(old, new Set(), now), false, 'older than a week is never New');
 });
 
-test('subcontractors cannot mark news read', () => {
+test('service providers cannot mark news read', () => {
   assert.equal(technicianMay('POST', '/api/admin/portal/news/read'), false);
 });

@@ -76,7 +76,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
     const grp = getCompany(req.query.co)?.id ?? ''; // group company (Tally Solutions, Amabutho, TS Networking)
     const filtered = !!(q || urgency || dFrom || dTo || grp);
 
-    const tech = user.isTechnician; // subcontractors: only the callouts they were added to
+    const tech = user.isTechnician; // service providers: only the callouts they were added to
     const params: unknown[] = [VIEWS[view].statuses];
     const where = ['c.status = ANY($1::text[])'];
     const mine = (n: number) => `EXISTS (SELECT 1 FROM callout_members m WHERE m.submission_id = s.id AND m.user_id = $${n})`;
@@ -147,7 +147,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
         ${statCard({ value: c.done30, label: 'Completed', sub: 'in the last 30 days', part: c.done30, whole, tone: 'green' })}
       </div>
       <p class="hint">Callouts clients log from the public links, one per group company (${COMPANIES.map((g, i) => html`${i ? ', ' : ''}<a href="${formPath(g.id, callout.slug)}" target="_blank" rel="noopener">${g.name}</a>`)}).
-        Callouts are not emailed to anyone. Open a callout to set its status, add updates and talk to the team or a subcontractor.</p>`}
+        Callouts are not emailed to anyone. Open a callout to set its status, add updates and talk to the team or a service provider.</p>`}
       <div class="tabs sub" aria-label="Callout status">${(Object.keys(VIEWS) as View[]).map(
         (v) => html`<a href="${qs({ view: v, page: '1' })}" class="${v === view ? 'on' : ''}">${VIEWS[v].label}<i>${viewCount[v]}</i></a>`,
       )}</div>
@@ -268,7 +268,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
       : html`<div class="co-grid">${row('Visit', fmtSchedule(co))}${row('Technician', co.technician)}</div>`;
 
     const peopleBlock = html`<ul class="co-people">${onCard.length
-        ? onCard.map((m) => html`<li><span class="grow">${m.name}${m.user_id === user.id ? ' (you)' : ''}${m.technician ? html` <span class="pill tech">Subcontractor</span>` : ''}</span>
+        ? onCard.map((m) => html`<li><span class="grow">${m.name}${m.user_id === user.id ? ' (you)' : ''}${m.technician ? html` <span class="pill tech">Service Provider</span>` : ''}</span>
             ${office ? html`<button class="link danger" data-api="${api}/members/${m.user_id}" data-method="DELETE" data-confirm="Remove ${m.name} from this callout?" data-done="reload">Remove</button>` : ''}</li>`)
         : html`<li class="muted">Nobody added yet.</li>`}</ul>
       ${office
@@ -278,10 +278,10 @@ export default async function calloutRoutes(app: FastifyInstance) {
               const opt = (list: typeof everyone) => list.filter((p) => !skip.has(p.id)).map((p) => html`<option value="${p.id}">${p.name}</option>`);
               const staffList = everyone.filter((p) => !p.technician);
               const techs = everyone.filter((p) => p.technician);
-              return html`<optgroup label="Office users">${opt(staffList)}</optgroup>${techs.length ? html`<optgroup label="Subcontractors">${opt(techs)}</optgroup>` : ''}`;
+              return html`<optgroup label="Office users">${opt(staffList)}</optgroup>${techs.length ? html`<optgroup label="Service Providers">${opt(techs)}</optgroup>` : ''}`;
             })()}</select></label>
             <button class="btn btn-ghost" type="submit">Add</button><p class="form-msg"></p></form>
-          <p class="hint">Every office user can open every callout. Subcontractors only see the callouts they are added to, under their Callouts tab, and can change the status, add updates and send messages.</p>`
+          <p class="hint">Every office user can open every callout. Service Providers only see the callouts they are added to, under their Callouts tab, and can change the status, add updates and send messages.</p>`
         : ''}`;
 
     const jobcardBlock = html`${jobcards.length
@@ -401,7 +401,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
     return sendPage(reply, adminPage({ title: `${sub.reference} · ${v('company')}`, kicker: `Callouts · ${companyOf(sub.company).name}`, active: 'callouts', user, body, scripts: ['/assets/callouts.js?v=2'] }));
   });
 
-  // A linked job card's PDF, opened from the callout (also for subcontractors on the callout).
+  // A linked job card's PDF, opened from the callout (also for service providers on the callout).
   app.get<{ Params: { id: string; jid: string } }>('/admin/callouts/:id/jobcards/:jid/pdf', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
@@ -434,7 +434,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
   });
 
   // ------------------------------------------------------------------ API
-  /** The callout, if this user may work on it: office users on every callout, subcontractors on the ones they are on. */
+  /** The callout, if this user may work on it: office users on every callout, service providers on the ones they are on. */
   async function load(id: string, user: SessionUser) {
     const sub = await getSubmission(id);
     const before = sub && sub.form_slug === callout.slug ? await getCallout(sub.id) : null;

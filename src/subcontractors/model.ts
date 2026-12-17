@@ -1,7 +1,7 @@
 import { one, query } from '../db.js';
 import { addDays, isoOf, todaySA, validIsoDate } from '../leave/model.js';
 
-// Subcontractor portal: certificates (PDF) that technicians upload. Seen only by the technician and the manager.
+// Service Provider portal: certificates (PDF) that technicians upload. Seen only by the technician and the manager.
 
 export const MAX_CERT_BYTES = 10 * 1024 * 1024;
 export const MAX_CERTS = 50;

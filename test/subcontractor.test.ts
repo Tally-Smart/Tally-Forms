@@ -5,15 +5,18 @@ import { cleanCertMeta, expiryState, fmtSize, isPdf } from '../src/subcontractor
 
 const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 
-test('technicians reach their Subcontractor portal, and still nothing else', () => {
+test('technicians reach their Service Provider portal, and still nothing else', () => {
   assert.equal(technicianMay('GET', '/admin/subcontractor'), true);
   assert.equal(technicianMay('GET', '/admin/subcontractor/profile'), true);
+  // Renamed to Service Provider in v0.1.116; the old addresses above only redirect.
+  assert.equal(technicianMay('GET', '/admin/service-provider'), true);
+  assert.equal(technicianMay('GET', '/admin/service-provider/profile'), true);
   assert.equal(technicianMay('POST', '/api/admin/subcontractor/profile'), true);
   assert.equal(technicianMay('POST', '/api/admin/subcontractor/certificates'), true);
   assert.equal(technicianMay('DELETE', `/api/admin/subcontractor/certificates/${ID}`), true);
   assert.equal(technicianMay('GET', `/admin/certificates/${ID}`), true);
   // Not leave, overtime, the Employee portal or the manager's pages.
-  for (const p of ['/admin/portal', '/admin/portal/profile', '/admin/portal/leave/new', '/admin/portal/overtime/new', '/admin/subcontractors', '/admin/manager', '/admin/employees']) {
+  for (const p of ['/admin/portal', '/admin/portal/profile', '/admin/portal/leave/new', '/admin/portal/overtime/new', '/admin/subcontractors', '/admin/service-providers', '/admin/manager', '/admin/employees']) {
     assert.equal(technicianMay('GET', p), false, p);
   }
   assert.equal(technicianMay('POST', '/api/admin/portal/profile'), false);

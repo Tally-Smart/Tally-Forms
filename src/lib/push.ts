@@ -7,7 +7,7 @@ import { audit } from './audit.js';
 
 // Push notifications on phones and computers, the free browser "Web Push" standard: no Firebase, no Apple
 // account. The server signs each message with its own key pair (VAPID), made once at first start and kept in
-// the settings table. Part of the core since v0.1.115 (Callouts use it, and subcontractors get them too);
+// the settings table. Part of the core since v0.1.115 (Callouts use it, and service providers get them too);
 // it started in the Tasks add-on, which now only keeps its own choices (which task events) and wording.
 //
 // One device list for everything: switching notifications on once covers tasks and callouts.

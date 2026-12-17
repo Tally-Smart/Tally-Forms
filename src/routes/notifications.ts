@@ -14,10 +14,10 @@ import { adminPage, fmtDateTime } from '../views/layout.js';
 export const NOTIFICATIONS_URL = '/admin/settings#notifications';
 
 // Notifications on this phone or computer (v0.1.115): one on/off switch per device for everything, then what
-// to be told about: Callouts (everyone, subcontractors for the callouts they're on) and Tasks (office users,
+// to be told about: Callouts (everyone, service providers for the callouts they're on) and Tasks (office users,
 // while the Tasks add-on is on). The device code is in src/lib/push.ts, the page script in public/assets/admin.js.
 
-/** The notification settings: this device's switch, Callouts and Tasks choices, and your devices. On the Settings tab for office users (Jandre, 2026-12-17); subcontractors (no Settings tab) get it on its own page. */
+/** The notification settings: this device's switch, Callouts and Tasks choices, and your devices. On the Settings tab for office users (Jandre, 2026-12-17); service providers (no Settings tab) get it on its own page. */
 export async function notificationsBlock(user: SessionUser): Promise<Raw> {
     const office = !user.isTechnician;
     const [prefs, mine, extra] = await Promise.all([getPrefs(user.id), devices(user.id), notificationSectionsFor(user)]);
@@ -90,7 +90,7 @@ export default async function notificationRoutes(app: FastifyInstance) {
   app.put('/api/admin/notifications/callouts', async (req) => {
     const user = requireUser(req);
     const p = parse(prefsSchema, req.body ?? {});
-    // Subcontractors never get new-callout notifications; keep whatever was stored.
+    // Service Providers never get new-callout notifications; keep whatever was stored.
     if (user.isTechnician) p.new_callout = (await getPrefs(user.id)).new_callout;
     await savePrefs(user.id, p);
     return { ok: true };

@@ -280,7 +280,7 @@ export interface HolderRow {
   cards: string[] | null;
 }
 
-/** Every active staff member (not subcontractors), with their cards if they hold one. */
+/** Every active staff member (not service providers), with their cards if they hold one. */
 export async function staffWithCards(): Promise<HolderRow[]> {
   return (
     await query<HolderRow>(
