@@ -173,7 +173,6 @@ export default async function overtimeRoutes(app: FastifyInstance) {
         <section class="card">
           <h2>Overtime information</h2>
           <div class="stack-form wide">
-            <label class="fld"><span>Employee name</span><input value="${user.name}" readonly tabindex="-1" class="ro"></label>
             <div class="row2">
               <label class="fld"><span>Project or job</span><input name="project" required maxlength="200" placeholder="e.g. Sandton City CCTV upgrade"></label>
               <label class="fld"><span>TALQ / job number <small class="muted">(optional)</small></span><input name="job_ref" maxlength="60" placeholder="e.g. TALQ8250"></label>

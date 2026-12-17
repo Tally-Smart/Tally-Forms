@@ -191,7 +191,7 @@ export default async function leaveRoutes(app: FastifyInstance) {
         <section class="card">
           <h2>Leave information</h2>
           <div class="stack-form wide">
-            <label class="fld"><span>Employee name</span><input value="${l?.employee_name ?? user.name}" readonly tabindex="-1" class="ro"></label>
+            ${asManager && l ? html`<label class="fld"><span>Employee name</span><input value="${l.employee_name}" readonly tabindex="-1" class="ro"></label>` : ''}
             <div class="fld"><span>Type of absence requested</span>
               <div class="leave-types">${(Object.keys(TYPES) as LeaveType[]).map(
                 (t) => html`<label class="ltype"><input type="radio" name="leave_type" value="${t}" required${t === v.type ? raw(' checked') : ''}><span>${TYPES[t]}${t === 'other' ? '*' : ''}</span></label>`,

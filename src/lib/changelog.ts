@@ -113,6 +113,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.102': 'The top bar stays on top while you scroll down; on phones the tabs are one row of small icons',
   'v0.1.103': 'Phones: name, refresh and Sign out in the top right; tabs as two rows of small tiles with their names',
   'v0.1.104': 'Employee portal: one Summary dropdown with a summary card, the Leave / Overtime / Credit Card / Claims / Suggestion Box dropdowns inside it',
+  'v0.1.105': 'Employee name box removed from the Leave and Overtime forms (name still saved from the login)',
 };
 
 /** The changelog line for one release, or '' when none was written. */
