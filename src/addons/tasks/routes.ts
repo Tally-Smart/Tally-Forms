@@ -72,7 +72,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
     const user = staffPageUser(req, reply);
     if (!user) return;
     const view: View = (req.query.view ?? '') in VIEWS ? (req.query.view as View) : 'open';
-    const sort: Sort = (req.query.sort ?? '') in SORTS ? (req.query.sort as Sort) : view === 'closed' ? 'updated' : 'deadline';
+    const sort: Sort = (req.query.sort ?? '') in SORTS ? (req.query.sort as Sort) : view === 'closed' ? 'updated' : view === 'reminders' ? 'reminder' : 'deadline';
     const q = (req.query.q ?? '').trim().slice(0, 100);
     const today = todaySA();
     const [rows, counts] = await Promise.all([listTasks(user.id, view, sort, q, today), viewCounts(user.id, today)]);
@@ -112,7 +112,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
                   <td class="nowrap">${t.messages ? html`<span class="tk-chat ${t.unread ? 'new' : ''}" title="${t.messages} message${t.messages === 1 ? '' : 's'}${t.unread ? `, ${t.unread} new` : ''}">${CHAT}${t.messages}</span>` : ''}</td>
                 </tr>`;
               })
-            : html`<tr><td colspan="7" class="empty">${q ? 'Nothing matches that search.' : view === 'closed' ? 'Nothing completed yet.' : view === 'acknowledged' ? 'No acknowledged tasks.' : view === 'past_due' ? 'Nothing past its deadline.' : view === 'open' ? 'No open tasks. Add a to-do above.' : 'Nothing here.'}</td></tr>`
+            : html`<tr><td colspan="7" class="empty">${q ? 'Nothing matches that search.' : view === 'closed' ? 'Nothing completed yet.' : view === 'acknowledged' ? 'No acknowledged tasks.' : view === 'past_due' ? 'Nothing past its deadline.' : view === 'reminders' ? 'No reminders set. Open a task and press Remind me.' : view === 'open' ? 'No open tasks. Add a to-do above.' : 'Nothing here.'}</td></tr>`
         }</tbody></table></div>`;
     return sendPage(reply, adminPage({ title: 'Tasks', kicker: 'My work', active: 'tasks', user, body }));
   });

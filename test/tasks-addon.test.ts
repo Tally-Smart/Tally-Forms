@@ -134,3 +134,10 @@ test('reminders: the picked time is South African time, must be in the future an
   assert.equal(reminderSchema.safeParse({ remind_at: '' }).success, false);
   assert.equal(reminderSchema.safeParse({ remind_at: '18/12/2026 08:00' }).success, false);
 });
+
+test('Reminders tab comes last and sorts by reminder time', async () => {
+  const { VIEWS, SORTS } = await import('../src/addons/tasks/model.js');
+  assert.equal(Object.keys(VIEWS).at(-1), 'reminders');
+  assert.equal(VIEWS.reminders, 'Reminders');
+  assert.ok('reminder' in SORTS);
+});

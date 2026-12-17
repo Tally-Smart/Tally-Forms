@@ -197,6 +197,7 @@ export const VIEWS = {
   closed: 'Completed',
   acknowledged: 'Acknowledged',
   past_due: 'Past due',
+  reminders: 'Reminders',
 } as const;
 export type View = keyof typeof VIEWS;
 
@@ -210,12 +211,15 @@ const VIEW_WHERE: Record<View, string> = {
   // Same tasks as "Everything open" (anything I can see), narrowed down. $2 is today's date in South Africa.
   acknowledged: `t.status = 'acknowledged'`,
   past_due: `t.deadline < $2::date AND t.status NOT IN ('done', 'completed')`,
+  // Every task I can see with a reminder still to go off, whatever its status (Jandre, 2026-12-17).
+  reminders: `t.remind_at IS NOT NULL`,
 };
 
-export const SORTS = { deadline: 'Deadline, soonest first', updated: 'Last updated', priority: 'Priority', created: 'Newest first' } as const;
+export const SORTS = { reminder: 'Reminder, soonest first', deadline: 'Deadline, soonest first', updated: 'Last updated', priority: 'Priority', created: 'Newest first' } as const;
 export type Sort = keyof typeof SORTS;
 const PRIO = `CASE t.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END`;
 const SORT_SQL: Record<Sort, string> = {
+  reminder: `t.remind_at ASC NULLS LAST, t.deadline ASC NULLS LAST, t.updated_at DESC`,
   deadline: `t.deadline ASC NULLS LAST, ${PRIO}, t.updated_at DESC`,
   updated: 't.updated_at DESC',
   priority: `${PRIO}, t.deadline ASC NULLS LAST, t.updated_at DESC`,
