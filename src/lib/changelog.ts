@@ -106,6 +106,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.95': 'Employee portal: News is a dropdown (closed until tapped), Upcoming birthdays is a small box above it, card titles in Title Case',
   'v0.1.96': 'Top tabs are square tiles like the FNB app: icon on top, name underneath (Settings and Refresh too)',
   'v0.1.97': 'News: "New" shows only on posts you haven\'t seen yet; opening the News dropdown or All news marks them read',
+  'v0.1.98': 'Refresh is a small round icon beside your name instead of a top tab',
 };
 
 /** The changelog line for one release, or '' when none was written. */

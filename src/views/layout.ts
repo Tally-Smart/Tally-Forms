@@ -149,10 +149,11 @@ export function adminPage(opts: { title: string; active: string; user: SessionUs
   <a class="logo" href="${opts.user.isTechnician ? '/admin/site-reports' : '/admin'}"><img src="/assets/brand/tally-smart-mark.svg" alt=""><span><b>Tally <em>Smart</em></b> Portal</span></a>
   <nav class="nav">${navFor(opts.user).map((n) => n.iconOnly
       ? html`<a href="${n.href}" class="ico-only ${n.id === opts.active ? 'on' : ''}" title="${n.label}" aria-label="${n.label}">${icon(n.id)}</a>`
-      : html`<a href="${n.href}" class="${n.id === opts.active ? 'on' : ''}">${n.svg ? addonIcon(n.svg) : icon(n.id)}${n.label}</a>`)}<a href="#" role="button" class="ico-only refresh" data-refresh title="Refresh page" aria-label="Refresh page">${icon('refresh')}</a></nav>
+      : html`<a href="${n.href}" class="${n.id === opts.active ? 'on' : ''}">${n.svg ? addonIcon(n.svg) : icon(n.id)}${n.label}</a>`)}</nav>
   <div class="me">
     ${viewAsSwitch(opts.user)}
     <a class="who" href="/admin/account" title="Your account"><span class="av">${opts.user.name.trim().charAt(0).toUpperCase()}</span>${opts.user.name}${opts.user.isTechnician ? html` <span class="pill tech">Subcontractor</span>` : ''}</a>
+    <a href="#" role="button" class="refresh-btn" data-refresh title="Refresh page" aria-label="Refresh page">${icon('refresh')}</a>
     <button type="button" class="btn btn-quiet sm" data-install hidden title="Install Tally Smart Portal as an app on this computer">Install app</button>
     <button type="button" class="btn btn-quiet sm" data-api="/api/auth/logout" data-done="/admin/login">Sign out</button>
   </div>
