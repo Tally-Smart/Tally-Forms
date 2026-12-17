@@ -100,6 +100,19 @@ CREATE TABLE tasks_push_prefs (
 );
 `,
   },
+  {
+    // "Remind me about this task again" (Jandre, 2026-12-17). One reminder per task; setting a new one replaces it.
+    // When it goes off, everyone on the task is notified and the task gets its red dot again.
+    name: '003_reminders',
+    sql: `
+ALTER TABLE tasks_tasks
+  ADD COLUMN remind_at     timestamptz,
+  ADD COLUMN remind_by_id  uuid REFERENCES users(id) ON DELETE SET NULL,
+  ADD COLUMN remind_by     text;
+CREATE INDEX tasks_tasks_remind_at ON tasks_tasks(remind_at) WHERE remind_at IS NOT NULL;
+ALTER TABLE tasks_push_prefs ADD COLUMN reminder boolean NOT NULL DEFAULT true;
+`,
+  },
 ];
 
 /** Drops everything the add-on made. Only for removing it for good (see remove.ts). */
