@@ -104,8 +104,7 @@ export const TASKS_CSS = `
 @media (prefers-reduced-motion:reduce){.tk-mic.on{animation:none}}
 .tk-jump{display:none;margin:0 0 12px}
 @media (max-width:980px){.tk-jump{display:inline-flex}}
-.nav .tk-count{background:#fff;color:var(--red);border-radius:10px;padding:0 7px;font:800 11px var(--font-head);line-height:18px;margin-left:2px}
-.nav a:not(.on) .tk-count{background:var(--red);color:#fff}
+/* Tasks tab count badge: styled in public/assets/admin.css (.nav .tk-count) so it shows on every page. */
 .tk-bell{display:inline-flex;gap:6px;align-items:center}
 .tk-np [hidden]{display:none!important}
 .tk-np{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));align-items:start}
