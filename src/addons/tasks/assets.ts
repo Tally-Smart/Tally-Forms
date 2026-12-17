@@ -6,15 +6,22 @@ export const TASKS_CSS = `
 .pill.tk-fb{background:#3F3F46;color:#fff}
 :root[data-theme="dark"] .pill.tk-fb{background:#E4E4E7;color:#18181B}
 .tk-private-note{display:inline-flex;gap:6px;align-items:center;font-size:12.5px}
-.tk-quick{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;padding:14px 16px}
+/* Box on its own line, Add + Cancel always underneath it (Jandre: on phones Add sat beside the box, off screen). */
+.tk-quick{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:14px 16px}
+.tk-quick-actions{display:flex;gap:10px;flex-wrap:wrap}
 .tk-quick[hidden]{display:none}
 /* Quick add: plain card with a light red border (Jandre: no red shading), red label. */
 .tk-quick{border:1.5px solid rgba(214,0,0,.4)}
 .tk-quick .fld>span{color:var(--red);font-weight:800}
 :root[data-theme="dark"] .tk-quick{border-color:rgba(255,43,43,.45)}
 :root[data-theme="dark"] .tk-quick .fld>span{color:var(--red-bright)}
-.tk-quick .grow{flex:1 1 320px}
-.tk-quick .form-msg{flex-basis:100%;margin:0}
+.tk-quick .grow{min-width:0;width:100%;max-width:520px}
+.tk-quick .grow input{min-width:0;max-width:100%}
+.tk-quick .form-msg{margin:0}
+.tk-quick .form-msg:empty{display:none}
+/* Keeps the hidden "Messages" header label inside the table's scroll box; without it the label sat past the
+   right edge and made the whole Tasks page scroll sideways on phones. */
+.tk-list{position:relative}
 .tk-list .tk-title b{display:block}
 .tk-list .tk-title small{display:block;color:var(--label);font-size:12.5px}
 .tk-list tr.tk-unread .tk-title b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-right:7px;vertical-align:middle}
