@@ -72,7 +72,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
     const user = staffPageUser(req, reply);
     if (!user) return;
     const view: View = (req.query.view ?? '') in VIEWS ? (req.query.view as View) : 'open';
-    const sort: Sort = (req.query.sort ?? '') in SORTS ? (req.query.sort as Sort) : view === 'closed' ? 'updated' : 'deadline';
+    const sort: Sort = (req.query.sort ?? '') in SORTS ? (req.query.sort as Sort) : view === 'closed' ? 'updated' : view === 'reminders' ? 'reminder' : 'deadline';
     const q = (req.query.q ?? '').trim().slice(0, 100);
     const today = todaySA();
     const [rows, counts] = await Promise.all([listTasks(user.id, view, sort, q, today), viewCounts(user.id, today)]);
@@ -112,7 +112,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
                   <td class="nowrap">${t.messages ? html`<span class="tk-chat ${t.unread ? 'new' : ''}" title="${t.messages} message${t.messages === 1 ? '' : 's'}${t.unread ? `, ${t.unread} new` : ''}">${CHAT}${t.messages}</span>` : ''}</td>
                 </tr>`;
               })
-            : html`<tr><td colspan="7" class="empty">${q ? 'Nothing matches that search.' : view === 'closed' ? 'Nothing completed yet.' : view === 'acknowledged' ? 'No acknowledged tasks.' : view === 'past_due' ? 'Nothing past its deadline.' : view === 'open' ? 'No open tasks. Add a to-do above.' : 'Nothing here.'}</td></tr>`
+            : html`<tr><td colspan="7" class="empty">${q ? 'Nothing matches that search.' : view === 'closed' ? 'Nothing completed yet.' : view === 'acknowledged' ? 'No acknowledged tasks.' : view === 'past_due' ? 'Nothing past its deadline.' : view === 'reminders' ? 'No reminders set. Open a task and press Remind me.' : view === 'open' ? 'No open tasks. Add a to-do above.' : 'Nothing here.'}</td></tr>`
         }</tbody></table></div>`;
     return sendPage(reply, adminPage({ title: 'Tasks', kicker: 'My work', active: 'tasks', user, body }));
   });
@@ -167,7 +167,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
       ? html`<div class="tk-status" role="group" aria-label="Status">${statusChoices(t).map(
           (s) => html`<button type="button" class="tk-st ${STATUS_TONE[s]} ${t.status === s ? 'on' : ''}" aria-pressed="${t.status === s}" ${t.status === s ? '' : html`data-api="${api}/status" data-body='${JSON.stringify({ status: s })}' data-done="${back}" data-ok="${reference(t.number)} set to ${ALL_STATUSES[s]}"`}>${t.status === s ? '✓ ' : ''}${ALL_STATUSES[s]}</button>`,
         )}</div>
-        <p class="hint">${t.status === 'new' ? html`<b>New:</b> waiting for ${t.assignee_name} to acknowledge it. ` : t.status_by ? `Set to ${ALL_STATUSES[t.status]} by ${t.status_by}, ${fmtDateTime(t.status_at)}. ` : ''}${shared ? `Only ${t.owner_name} and ${t.assignee_name} can change the status. Everyone on the task can comment.` : 'Only you can see this to-do.'}</p>`
+        <p class="hint">${t.status === 'new' ? html`<b>New:</b> waiting for ${t.assignee_name} to acknowledge it. ` : t.status === 'reminder' && t.remind_at ? html`<b>Reminder set</b>${t.remind_by ? ` by ${t.remind_by}` : ''} for ${fmtShort(t.remind_at)}. When it goes off or is cancelled the status goes back to ${ALL_STATUSES[t.status_before_reminder ?? (shared ? 'acknowledged' : 'open')]}. ` : t.status_by ? `Set to ${ALL_STATUSES[t.status]} by ${t.status_by}, ${fmtDateTime(t.status_at)}. ` : ''}${shared ? `Only ${t.owner_name} and ${t.assignee_name} can change the status. Everyone on the task can comment.` : 'Only you can see this to-do.'}</p>`
       : html`<p class="tk-status-ro">${pill(t.status)} <span class="muted">${t.status_by ? `set by ${t.status_by}, ${fmtDateTime(t.status_at)}` : ''} · Only ${t.owner_name} and ${t.assignee_name} can change the status.</span></p>`;
 
     const details = can.editDetails

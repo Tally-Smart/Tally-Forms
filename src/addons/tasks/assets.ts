@@ -4,6 +4,8 @@
 export const TASKS_CSS = `
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .pill.tk-fb{background:#3F3F46;color:#fff}
+.pill.tk-rem{background:#FEF3C7;color:#92400E}
+:root[data-theme="dark"] .pill.tk-rem{background:#78350F;color:#FDE68A}
 :root[data-theme="dark"] .pill.tk-fb{background:#E4E4E7;color:#18181B}
 .tk-private-note{display:inline-flex;gap:6px;align-items:center;font-size:12.5px}
 /* Box on its own line, Add + Cancel always underneath it (Jandre: on phones Add sat beside the box, off screen). */

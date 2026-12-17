@@ -113,6 +113,24 @@ CREATE INDEX tasks_tasks_remind_at ON tasks_tasks(remind_at) WHERE remind_at IS 
 ALTER TABLE tasks_push_prefs ADD COLUMN reminder boolean NOT NULL DEFAULT true;
 `,
   },
+  {
+    // Completed tasks count as read (Jandre, 2026-12-17): clear the red dot on tasks that were already completed.
+    name: '004_completed_read',
+    sql: `
+UPDATE tasks_members m SET last_read_at = now() FROM tasks_tasks t WHERE t.id = m.task_id AND t.status IN ('done', 'completed');
+`,
+  },
+  {
+    // "Reminder set" status while a reminder waits (Jandre, 2026-12-17); the status before it is kept to go back to.
+    name: '005_reminder_status',
+    sql: `
+ALTER TABLE tasks_tasks DROP CONSTRAINT IF EXISTS tasks_tasks_status_check;
+ALTER TABLE tasks_tasks ADD CONSTRAINT tasks_tasks_status_check
+  CHECK (status IN ('open', 'in_progress', 'done', 'new', 'acknowledged', 'feedback', 'completed', 'reminder'));
+ALTER TABLE tasks_tasks ADD COLUMN status_before_reminder text;
+UPDATE tasks_tasks SET status_before_reminder = status, status = 'reminder' WHERE remind_at IS NOT NULL;
+`,
+  },
 ];
 
 /** Drops everything the add-on made. Only for removing it for good (see remove.ts). */
