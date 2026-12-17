@@ -34,10 +34,10 @@ code{background:var(--grey);padding:1px 6px;border-radius:5px;font-size:12.5px}
    Before v0.1.109 (v0.1.68, option A): faint circuit traces on the right, fading out towards the logo,
    a soft red glow behind the logo and a red line along the bottom. Tabs keep their own dark fill so they stay readable. */
 /* The top bar stays on top while the page scrolls (v0.1.102, Jandre), on phones too. */
-.bar-top{position:sticky;top:0;z-index:40;color:#fff;display:flex;align-items:center;gap:18px;padding:16px 24px;min-height:88px;flex-wrap:wrap;border-bottom:0;
+.bar-top{position:sticky;top:0;z-index:40;color:#fff;display:flex;align-items:center;gap:18px;padding:22px 24px;min-height:150px;flex-wrap:wrap;border-bottom:0;
   background:
     linear-gradient(90deg,rgba(14,14,16,.88) 0%,rgba(14,14,16,.62) 30%,rgba(14,14,16,.50) 70%,rgba(14,14,16,.70) 100%),
-    url("/assets/brand/team-banner.jpg") center 32%/cover no-repeat,
+    url("/assets/brand/team-banner.jpg") center 24%/cover no-repeat,
     linear-gradient(180deg,#18181B,#0E0E10);
   box-shadow:inset 0 -2px 0 var(--red),0 4px 18px rgba(0,0,0,.25)}
 .logo{display:flex;align-items:center;gap:10px;text-decoration:none;color:#fff;margin-right:6px}
@@ -55,6 +55,11 @@ code{background:var(--grey);padding:1px 6px;border-radius:5px;font-size:12.5px}
 .nav a .ico{width:26px;height:26px;stroke-width:1.6}
 .nav a.ico-only{width:78px}
 .nav a.ico-only::after{content:attr(aria-label)}
+/* Tasks tab count (added by the Tasks add-on script): red badge in the top-right corner, like the Manager portal tiles (v0.1.109). */
+.nav a[href="/admin/tasks"]{position:relative}
+.nav .tk-count{position:absolute;top:5px;right:5px;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#fff;color:var(--red);font:800 11px/20px var(--font-head);letter-spacing:0;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.nav a:not(.on) .tk-count{background:var(--red);color:#fff}
+@media (max-width:860px){.nav .tk-count{top:3px;right:3px;min-width:17px;height:17px;padding:0 5px;font-size:10px;line-height:17px}}
 .nav a:focus-visible{outline:2px solid #fff;outline-offset:2px}
 /* Refresh: a small round icon beside the user name (v0.1.98), not a tab. */
 .refresh-btn{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#D8D8DD;background:var(--bar-2);border:1px solid #3A3A40;text-decoration:none;transition:color .15s,border-color .15s}
@@ -213,6 +218,11 @@ textarea{width:100%;resize:vertical;line-height:1.5}
   /* Phone (v0.1.103, Jandre): top row = logo left, initial + refresh + Sign out (+ View as for the developer) top right;
      then the tabs as two rows of small tiles, icon with the name underneath (10px, the smallest that stays readable). */
   .bar-top{gap:10px 8px;padding:10px 12px 12px;min-height:0}
+  /* Phone: the whole photo across the width (everyone visible), sitting at the bottom behind the tiles. */
+  .bar-top{background:
+    linear-gradient(180deg,rgba(14,14,16,.92) 0%,rgba(14,14,16,.55) 40%,rgba(14,14,16,.45) 100%),
+    url("/assets/brand/team-banner.jpg") center bottom/100% auto no-repeat,
+    linear-gradient(180deg,#18181B,#0E0E10)}
   .logo{order:1;margin-right:0;gap:7px;min-width:0}
   .logo img{height:28px}
   .logo span{font-size:15px}
