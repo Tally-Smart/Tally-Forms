@@ -225,7 +225,6 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
         <section class="card">
           <h2>Details</h2>
           <div class="stack-form wide slip-grid">
-            <label class="fld"><span>Employee name</span><input value="${s ? s.employee_name : user.name}" readonly tabindex="-1" class="ro"></label>
             ${
               type === 'card'
                 ? html`<label class="fld"><span>Card used</span>${
