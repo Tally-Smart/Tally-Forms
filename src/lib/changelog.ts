@@ -105,6 +105,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.94': 'Employee portal: Personal Claim button says Apply, birthday notes removed, My leave / overtime / credit card slips / claims are dropdowns (closed until tapped)',
   'v0.1.95': 'Employee portal: News is a dropdown (closed until tapped), Upcoming birthdays is a small box above it, card titles in Title Case',
   'v0.1.96': 'Top tabs are square tiles like the FNB app: icon on top, name underneath (Settings and Refresh too)',
+  'v0.1.97': 'News: "New" shows only on posts you haven\'t seen yet; opening the News dropdown or All news marks them read',
 };
 
 /** The changelog line for one release, or '' when none was written. */
