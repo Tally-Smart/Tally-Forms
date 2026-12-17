@@ -47,18 +47,22 @@ code{background:var(--grey);padding:1px 6px;border-radius:5px;font-size:12.5px}
 .logo span{color:#C9C9CF}
 .nav{display:flex;gap:8px;flex-wrap:wrap}
 /* Tabs are square tiles like the FNB app (v0.1.96, option A): icon on top, name underneath, flat dark grey;
-   only the open tab is filled red. The Settings gear and Refresh are tiles too, with their name from aria-label. */
+   only the open tab is filled red. The Settings gear is a tile too, with its name from aria-label. */
 .nav a{display:inline-flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:7px;width:90px;height:84px;padding:12px 6px 10px;text-align:center;line-height:1.15;color:#F2F2F4;text-decoration:none;font:600 12.5px var(--font-body);border-radius:14px;border:0;background:#2B2B30;transition:background .15s,box-shadow .15s}
 .nav a:hover{background:#36363C;color:#fff}
 .nav a.on{background:linear-gradient(180deg,#E01010,#C40000);color:#fff;box-shadow:0 4px 14px rgba(214,0,0,.35)}
 .nav a .ico{width:26px;height:26px;stroke-width:1.6}
 .nav a.ico-only{width:78px}
 .nav a.ico-only::after{content:attr(aria-label)}
-.nav a.refresh::after{content:"Refresh"}
 .nav a:focus-visible{outline:2px solid #fff;outline-offset:2px}
-.nav a.refresh.spin .ico{animation:nav-spin .7s linear infinite}
+/* Refresh: a small round icon beside the user name (v0.1.98), not a tab. */
+.refresh-btn{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#D8D8DD;background:var(--bar-2);border:1px solid #3A3A40;text-decoration:none;transition:color .15s,border-color .15s}
+.refresh-btn:hover{color:#fff;border-color:var(--red-bright)}
+.refresh-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.refresh-btn .ico{width:16px;height:16px}
+.refresh-btn.spin .ico{animation:nav-spin .7s linear infinite}
 @keyframes nav-spin{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.nav a.refresh.spin .ico{animation:none}}
+@media (prefers-reduced-motion:reduce){.refresh-btn.spin .ico{animation:none}}
 .me{margin-left:auto;display:flex;gap:12px;align-items:center;font-size:13px}
 .who{display:inline-flex;align-items:center;gap:8px;color:#fff;text-decoration:none;font-weight:600}
 .who .av{width:28px;height:28px;border-radius:50%;background:var(--bar-2);border:1px solid #3A3A40;display:grid;place-items:center;font:800 12px var(--font-head)}
