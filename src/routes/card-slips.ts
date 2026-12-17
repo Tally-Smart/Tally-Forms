@@ -229,7 +229,7 @@ export default async function cardSlipRoutes(app: FastifyInstance) {
               type === 'card'
                 ? html`<label class="fld half"><span>Card used</span>${
                     cardChoices.length
-                      ? html`<select name="card_last4" required>${cardChoices.length > 1 && !s ? html`<option value="">Choose the card you used</option>` : ''}${cardChoices.map((c) => html`<option value="${c}" ${s?.card_last4 === c ? raw('selected') : ''}>${cardText(c)}</option>`)}</select>`
+                      ? html`<select name="card_last4" required>${cardChoices.length > 1 && !s ? html`<option value="">Choose the card</option>` : ''}${cardChoices.map((c) => html`<option value="${c}" ${s?.card_last4 === c ? raw('selected') : ''}>${cardText(c)}</option>`)}</select>`
                       : html`<input name="card_last4" required inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="Last 4 digits, e.g. 5040" value="${v('card_last4')}">`
                   }</label>`
                 : ''

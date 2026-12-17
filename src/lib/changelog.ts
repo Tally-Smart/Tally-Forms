@@ -99,6 +99,8 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.88': 'Credit card slip form tidied for phones: Fuel/Normal and Card/Date side by side, readable project list, TALQ number filled in from the project (no box)',
   'v0.1.89': 'Intro line removed from the top of the Employee and Subcontractor portals',
   'v0.1.90': 'Tasks: Reminders tab, "Reminder set" status while a reminder waits; completing a task marks it read (no red dot or count)',
+  'v0.1.91': 'Employee portal cards renamed and reordered: Credit Card, Personal Claim, Apply for Leave, Request Overtime',
+  'v0.1.92': 'Credit card slip form: Card used and Date boxes the same size on phones',
 };
 
 /** The changelog line for one release, or '' when none was written. */
