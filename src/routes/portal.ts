@@ -176,7 +176,7 @@ export default async function portalRoutes(app: FastifyInstance) {
       </details>
 
       <details class="card pdrop">
-        <summary class="card-h pdrop-h"><h2>Overtime</h2><span class="right muted">${fmtHours(otc.month_min)} accepted in ${monthName}${otc.review ? ` · ${fmtHours(otc.review_min)} in review` : ''}</span><span class="pdrop-chev" aria-hidden="true"></span></summary>
+        <summary class="card-h pdrop-h"><h2>Overtime</h2><span class="pdrop-chev" aria-hidden="true"></span></summary>
         <div class="pdrop-b">
         <div class="table-wrap"><table class="grid leave">
           <thead><tr><th>Ref</th><th>Project / job</th><th>Dates</th><th>Hours</th><th>Submitted</th><th>Status</th><th>Manager note</th></tr></thead>

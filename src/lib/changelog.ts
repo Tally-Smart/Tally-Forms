@@ -114,6 +114,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.103': 'Phones: name, refresh and Sign out in the top right; tabs as two rows of small tiles with their names',
   'v0.1.104': 'Employee portal: one Summary dropdown with a summary card, the Leave / Overtime / Credit Card / Claims / Suggestion Box dropdowns inside it',
   'v0.1.105': 'Employee name box removed from the Leave and Overtime forms (name still saved from the login)',
+  'v0.1.106': 'Employee portal: no summary text on the Leave / Overtime / Credit Card / Claims / Suggestion Box dropdown bars (it is in the Summary card)',
 };
 
 /** The changelog line for one release, or '' when none was written. */

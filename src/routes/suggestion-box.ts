@@ -39,7 +39,7 @@ export async function mySuggestionsBox(userId: string) {
   const mine = (await query<BoxRow>(`SELECT ${LIST_SELECT} WHERE s.user_id = $1 ORDER BY s.created_at DESC LIMIT 200`, [userId])).rows;
   const mgrName = joinNames((await listManagers('suggestion_box')).map((m) => m.name));
   return html`<details class="card pdrop">
-        <summary class="card-h pdrop-h"><h2>Suggestion Box</h2><span class="right muted">${mine.length} sent</span><span class="pdrop-chev" aria-hidden="true"></span></summary>
+        <summary class="card-h pdrop-h"><h2>Suggestion Box</h2><span class="pdrop-chev" aria-hidden="true"></span></summary>
         <div class="pdrop-b">
         <div class="table-wrap"><table class="grid leave">
           <thead><tr><th>Ref</th><th>Title</th><th>About</th><th>Sent</th><th>Status</th><th>Comments</th></tr></thead>
