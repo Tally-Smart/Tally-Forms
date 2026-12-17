@@ -117,6 +117,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.106': 'Employee portal: no summary text on the Leave / Overtime / Credit Card / Claims / Suggestion Box dropdown bars (it is in the Summary card)',
   'v0.1.107': 'Rand amounts in the stat rings shortened (e.g. R26k) with the full amount beside them, so they no longer wrap',
   'v0.1.108': 'Overtime form: Project or job searches Projects & small jobs like the credit card slip form; TALQ number filled in from the project (no box)',
+  'v0.1.109': 'The top banner background is now the Tally team photo; the Tasks tab count is a red badge in the top-right corner',
   'v0.1.110': 'Employee portal tiles 3 per row on phones, bigger icons and text',
 };
 
