@@ -16,7 +16,6 @@ import { changesBetween } from '../lib/changelog.js';
 import { EXCEL_NAME, excelPath } from '../lib/excel.js';
 import { html, raw } from '../lib/html.js';
 import { getRecipients } from '../lib/settings.js';
-import { addonSettingsCard } from '../addons/registry.js';
 import { JOBCARD_FORM, calloutsFor } from '../callouts/jobcards.js';
 import { type SubmissionRow, dataWithoutSignatureImages, ensurePdf, getSubmission, pdfFileName, refreshExcel, renderDocument, submissionTitle, technicianEmail } from '../lib/submissions.js';
 import { adminPage, badge, changePasswordPage, fmtDateTime, formTabs, icon, loginPage, statCard, companyPill, companyCard } from '../views/layout.js';
@@ -772,11 +771,6 @@ export default async function adminPages(app: FastifyInstance) {
   app.get('/admin/settings', async (req, reply) => {
     const user = pageUser(req, reply);
     if (!user) return;
-    const span = (await one<{ first: string | null; last: string | null; n: number }>(
-      `SELECT to_char(min(created_at) AT TIME ZONE 'Africa/Johannesburg', 'YYYY-MM-DD') AS first,
-              to_char(max(created_at) AT TIME ZONE 'Africa/Johannesburg', 'YYYY-MM-DD') AS last, count(*)::int AS n FROM submissions`,
-    ))!;
-    const niceDay = (d: string | null) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '');
     const body = html`
       <section class="card narrow">
         <h2>Appearance</h2>
@@ -787,14 +781,6 @@ export default async function adminPages(app: FastifyInstance) {
           <label><input type="radio" name="theme" value="system">${icon('monitor')}Same as device</label>
         </div>
       </section>
-      <section class="card narrow">
-        <h2>Submissions are kept</h2>
-        <p class="hint">Submissions, their PDFs and their Excel rows are kept. Nothing is deleted automatically and there is no bulk clear.</p>
-        <p>${span.n
-          ? html`<b>${span.n}</b> submission${span.n === 1 ? '' : 's'} saved, from <b>${niceDay(span.first)}</b> to <b>${niceDay(span.last)}</b>.`
-          : html`No submissions saved yet.`}</p>
-      </section>
-      ${addonSettingsCard(user)}
       <h2 class="sec-title" id="notifications">Notifications</h2>
       ${await notificationsBlock(user)}`;
     return sendPage(reply, adminPage({ title: 'Settings', active: 'settings', user, body, scripts: ['/assets/settings.js'] }));

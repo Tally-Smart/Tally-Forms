@@ -165,7 +165,7 @@ export default async function calloutRoutes(app: FastifyInstance) {
         <button class="btn btn-dark" type="submit">Search</button>
         ${filtered ? html`<a class="btn btn-ghost" href="/admin/callouts?view=${view}">Clear</a>` : ''}
         <span class="right"></span>
-        <a class="btn btn-ghost" href="${tech ? '/admin/notifications' : '/admin/settings#notifications'}" title="Notifications on your phone or computer">${icon('bell')}Notifications</a>
+        ${tech ? html`<a class="btn btn-ghost" href="/admin/notifications" title="Notifications on your phone or computer">${icon('bell')}Notifications</a>` : ''}
         ${tech ? '' : html`<a class="btn btn-ghost" href="/admin/excel" title="One workbook, with a Callout sheet">${icon('download')}Excel workbook</a>`}
       </form>
       <p class="muted">${total} ${total === 1 ? 'callout' : 'callouts'}${filtered ? ' match' : ''}</p>
