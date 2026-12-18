@@ -34,7 +34,7 @@
   });
 })();
 
-/* Service Provider portal dropdowns (v0.1.119): a tile (#certification, #passport, #medicals) opens its dropdown and the
+/* Service Provider portal dropdowns (v0.1.120): a tile (#certification, #passport, #medicals) opens its dropdown and the
    Summary around it, and the open dropdowns stay open after an upload or remove reloads the page. */
 (function () {
   const drops = [...document.querySelectorAll('details.pdrop[id]')];

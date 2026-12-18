@@ -1,16 +1,13 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { z } from 'zod';
-import { requireStaff, type SessionUser } from '../auth.js';
-import { one, query, tx } from '../db.js';
-import { audit } from '../lib/audit.js';
-import { HttpError } from '../lib/errors.js';
-import { html, type Raw } from '../lib/html.js';
+import type { FastifyInstance } from 'fastify';
+import { one, tx } from '../db.js';
 import { isAddonEnabled, setAddonEnabled, setAddonTab } from './state.js';
 import type { Addon } from './types.js';
 import tasks from './tasks/index.js';
 
 // The one place the core plugs add-ons in. To remove an add-on for good: delete its folder and its line in ALL.
 // ADDON_<ID>=off in .env leaves it out without touching code (not loaded, no tables made, no tab).
+// That is the on/off switch: add-ons are switched in development, not from the portal (Jandre, v0.1.119:
+// the Settings > Add-ons card and its API were removed). An old addon.<id>.enabled setting is still read.
 
 const ALL: Addon[] = [tasks];
 
@@ -48,15 +45,6 @@ export async function startAddons(log: (m: string) => void): Promise<void> {
   }
 }
 
-/** Only the developer switches add-ons on and off (Jandre's rule). */
-function requireDeveloperOnly(req: FastifyRequest): SessionUser {
-  const u = requireStaff(req);
-  if (!u.isDeveloper) throw new HttpError(403, 'Only the developer can switch add-ons on or off');
-  return u;
-}
-
-const toggleSchema = z.object({ enabled: z.union([z.boolean(), z.string()]).transform((v) => v === true || v === 'true' || v === 'on') });
-
 export default async function addonRoutes(app: FastifyInstance) {
   for (const a of installedAddons()) {
     await app.register(async (sub) => {
@@ -69,39 +57,5 @@ export default async function addonRoutes(app: FastifyInstance) {
       await a.routes(sub);
     });
   }
-
-  app.post<{ Params: { id: string } }>('/api/admin/addons/:id', async (req) => {
-    requireDeveloperOnly(req);
-    const a = installedAddons().find((x) => x.id === req.params.id);
-    if (!a) throw new HttpError(404, 'No such add-on');
-    const r = toggleSchema.safeParse(req.body ?? {});
-    if (!r.success) throw new HttpError(400, 'Say whether to switch it on or off');
-    const on = r.data.enabled;
-    await query(
-      `INSERT INTO settings (key, value) VALUES ($1, $2::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
-      [settingKey(a.id), JSON.stringify(on)],
-    );
-    setAddonEnabled(a.id, on);
-    await audit(req, { action: `addon.${on ? 'on' : 'off'}`, summary: `Switched the ${a.name} add-on ${on ? 'on' : 'off'}` });
-    return { ok: true, enabled: on };
-  });
 }
 
-/** Settings > Add-ons card. Only the developer sees it. */
-export function addonSettingsCard(user: SessionUser): Raw | '' {
-  if (!user.isDeveloper || user.isTechnician) return '';
-  const list = installedAddons();
-  if (!list.length) return '';
-  return html`<section class="card narrow">
-    <h2>Add-ons</h2>
-    <p class="hint">Extra parts of the program that can be switched off without affecting anything else. Switching one off hides it for everyone straight away; nothing is deleted and it all comes back when you switch it on again. Only you (the developer) see this card.</p>
-    ${list.map((a) => {
-      const on = isAddonEnabled(a.id);
-      return html`<div class="addon-row">
-        <div class="addon-text"><b>${a.name}</b> <span class="pill ${on ? 'ok' : ''}">${on ? 'On' : 'Off'}</span><small class="muted">${a.description}</small></div>
-        <button type="button" class="btn ${on ? 'btn-ghost' : 'btn-primary'}" data-api="/api/admin/addons/${a.id}" data-body='${JSON.stringify({ enabled: !on })}'
-          ${on ? html`data-confirm="Switch ${a.name} off for everyone? Nothing is deleted."` : ''} data-done="reload" data-ok="${a.name} switched ${on ? 'off' : 'on'}">Switch ${on ? 'off' : 'on'}</button>
-      </div>`;
-    })}
-  </section>`;
-}

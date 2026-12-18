@@ -31,7 +31,6 @@ const fmtShort = (d: Date) =>
   d.toLocaleString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Africa/Johannesburg' }).replace(/,(?=[^,]*,)/, '');
 const CLOCK = html`<svg class="ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M5 3 2 6M19 3l3 3"/></svg>`;
 const CHAT = html`<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5A8 8 0 1 1 21 12z"/></svg>`;
-export const BELL = html`<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`;
 const LOCK = html`<svg class="ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
 
 /** "Only me" / "To Cobus" / "From Henk" / "Invited by Henk". */
@@ -80,7 +79,6 @@ export default async function tasksRoutes(app: FastifyInstance) {
     const body = html`${CSS_LINK}
       <div class="toolbar"><a class="btn btn-primary" href="/admin/tasks/new">+ New task</a>
         <button type="button" class="btn btn-primary" data-quick-toggle aria-controls="tk-quick" aria-expanded="false">+ Quick add</button>
-        <a class="btn btn-ghost tk-bell" href="/admin/settings#notifications" title="Notifications on your phone or computer">${BELL}<span>Notifications</span></a>
         <span class="right muted tk-private-note">${LOCK} Your to-dos are private until you assign them. Nobody else can see them.</span></div>
       <form class="card tk-quick" id="tk-quick" hidden data-api="/api/admin/tasks" data-reset data-done="reload" data-ok="Added to your to-dos">
         <label class="fld grow"><span>Quick add</span><input name="title" data-dictate required maxlength="200" placeholder="Type a to-do and press Enter…" autocomplete="off"></label>

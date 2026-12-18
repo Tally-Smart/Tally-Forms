@@ -4,20 +4,20 @@ import { notificationSectionsFor } from '../addons/state.js';
 import { CALLOUT_EVENTS, getPrefs, prefsSchema, savePrefs } from '../callouts/notify.js';
 import { HttpError, parse } from '../lib/errors.js';
 import { html, raw, type Raw } from '../lib/html.js';
-import { pageUser, sendPage } from '../lib/pages.js';
+import { pageUser } from '../lib/pages.js';
 import {
   devices, endpointSchema, ownsSubscription, publicKey, removeSubscription, renewSchema, renewSubscription, saveSubscription, sendTest, subscriptionSchema,
 } from '../lib/push.js';
-import { adminPage, fmtDateTime } from '../views/layout.js';
+import { fmtDateTime } from '../views/layout.js';
 
-/** Where office users find notification settings: the Settings tab. */
+/** Where everyone finds notification settings: the Settings tab (service providers too, v0.1.119). */
 export const NOTIFICATIONS_URL = '/admin/settings#notifications';
 
 // Notifications on this phone or computer (v0.1.115): one on/off switch per device for everything, then what
 // to be told about: Callouts (everyone, service providers for the callouts they're on) and Tasks (office users,
 // while the Tasks add-on is on). The device code is in src/lib/push.ts, the page script in public/assets/admin.js.
 
-/** The notification settings: this device's switch, Callouts and Tasks choices, and your devices. On the Settings tab for office users (Jandre, 2026-12-17); service providers (no Settings tab) get it on its own page. */
+/** The notification settings: this device's switch, Callouts and Tasks choices, and your devices. On the Settings tab for everyone (office users 2026-12-17, service providers v0.1.119). */
 export async function notificationsBlock(user: SessionUser): Promise<Raw> {
     const office = !user.isTechnician;
     const [prefs, mine, extra] = await Promise.all([getPrefs(user.id), devices(user.id), notificationSectionsFor(user)]);
@@ -80,11 +80,9 @@ export async function notificationsBlock(user: SessionUser): Promise<Raw> {
 
 export default async function notificationRoutes(app: FastifyInstance) {
   app.get('/admin/notifications', async (req, reply) => {
-    const user = pageUser(req, reply);
-    if (!user) return;
-    if (!user.isTechnician) return reply.redirect(NOTIFICATIONS_URL);
-    const body = html`<div class="toolbar"><a class="btn btn-ghost" href="/admin/callouts">← Callouts</a></div>${await notificationsBlock(user)}`;
-    return sendPage(reply, adminPage({ title: 'Notifications', active: 'callouts', user, body }));
+    // Everyone, service providers too, finds notifications on the Settings tab (v0.1.119). Old links still work.
+    if (!pageUser(req, reply)) return;
+    return reply.redirect(NOTIFICATIONS_URL);
   });
 
   app.put('/api/admin/notifications/callouts', async (req) => {
