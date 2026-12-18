@@ -127,7 +127,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.116': 'Subcontractor role renamed to Service Provider everywhere (tabs, pages, labels, messages); old addresses redirect',
   'v0.1.117': 'Service Provider login: tabs Service Provider portal, Submissions (only their own, every form), Callouts, My projects, Forms & Links; name picker in the Technician/Trainer boxes (public links too)',
   'v0.1.118': 'Leave requests: Add Leave Request button so the Manager and Portal Admins can add leave for an employee who can’t use the portal (search to pick the employee, sign on their behalf, optionally accept straight away)',
-  'v0.1.119': 'Settings: Submissions are kept and Add-ons cards removed (Tasks add-on now switched in development only); Notifications button removed from Tasks and Callouts, notification choices live only under the Settings tab',
+  'v0.1.119': 'Settings: Submissions are kept and Add-ons cards removed (Tasks add-on now switched in development only); Notifications button removed from Tasks and Callouts, notification choices live only under the Settings tab, which service providers now get too',
 };
 
 /** The changelog line for one release, or '' when none was written. */

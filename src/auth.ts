@@ -203,8 +203,8 @@ const TECH_PAGES = [
   /^\/admin\/my-projects\/?$/, /^\/admin\/projects\/[0-9a-f-]{36}\/?$/i,
   // Callouts they were added to (membership is checked in the callout routes).
   /^\/admin\/callouts\/?$/, /^\/admin\/callouts\/[0-9a-f-]{36}(\/(photos|jobcards)\/[0-9a-f-]{36}(\/pdf)?)?\/?$/i,
-  // Notifications on their phone for the callouts they're on (v0.1.115).
-  /^\/admin\/notifications\/?$/,
+  // Settings: appearance and notifications for the callouts they're on (v0.1.119; /admin/notifications redirects there).
+  /^\/admin\/settings\/?$/, /^\/admin\/notifications\/?$/,
   // Submissions: only their own, checked in the routes (v0.1.117). Not the review page or the Excel workbook.
   /^\/admin\/submissions\/?$/, /^\/admin\/submissions\/[0-9a-f-]{36}(\/(pdf|document))?\/?$/i,
   // Forms & Links, the same cards as employees (v0.1.117). Form settings stay with the managers.

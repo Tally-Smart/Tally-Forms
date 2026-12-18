@@ -71,7 +71,7 @@ const MANAGER_ONLY = new Set(['manager']);
 /**
  * Service providers (technicians), in Jandre's order (v0.1.117): their portal, their own submissions of
  * every form (site reports included), the callouts they were added to, the projects they are on, and
- * Forms & Links like employees.
+ * Forms & Links like employees, then the Settings gear.
  */
 const TECH_NAV = [
   { id: 'subcontractor', href: '/admin/service-provider', label: 'Service Provider portal' },
@@ -79,6 +79,8 @@ const TECH_NAV = [
   { id: 'callouts', href: '/admin/callouts', label: 'Callouts' },
   { id: 'projects', href: '/admin/my-projects', label: 'My projects' },
   { id: 'forms', href: '/admin/forms', label: 'Forms & Links' },
+  // Same Settings gear as office users (v0.1.119): appearance + their callout notifications.
+  { id: 'settings', href: '/admin/settings', label: 'Settings', iconOnly: true },
 ];
 
 type NavItem = { id: string; href: string; label: string; svg?: string; iconOnly?: boolean };
