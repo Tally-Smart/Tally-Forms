@@ -33,3 +33,27 @@
     }
   });
 })();
+
+/* Service Provider portal dropdowns (v0.1.119): a tile (#certification, #passport, #medicals) opens its dropdown and the
+   Summary around it, and the open dropdowns stay open after an upload or remove reloads the page. */
+(function () {
+  const drops = [...document.querySelectorAll('details.pdrop[id]')];
+  if (!drops.length) return;
+  const KEY = 'tf_sp_open';
+  const openWith = el => { for (let d = el; d; d = d.parentElement && d.parentElement.closest('details')) d.open = true; };
+  const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(drops.filter(d => d.open).map(d => d.id))); } catch {} };
+  try { (JSON.parse(sessionStorage.getItem(KEY) || '[]') || []).forEach(id => { const d = document.getElementById(id); if (d) d.open = true; }); } catch {}
+  const show = id => {
+    const d = id && document.getElementById(id);
+    if (!d || !drops.includes(d)) return false;
+    openWith(d); save();
+    d.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return true;
+  };
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[href^="#"]');
+    if (a && show(a.getAttribute('href').slice(1))) e.preventDefault();
+  });
+  drops.forEach(d => d.addEventListener('toggle', save));
+  if (location.hash) show(location.hash.slice(1));
+})();

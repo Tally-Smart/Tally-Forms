@@ -79,45 +79,48 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
     const [p, certs, docMap] = await Promise.all([getProfile(user.id), listCerts(user.id), listDocs([user.id])]);
     const docs = docMap.get(user.id) ?? [];
     const own = (k: OwnKind) => docs.filter((d) => d.kind === k);
-    const ownPills = (k: OwnKind) => {
-      const list = own(k);
-      const exp = list.filter((d) => docExpiryState(d.expires_on, todaySA(), OWN_KINDS[k].warnDays) === 'expired').length;
-      const soon = list.filter((d) => docExpiryState(d.expires_on, todaySA(), OWN_KINDS[k].warnDays) === 'soon').length;
-      return html`<span class="pill ${list.length ? 'ok' : 'bad'}">${list.length} uploaded</span>${exp ? html` <span class="pill bad">${exp} expired</span>` : ''}${soon ? html` <span class="pill warn">${soon} expiring soon</span>` : ''}`;
-    };
     const first = user.name.split(' ')[0];
     const done = p?.info_updated_at ? completeness(p.info) : null;
     const expired = certs.filter((c) => expiryState(c.expires_on) === 'expired').length;
     const soon = certs.filter((c) => expiryState(c.expires_on) === 'soon').length;
+    // Same layout as the Employee portal (v0.1.99–0.1.112): square tiles on top, then one Summary dropdown with a
+    // summary card and the Certification / Passport / Medicals dropdowns inside it (no summary text on their bars).
+    const uploaded = (n: number, max: number) => `${n} of ${max} uploaded`;
+    const ownFacts = (k: OwnKind) => {
+      const list = own(k);
+      const exp = list.filter((d) => docExpiryState(d.expires_on, todaySA(), OWN_KINDS[k].warnDays) === 'expired').length;
+      const soonN = list.filter((d) => docExpiryState(d.expires_on, todaySA(), OWN_KINDS[k].warnDays) === 'soon').length;
+      return { facts: [uploaded(list.length, OWN_KINDS[k].max), exp ? html`<b class="hot">${exp} expired</b>` : '', soonN ? html`<b class="hot">${soonN} expiring soon</b>` : ''], wait: !list.length || exp + soonN > 0 };
+    };
+    const sumRow = (ico: string, name: string, facts: (string | Raw | false)[], wait = false) =>
+      html`<li${wait ? html` class="wait"` : ''}>${icon(ico)}<b>${name}</b><span>${facts.filter(Boolean).map((f, i) => html`${i ? ' · ' : ''}${f}`)}</span></li>`;
+    const pass = ownFacts('passport');
+    const med = ownFacts('medical');
+    const drop = (id: string, title: string, inner: Raw) => html`<details class="card pdrop" id="${id}">
+        <summary class="card-h pdrop-h"><h2>${title}</h2><span class="pdrop-chev" aria-hidden="true"></span></summary>
+        <div class="pdrop-b">${inner}</div>
+      </details>`;
     const body = html`
-      <div class="portal-forms">
-        <a class="pcard" href="/admin/service-provider/profile">
-          <span class="pcard-ico">${icon('profile')}</span>
-          <span><b>Personal information</b><small>Contact details, date of birth, medical aid and next of kin.
-            ${done ? html`<span class="pill ${done.filled === done.total ? 'ok' : 'warn'}">${done.filled === done.total ? 'Complete' : `${done.filled} of ${done.total} filled in`}</span>` : html`<span class="pill bad">Not filled in yet</span>`}</small></span>
-          <span class="btn btn-ghost">${done ? 'Update' : 'Fill in'}</span>
-        </a>
-        <a class="pcard" href="#certification">
-          <span class="pcard-ico">${icon('cert')}</span>
-          <span><b>Certification</b><small>Upload your certificates as PDF files.
-            <span class="pill ${certs.length ? 'ok' : 'bad'}">${certs.length} uploaded</span>${expired ? html` <span class="pill bad">${expired} expired</span>` : ''}${soon ? html` <span class="pill warn">${soon} expiring soon</span>` : ''}</small></span>
-          <span class="btn btn-primary">${icon('plus')}Upload</span>
-        </a>
-        <a class="pcard" href="#passport">
-          <span class="pcard-ico">${icon('profile')}</span>
-          <span><b>Passport</b><small>A copy of your passport, so management can book flights. ${ownPills('passport')}</small></span>
-          <span class="btn btn-primary">${icon('plus')}Upload</span>
-        </a>
-        <a class="pcard" href="#medicals">
-          <span class="pcard-ico">${icon('cert')}</span>
-          <span><b>Medicals</b><small>Your medical certificate or fitness report. ${ownPills('medical')}</small></span>
-          <span class="btn btn-primary">${icon('plus')}Upload</span>
-        </a>
-      </div>
+      <nav class="ptiles" aria-label="Service Provider forms">
+        <a class="ptile" href="/admin/service-provider/profile">${icon('profile')}<span>Personal Information</span></a>
+        <a class="ptile" href="#certification">${icon('cert')}<span>Certification</span></a>
+        <a class="ptile" href="#passport">${icon('passport')}<span>Passport</span></a>
+        <a class="ptile" href="#medicals">${icon('medical')}<span>Medicals</span></a>
+      </nav>
 
-      <section class="card" id="certification">
-        <div class="card-h"><h2>Certification</h2><span class="right muted">${certs.length} of ${MAX_CERTS}</span></div>
-        <form class="cert-up" data-max="${MAX_CERT_BYTES}">
+      <details class="card pdrop psum" id="summary">
+        <summary class="card-h pdrop-h"><h2>Summary</h2><span class="pdrop-chev" aria-hidden="true"></span></summary>
+        <div class="pdrop-b">
+        <ul class="psum-list">
+          ${sumRow('profile', 'Personal Information', [done ? (done.filled === done.total ? 'Complete' : html`<b class="hot">${done.filled} of ${done.total} filled in</b>`) : html`<b class="hot">Not filled in yet</b>`], !done || done.filled !== done.total)}
+          ${sumRow('cert', 'Certification', [uploaded(certs.length, MAX_CERTS), expired ? html`<b class="hot">${expired} expired</b>` : '', soon ? html`<b class="hot">${soon} expiring soon</b>` : ''], !certs.length || expired + soon > 0)}
+          ${sumRow('passport', 'Passport', pass.facts, pass.wait)}
+          ${sumRow('medical', 'Medicals', med.facts, med.wait)}
+        </ul>
+      ${drop(
+        'certification',
+        'Certification',
+        html`<form class="cert-up" data-max="${MAX_CERT_BYTES}">
           <label class="fld grow"><span>Certificate name</span><input name="title" maxlength="150" placeholder="e.g. Working at heights, Wireman's licence"></label>
           <label class="fld"><span>Expiry date <small class="muted">(optional)</small></span><input name="expires" type="date"></label>
           <label class="fld file"><span>PDF file</span><input name="file" type="file" accept="application/pdf,.pdf" required></label>
@@ -125,20 +128,14 @@ export default async function subcontractorRoutes(app: FastifyInstance) {
           <p class="form-msg"></p>
         </form>
         <p class="hint">PDF only, up to ${MAX_CERT_BYTES / 1024 / 1024} MB each. Add the expiry date if the certificate has one: it is flagged ${EXPIRY_WARN_DAYS} days before it runs out.</p>
-        ${certTable(certs, true, 'No certificates uploaded yet.')}
-      </section>
-
-      <section class="card" id="passport">
-        <div class="card-h"><h2>Passport</h2><span class="right muted">${own('passport').length} of ${OWN_KINDS.passport.max}</span></div>
-        ${ownUploadForm('passport', own('passport').length)}
-        ${ownSection('passport', user.id, first, docs, { manage: false, own: true, where: '' })}
-      </section>
-
-      <section class="card" id="medicals">
-        <div class="card-h"><h2>Medicals</h2><span class="right muted">${own('medical').length} of ${OWN_KINDS.medical.max}</span></div>
-        ${ownUploadForm('medical', own('medical').length)}
-        ${ownSection('medical', user.id, first, docs, { manage: false, own: true, where: '' })}
-      </section>`;
+        ${certTable(certs, true, 'No certificates uploaded yet.')}`,
+      )}
+      ${drop('passport', 'Passport', html`${ownUploadForm('passport', own('passport').length)}
+        ${ownSection('passport', user.id, first, docs, { manage: false, own: true, where: '' })}`)}
+      ${drop('medicals', 'Medicals', html`${ownUploadForm('medical', own('medical').length)}
+        ${ownSection('medical', user.id, first, docs, { manage: false, own: true, where: '' })}`)}
+        </div>
+      </details>`;
     return sendPage(reply, adminPage({ title: 'Service Provider portal', active: 'subcontractor', user, body, scripts: ['/assets/subcontractor.js', '/assets/employee-docs.js'] }));
   });
 

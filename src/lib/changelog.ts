@@ -127,6 +127,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.116': 'Subcontractor role renamed to Service Provider everywhere (tabs, pages, labels, messages); old addresses redirect',
   'v0.1.117': 'Service Provider login: tabs Service Provider portal, Submissions (only their own, every form), Callouts, My projects, Forms & Links; name picker in the Technician/Trainer boxes (public links too)',
   'v0.1.118': 'Leave requests: Add Leave Request button so the Manager and Portal Admins can add leave for an employee who can’t use the portal (search to pick the employee, sign on their behalf, optionally accept straight away)',
+  'v0.1.119': 'Service Provider portal looks like the Employee portal: square tiles (Personal Information, Certification, Passport, Medicals), one Summary dropdown with a summary card and the Certification / Passport / Medicals dropdowns inside',
 };
 
 /** The changelog line for one release, or '' when none was written. */
