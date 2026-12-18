@@ -34,6 +34,7 @@ test('callout notification choices: all on by default; unticked boxes mean off',
 
 test('service providers can use notifications and see the count, but not Tasks choices', () => {
   assert.equal(technicianMay('GET', '/admin/notifications'), true);
+  assert.equal(technicianMay('GET', '/admin/settings'), true); // the Settings tab, same as office users (v0.1.119)
   assert.equal(technicianMay('GET', '/api/admin/callouts/badge'), true);
   for (const p of ['subscribe', 'unsubscribe', 'renew', 'check', 'test']) assert.equal(technicianMay('POST', `/api/admin/push/${p}`), true, p);
   assert.equal(technicianMay('PUT', '/api/admin/notifications/callouts'), true);

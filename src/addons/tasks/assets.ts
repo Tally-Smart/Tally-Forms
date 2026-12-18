@@ -105,9 +105,7 @@ export const TASKS_CSS = `
 .tk-jump{display:none;margin:0 0 12px}
 @media (max-width:980px){.tk-jump{display:inline-flex}}
 /* Tasks tab count badge: styled in public/assets/admin.css (.nav .tk-count) so it shows on every page. */
-.tk-bell{display:inline-flex;gap:6px;align-items:center}
 /* The Notifications page styles (.tk-np-*) are in public/assets/admin.css since v0.1.115 (core, shared with Callouts). */
-@media (max-width:640px){.tk-bell span{display:none}}
 /* Reminders */
 .tk-remind{margin:0 0 14px}
 .tk-remind .ico{vertical-align:-3px}
