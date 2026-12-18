@@ -15,7 +15,7 @@ import {
 } from './model.js';
 import { sendPage, staffPageUser } from '../../lib/pages.js';
 
-const ASSET_VERSION = '5';
+const ASSET_VERSION = '6';
 const CSS_LINK = html`<link rel="stylesheet" href="/addons/tasks/tasks.css?v=${ASSET_VERSION}">`;
 
 const me = (u: SessionUser): Me => ({ id: u.id, name: u.name });
@@ -77,8 +77,8 @@ export default async function tasksRoutes(app: FastifyInstance) {
     const [rows, counts] = await Promise.all([listTasks(user.id, view, sort, q, today), viewCounts(user.id, today)]);
     const link = (v: View) => `/admin/tasks?${new URLSearchParams({ ...(v !== 'open' ? { view: v } : {}), ...(req.query.sort ? { sort } : {}) })}`;
     const body = html`${CSS_LINK}
-      <div class="toolbar"><a class="btn btn-primary" href="/admin/tasks/new">+ New task</a>
-        <button type="button" class="btn btn-primary" data-quick-toggle aria-controls="tk-quick" aria-expanded="false">+ Quick add</button>
+      <div class="toolbar"><a class="btn btn-primary tk-big" href="/admin/tasks/new">+ New task</a>
+        <button type="button" class="btn btn-primary tk-big" data-quick-toggle aria-controls="tk-quick" aria-expanded="false">+ Quick add</button>
         <span class="right muted tk-private-note">${LOCK} Your to-dos are private until you assign them. Nobody else can see them.</span></div>
       <form class="card tk-quick" id="tk-quick" hidden data-api="/api/admin/tasks" data-reset data-done="reload" data-ok="Added to your to-dos">
         <label class="fld grow"><span>Quick add</span><input name="title" data-dictate required maxlength="200" placeholder="Type a to-do and press Enter…" autocomplete="off"></label>
@@ -178,7 +178,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
           </div>
           <label class="fld"><span>Original instruction</span><textarea name="instruction" data-dictate rows="4" maxlength="5000" placeholder="What was asked, by whom, any details">${t.instruction}</textarea></label>
           <p class="form-msg"></p>
-          <div><button class="btn btn-ghost" type="submit">Save details</button></div>
+          <div><button class="btn btn-primary" type="submit">Save details</button></div>
         </form>`
       : html`<div class="tk-facts">
           <div><span>Deadline</span><b class="tk-dl ${dl.tone}">${dl.text}</b></div>
@@ -206,7 +206,7 @@ export default async function tasksRoutes(app: FastifyInstance) {
             <label class="fld"><span>How it was resolved</span><textarea name="resolution" data-dictate rows="3" maxlength="5000" placeholder="e.g. Pack emailed to the principal, copy to Henk">${t.resolution}</textarea></label>
             <label class="fld"><span>Resolved on</span><input type="date" name="resolved_on" value="${t.resolved_on ?? ''}"></label>
           </div>
-          <p class="form-msg"></p><div><button class="btn btn-ghost" type="submit">Save resolution</button></div>
+          <p class="form-msg"></p><div><button class="btn btn-primary" type="submit">Save resolution</button></div>
         </form>`
       : t.resolution || t.resolved_on
         ? html`<p class="pre">${t.resolution || '—'}</p>${t.resolved_on ? html`<small class="muted">Resolved on ${fmtDay(t.resolved_on)}</small>` : ''}`

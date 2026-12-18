@@ -39,7 +39,7 @@ export async function startAddons(log: (m: string) => void): Promise<void> {
     });
     const s = await one<{ value: unknown }>('SELECT value FROM settings WHERE key = $1', [settingKey(a.id)]);
     setAddonEnabled(a.id, s ? s.value === true : true); // on by default when first installed
-    if (a.tab) setAddonTab({ id: a.id, href: a.tab.href, label: a.tab.label, icon: a.tab.icon, scripts: a.tab.scripts ?? [], forUser: a.tab.forUser ?? (() => true) });
+    if (a.tab) setAddonTab({ id: a.id, href: a.tab.href, label: a.tab.label, icon: a.tab.icon, scripts: a.tab.scripts ?? [], forUser: a.tab.forUser ?? (() => true), inPortal: a.tab.inPortal === true });
     if (a.onStart) await a.onStart(log);
     log(`Add-on ${a.name}: ${isAddonEnabled(a.id) ? 'on' : 'switched off'}`);
   }

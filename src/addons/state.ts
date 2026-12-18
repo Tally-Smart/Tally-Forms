@@ -14,6 +14,8 @@ export interface AddonTab {
   scripts: string[];
   /** Who sees the tab. Technicians never do. */
   forUser: (u: SessionUser) => boolean;
+  /** Shown as an Employee portal tile (first in the row) instead of a top tab, e.g. Tasks since v0.1.121. */
+  inPortal?: boolean;
 }
 
 const tabs = new Map<string, AddonTab>();
@@ -32,10 +34,25 @@ export function isAddonEnabled(id: string): boolean {
   return enabled.get(id) === true;
 }
 
-/** Tabs to show this user: installed, switched on, and meant for them. */
-export function addonTabsFor(u: SessionUser): AddonTab[] {
+/** Every add-on entry (top tab or portal tile) this user gets: installed, switched on, and meant for them. */
+export function addonEntriesFor(u: SessionUser): AddonTab[] {
   if (u.isTechnician) return [];
   return [...tabs.values()].filter((t) => isAddonEnabled(t.id) && t.forUser(u));
+}
+
+/** Top tabs to show this user (add-ons that live in the Employee portal are left out). */
+export function addonTabsFor(u: SessionUser): AddonTab[] {
+  return addonEntriesFor(u).filter((t) => !t.inPortal);
+}
+
+/** Employee portal tiles to show this user, drawn first in the portal's tile row. */
+export function addonTilesFor(u: SessionUser): AddonTab[] {
+  return addonEntriesFor(u).filter((t) => t.inPortal);
+}
+
+/** True when this add-on id is shown in the Employee portal, so its pages light up the Employee portal tab. */
+export function isPortalAddon(id: string): boolean {
+  return tabs.get(id)?.inPortal === true;
 }
 
 /**

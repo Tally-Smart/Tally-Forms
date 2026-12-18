@@ -129,6 +129,7 @@ export const CHANGELOG: Readonly<Record<string, string>> = {
   'v0.1.118': 'Leave requests: Add Leave Request button so the Manager and Portal Admins can add leave for an employee who can’t use the portal (search to pick the employee, sign on their behalf, optionally accept straight away)',
   'v0.1.119': 'Settings: Submissions are kept and Add-ons cards removed (Tasks add-on now switched in development only); Notifications button removed from Tasks and Callouts, notification choices live only under the Settings tab, which service providers now get too',
   'v0.1.120': 'Service Provider portal looks like the Employee portal: square tiles (Personal Information, Certification, Passport, Medicals), one Summary dropdown with a summary card and the Certification / Passport / Medicals dropdowns inside',
+  'v0.1.121': 'Tasks moved from the top tabs into the Employee portal as the first tile (works the same, count on the tile); Save details / Save resolution red; New task and Quick add buttons bigger',
 };
 
 /** The changelog line for one release, or '' when none was written. */
