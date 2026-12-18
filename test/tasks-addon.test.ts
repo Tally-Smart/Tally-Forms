@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { technicianMay } from '../src/auth.js';
 import { envInstalled } from '../src/addons/registry.js';
-import { addonTabsFor, isAddonEnabled, setAddonEnabled, setAddonTab } from '../src/addons/state.js';
+import { addonEntriesFor, addonTabsFor, addonTilesFor, isAddonEnabled, isPortalAddon, setAddonEnabled, setAddonTab } from '../src/addons/state.js';
 import {
   deadlineLabel, detailsSchema, entrySchema, fileKind, isOwner, listUrl, newTaskSchema, permissions, reference, SORTS, statusChoices, statusSchema,
 } from '../src/addons/tasks/model.js';
@@ -97,6 +97,19 @@ test('the Tasks tab shows only while switched on, and never for technicians', ()
   setAddonEnabled('tasks', false);
   assert.equal(isAddonEnabled('tasks'), false);
   assert.equal(addonTabsFor(staff).length, 0);
+});
+
+test('Tasks as an Employee portal tile: no top tab, a tile, scripts still load, pages light up Employee portal', () => {
+  setAddonTab({ id: 'tasks', href: '/admin/tasks', label: 'Tasks', icon: '', scripts: ['/addons/tasks/tasks.js'], forUser: () => true, inPortal: true });
+  const staff = { id: ME, email: 'a@b', name: 'A', isDeveloper: false, isManager: false, isTechnician: false, viewAs: null, realDeveloper: false };
+  setAddonEnabled('tasks', true);
+  assert.equal(addonTabsFor(staff).length, 0);
+  assert.equal(addonTilesFor(staff).length, 1);
+  assert.equal(addonEntriesFor(staff).length, 1);
+  assert.equal(addonTilesFor({ ...staff, isTechnician: true }).length, 0);
+  assert.equal(isPortalAddon('tasks'), true);
+  setAddonEnabled('tasks', false);
+  assert.equal(addonTilesFor(staff).length, 0);
 });
 
 test('technicians cannot reach any Tasks page or API', () => {

@@ -12,7 +12,8 @@ export interface Addon {
   migrations: { name: string; sql: string }[];
   /** The add-on's pages and API. While it is switched off they all answer "not found". */
   routes: (app: FastifyInstance) => Promise<void>;
-  tab?: { href: string; label: string; icon: string; scripts?: string[]; forUser?: (u: SessionUser) => boolean };
+  /** inPortal: shown as a tile in the Employee portal (first in the row) instead of a top tab. */
+  tab?: { href: string; label: string; icon: string; scripts?: string[]; forUser?: (u: SessionUser) => boolean; inPortal?: boolean };
   /** Optional work at start-up, after its migrations. */
   onStart?: (log: (m: string) => void) => Promise<void>;
 }

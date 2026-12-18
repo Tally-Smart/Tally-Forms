@@ -3,7 +3,7 @@ import { FORMS } from '../forms/registry.js';
 import { VIEW_AS_LABEL, type SessionUser } from '../auth.js';
 import { config } from '../config.js';
 import { html, raw, type Raw } from '../lib/html.js';
-import { addonTabsFor } from '../addons/state.js';
+import { addonEntriesFor, addonTabsFor, isPortalAddon } from '../addons/state.js';
 
 // Small outline icons (24px grid, drawn with currentColor), like the Tally Smart console.
 const ICON: Record<string, string> = {
@@ -53,7 +53,7 @@ export function icon(name: string): Raw {
   return raw(`<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name] ?? ''}</svg>`);
 }
 
-// Tab order (Jandre, 2026-12-11; Callouts back as a top tab 2026-12-14): Employee portal, Tasks (add-on), Projects,
+// Tab order (Jandre, 2026-12-11; Callouts back as a top tab 2026-12-14; Tasks moved into the Employee portal as its first tile in v0.1.121): Employee portal, Projects,
 // Forms & Links, Submissions, Callouts, Manager portal (manager only), then the Settings gear. Development suggestions is a card in the
 // Employee portal; Users and Audit log are cards in the Manager portal.
 const NAV = [
@@ -96,7 +96,7 @@ function navFor(u: SessionUser): NavItem[] {
   return [...core.slice(0, at), ...extra, ...core.slice(at)];
 }
 
-const addonIcon = (svg: string): Raw =>
+export const addonIcon = (svg: string): Raw =>
   raw(`<svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${svg}</svg>`);
 
 /** The form sub-tabs under Submissions. Callouts are not here: they have their own top tab (the callouts tracker). */
@@ -153,6 +153,8 @@ function viewAsBanner(u: SessionUser): Raw | string {
 }
 
 export function adminPage(opts: { title: string; active: string; user: SessionUser; body: Raw; kicker?: string; scripts?: string[] }): string {
+  // An add-on that lives in the Employee portal (e.g. Tasks) lights up the Employee portal tab on its pages.
+  if (isPortalAddon(opts.active)) opts = { ...opts, active: 'portal' };
   // data-idle-minutes switches on the idle sign-out in admin.js (warning first, then sign out).
   return html`<!DOCTYPE html><html lang="en"><head>${HEAD(opts.title)}</head><body data-idle-minutes="${config.sessionIdleMinutes}"${opts.user.viewAs ? raw(` data-preview="${opts.user.viewAs}"`) : ''}>
 <header class="bar-top">
@@ -176,7 +178,7 @@ ${viewAsBanner(opts.user)}
 <div class="toast" id="toast"></div>
 <script src="/assets/admin.js"></script>
 <script src="/assets/push.js?v=2"></script>
-${[...addonTabsFor(opts.user).flatMap((t) => t.scripts), ...(opts.scripts ?? [])].map((src) => html`<script src="${src}"></script>`)}
+${[...addonEntriesFor(opts.user).flatMap((t) => t.scripts), ...(opts.scripts ?? [])].map((src) => html`<script src="${src}"></script>`)}
 </body></html>`.value;
 }
 

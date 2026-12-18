@@ -104,6 +104,9 @@ export const TASKS_CSS = `
 @media (prefers-reduced-motion:reduce){.tk-mic.on{animation:none}}
 .tk-jump{display:none;margin:0 0 12px}
 @media (max-width:980px){.tk-jump{display:inline-flex}}
+/* v0.1.121 (Jandre): + New task and + Quick add about 1.5 times bigger. */
+.btn.tk-big{font-size:19px;padding:15px 24px;border-radius:12px}
+@media (max-width:860px){.btn.tk-big{font-size:17px;padding:14px 20px}}
 /* Tasks tab count badge: styled in public/assets/admin.css (.nav .tk-count) so it shows on every page. */
 /* The Notifications page styles (.tk-np-*) are in public/assets/admin.css since v0.1.115 (core, shared with Callouts). */
 /* Reminders */
@@ -176,12 +179,13 @@ export const TASKS_JS = `/* Tasks add-on: count on the Tasks tab, microphone (di
     });
   });
 
-  var link = document.querySelector('.nav a[href="/admin/tasks"]');
+  // Count on the Tasks tile in the Employee portal (v0.1.121; before that Tasks was a top tab, kept for safety).
+  var link = document.querySelector('.ptile[href="/admin/tasks"]') || document.querySelector('.nav a[href="/admin/tasks"]');
   if (link) {
     fetch('/api/admin/tasks/badge', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (out) {
       if (!out || !out.count) return;
       var b = document.createElement('span');
-      b.className = 'tk-count';
+      b.className = link.classList.contains('ptile') ? 'ptile-badge' : 'tk-count';
       b.textContent = String(out.count);
       b.title = out.count + ' task' + (out.count === 1 ? '' : 's') + ' with something new';
       link.appendChild(b);

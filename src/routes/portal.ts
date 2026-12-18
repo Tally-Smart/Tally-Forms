@@ -3,7 +3,7 @@ import { TECH_HOME } from '../auth.js';
 import { query } from '../db.js';
 import { html, type Raw } from '../lib/html.js';
 import { BALANCE_TYPES, TYPES, listManagers, joinNames, datesText, fmtDay, todaySA, reference, type LeaveRow } from '../leave/model.js';
-import { adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
+import { addonIcon, adminPage, fmtDateTime, icon, statCard } from '../views/layout.js';
 import { MONTHLY_ACCRUAL, NO_BALANCE, fmtDays, leaveBalances } from '../employees/model.js';
 import { leavePill, shortFlag } from './leave.js';
 import { BIRTHDAY_DAYS, dayMonth, upcomingBirthdays, weekday, whenText, type Birthday } from '../employees/birthdays.js';
@@ -13,6 +13,7 @@ import { cardsOf, fmtRand } from '../card-slips/model.js';
 import { portalBoxes } from './card-slips.js';
 import { newsCard } from './news.js';
 import { mySuggestionsBox } from './suggestion-box.js';
+import { addonTilesFor } from '../addons/state.js';
 
 // Employee portal: each signed-in employee's own forms (leave, overtime, suggestion box, personal information).
 // Everything here is the signed-in person's own: nobody else's requests are listed. The one shared card is
@@ -121,6 +122,7 @@ export default async function portalRoutes(app: FastifyInstance) {
 
     const body = html`
       <nav class="ptiles" aria-label="Employee forms">
+        ${addonTilesFor(user).map((t) => html`<a class="ptile" href="${t.href}">${addonIcon(t.icon)}<span>${t.label}</span></a>`)}
         ${myCards ? html`<a class="ptile" href="/admin/portal/card-slips/new">${icon('card')}<span>Credit Card</span></a>` : ''}
         <a class="ptile" href="/admin/portal/claims/new">${icon('wallet')}<span>Personal Claim</span></a>
         <a class="ptile" href="/admin/portal/leave/new">${icon('leave')}<span>Apply for Leave</span></a>
